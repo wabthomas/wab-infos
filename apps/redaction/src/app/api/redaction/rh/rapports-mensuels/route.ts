@@ -59,17 +59,24 @@ export async function POST(request: Request) {
 
     const { input, contract } = collected;
     let result: Awaited<ReturnType<typeof completeJson<unknown>>>;
+    const aiRequest = {
+      system: MONTHLY_REPORT_SYSTEM_PROMPT,
+      user: JSON.stringify(input),
+      temperature: 0.2,
+      maxTokens: 5000,
+      timeoutMs: Math.max(ai.timeoutMs ?? 0, 120_000),
+    };
     try {
-      result = await completeJson<unknown>({
-        system: MONTHLY_REPORT_SYSTEM_PROMPT,
-        user: JSON.stringify(input),
-        temperature: 0.2,
-        maxTokens: 4000,
-        timeoutMs: Math.max(ai.timeoutMs ?? 0, 90_000),
-      });
-    } catch {
-      // Ne pas exposer les messages fournisseur (peuvent contenir des données ou des clés).
-      return json({ error: 'Assistant IA indisponible. Réessayez dans quelques instants.' }, 503);
+      result = await completeJson<unknown>(aiRequest);
+    } catch (firstError) {
+      console.warn('[rh] rapport mensuel IA : premier essai échoué', firstError instanceof Error ? firstError.message.slice(0, 500) : 'erreur');
+      await new Promise((resolve) => setTimeout(resolve, 1_200));
+      try {
+        result = await completeJson<unknown>(aiRequest);
+      } catch (secondError) {
+        console.warn('[rh] rapport mensuel IA : second essai échoué', secondError instanceof Error ? secondError.message.slice(0, 500) : 'erreur');
+        return json({ error: 'Assistant IA momentanément indisponible. Réessayez dans quelques minutes.' }, 503);
+      }
     }
 
     const analysis = validateAiAnalysis(result.data, {
