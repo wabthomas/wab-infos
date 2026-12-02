@@ -107,7 +107,7 @@ export function EmployeeIdCard({ person, adminPersonId, serviceCard }: { person:
       const response = await fetchRedaction('/api/redaction/rh/mon-espace/fiche/photo', { method: 'POST', body: form });
       const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Envoi impossible.');
       setPhoto(data.photo);
-      invalidateMyRhPhoto();
+      invalidateMyRhPhoto(data.photo ?? '');
       setMessage('Photo enregistrée.');
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Envoi impossible.'); }
     finally { setSaving(false); input.value = ''; }

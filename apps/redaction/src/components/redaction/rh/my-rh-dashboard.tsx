@@ -119,7 +119,7 @@ export function MyRhDashboard({
             <Link href="/mon-rh/prestations" className="px-1 py-3"><p className="font-display text-xl font-bold tabular-nums text-primary">{prestationsCount}</p><p className="mt-0.5 text-[11px] font-semibold text-muted-foreground">Prestations</p></Link>
             <Link href="/mon-rh/documents" className="px-1 py-3"><p className="font-display text-xl font-bold tabular-nums text-primary">{documentsCount}</p><p className="mt-0.5 text-[11px] font-semibold text-muted-foreground">Documents</p></Link>
           </div>
-          <Link href="/mon-rh/plus" aria-label="Voir toutes les statistiques" className="px-2 py-3 text-muted-foreground"><ChevronRight className="h-5 w-5" /></Link>
+          <Link href="/mon-rh/plus" aria-label="Toutes mes rubriques (onglet Vous)" className="px-2 py-3 text-muted-foreground"><ChevronRight className="h-5 w-5" /></Link>
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-2.5 sm:gap-3">

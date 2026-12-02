@@ -10,18 +10,18 @@ import {
 } from 'lucide-react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { useMyRhPhoto } from '@/lib/redaction/rh/my-photo-client';
+import type { AccountGroup, AccountIcon, AccountTone } from '@/lib/redaction/rh/account-menu';
 
 /** Les icônes sont désignées par clé : un composant serveur ne peut pas transmettre de fonction. */
-const ICONS = {
+const ICONS: Record<AccountIcon, typeof Home> = {
   arrows: ArrowDownUp, badge: BadgeCheck, bell: Bell, book: BookUser, calendar: CalendarDays, camera: Camera, clipboard: ClipboardList,
   lock: FileLock2, sheet: FileSpreadsheet, history: History, home: Home, image: Image, dashboard: LayoutDashboard, mail: Mail,
   chat: MessageCircle, message: MessageSquare, news: Newspaper, pen: PenLine, settings: Settings, sparkles: Sparkles,
   check: UserCheck, user: UserRound, users: UsersRound, wallet: WalletCards,
-} as const;
-export type AccountIcon = keyof typeof ICONS;
+};
 
 /** Pastilles pastel, comme les écrans « Mon compte » des applications mobiles. */
-const TONES = {
+const TONES: Record<AccountTone, string> = {
   blue: 'bg-blue-500/10 text-blue-700 dark:text-blue-300',
   violet: 'bg-violet-500/10 text-violet-700 dark:text-violet-300',
   green: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
@@ -31,27 +31,27 @@ const TONES = {
   orange: 'bg-orange-500/10 text-orange-700 dark:text-orange-300',
   teal: 'bg-teal-500/10 text-teal-700 dark:text-teal-300',
   sky: 'bg-sky-500/10 text-sky-700 dark:text-sky-300',
-} as const;
-export type AccountTone = keyof typeof TONES;
+};
 
-export interface AccountItem { href: string; label: string; text?: string; icon: AccountIcon; tone: AccountTone }
-export interface AccountGroup { title: string; items: AccountItem[] }
 
 function initials(name: string): string {
   return name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('') || 'W';
 }
 
-export function RhAccountPage({ name, email, badge, profileHref, photoEnabled, groups }: {
+export function RhAccountPage({ name, email, badge, profileHref, photoEnabled, photoUrl, groups }: {
   name: string;
   email: string;
   badge: string;
   profileHref: string | null;
   /** Vrai si le compte est lié à une fiche RH (photo disponible). */
   photoEnabled: boolean;
+  /** Photo déjà connue (sinon chargée depuis la fiche RH). */
+  photoUrl?: string;
   groups: AccountGroup[];
 }) {
   const router = useRouter();
-  const photo = useMyRhPhoto(photoEnabled);
+  const loadedPhoto = useMyRhPhoto(photoEnabled && !photoUrl);
+  const photo = photoUrl || loadedPhoto;
   const [loggingOut, setLoggingOut] = useState(false);
 
   async function logout() {

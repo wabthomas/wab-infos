@@ -48,9 +48,9 @@ import {
   SIDEBAR_WIDTH_EXPANDED,
 } from '@/lib/redaction/sidebar-pref';
 
-type NavIcon = typeof Home;
+export type NavIcon = typeof Home;
 
-interface NavItem {
+export interface NavItem {
   href: string;
   label: string;
   icon: NavIcon;
@@ -117,7 +117,7 @@ const MOBILE_NAV: NavItem[] = [
 ];
 
 /** Barre mobile contextuelle : gestion RH. */
-const RH_MOBILE_ADMIN: NavItem[] = [
+export const RH_MOBILE_ADMIN: NavItem[] = [
   { href: '/rh', label: 'RH', icon: LayoutDashboard, exact: true },
   { href: '/rh/equipe', label: 'Équipe', icon: Users },
   { href: '/rh/presence', label: 'Présence', icon: UserCheck },
@@ -126,7 +126,7 @@ const RH_MOBILE_ADMIN: NavItem[] = [
 ];
 
 /** Barre mobile contextuelle : espace RH personnel. */
-const RH_MOBILE_MY: NavItem[] = [
+export const RH_MOBILE_MY: NavItem[] = [
   { href: '/mon-rh', label: 'Mon RH', icon: LayoutDashboard, exact: true },
   { href: '/mon-rh/presence', label: 'Présence', icon: UserCheck },
   { href: '/mon-rh/prestations', label: 'Prestations', icon: ClipboardList },
@@ -225,7 +225,11 @@ function Avatar({ name, src, size = 36 }: { name?: string; src?: string; size?: 
   );
 }
 
-function MobileNavItem({
+/** Barre basse flottante des espaces RH : position (au-dessus de la zone gestuelle) et capsule arrondie. */
+export const RH_FLOATING_NAV_POSITION = 'inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))]';
+export const RH_FLOATING_NAV_BAR = 'mx-auto flex max-w-lg items-center gap-1 rounded-[1.9rem] border border-border/70 bg-background/90 p-1.5 shadow-[0_12px_32px_-12px_rgba(15,23,42,0.45)] ring-1 ring-black/[0.03] backdrop-blur-xl supports-[backdrop-filter]:bg-background/75 dark:ring-white/[0.04]';
+
+export function MobileNavItem({
   href,
   label,
   icon: Icon,
@@ -842,10 +846,10 @@ export function RedactionShell({
         />
 
         <nav className={`${inChat ? 'hidden' : ''} redaction-mobile-nav fixed z-40 lg:hidden ${floatingNav
-          ? 'inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))]'
+          ? RH_FLOATING_NAV_POSITION
           : 'bottom-0 left-0 right-0 border-t border-border bg-background/95 backdrop-blur pb-[max(0.35rem,env(safe-area-inset-bottom))]'}`}>
           <div className={floatingNav
-            ? 'mx-auto flex max-w-lg items-center gap-1 rounded-[1.9rem] border border-border/70 bg-background/90 p-1.5 shadow-[0_12px_32px_-12px_rgba(15,23,42,0.45)] ring-1 ring-black/[0.03] backdrop-blur-xl supports-[backdrop-filter]:bg-background/75 dark:ring-white/[0.04]'
+            ? RH_FLOATING_NAV_BAR
             : 'mx-auto flex max-w-lg items-end gap-0.5 px-2 pt-2'}>
             {mobileNav.map((item) => (
               <MobileNavItem

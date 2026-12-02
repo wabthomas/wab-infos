@@ -6,14 +6,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bell, LogOut, UserRound, UserRoundPen } from 'lucide-react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import type { RhNotification } from '@/lib/redaction/rh/notifications';
-import { loadMyRhPhoto } from '@/lib/redaction/rh/my-photo-client';
+import { useMyRhPhoto } from '@/lib/redaction/rh/my-photo-client';
 
 export function MyRhTopbarActions({ tone = 'default' }: { tone?: 'default' | 'inverse' } = {}) {
   const router = useRouter();
   const pathname = usePathname();
   const inverse = tone === 'inverse';
   const menuRef = useRef<HTMLDivElement>(null);
-  const [photo, setPhoto] = useState('');
+  const photo = useMyRhPhoto();
   const [open, setOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [unread, setUnread] = useState(0);
@@ -28,11 +28,9 @@ export function MyRhTopbarActions({ tone = 'default' }: { tone?: 'default' | 'in
   }, []);
 
   useEffect(() => {
-    let active = true;
-    void loadMyRhPhoto().then((value) => { if (active) setPhoto(value); });
     void loadNotifications();
     const timer = window.setInterval(() => void loadNotifications(), 60_000);
-    return () => { active = false; window.clearInterval(timer); };
+    return () => { window.clearInterval(timer); };
   }, [loadNotifications]);
 
   useEffect(() => { setOpen(false); }, [pathname]);
