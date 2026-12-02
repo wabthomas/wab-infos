@@ -1,6 +1,6 @@
 # Prompt : barre basse mobile flottante et onglet « Vous » (espaces RH)
 
-> Statut : **à valider par le demandeur avant toute implémentation**.
+> Statut : **validé par le demandeur et implémenté** (révision 2 incluse).
 
 ## Rôle
 Tu es développeur front-end senior sur l'application de rédaction Wab-infos (`apps/redaction` : Next.js 16, React 19, Tailwind CSS 4, icônes lucide-react). Tu modernises la navigation mobile des espaces RH en t'inspirant de la capture « Mon compte » fournie par le demandeur.
@@ -100,3 +100,45 @@ Tu es développeur front-end senior sur l'application de rédaction Wab-infos (`
 - La barre de la rédaction.
 - Le contenu des pages cibles (fiche, congés…).
 - Les nouvelles fonctions de compte (changement d'e-mail, suppression de compte).
+
+## Révision 2 — options « Notifications » et « Préférences » (validée et appliquée)
+
+### Constat du demandeur
+« Il manque des options importantes : notifications, préférences. »
+- Côté **gestion RH** (`/rh/plus`), ni les notifications ni les préférences n'apparaissent.
+- Côté **espace personnel** (`/mon-rh/plus`), elles existent mais sont noyées : « Préférences » est en fin de *Mon profil*, « Mes notifications » est tout en bas de *Documents et suivi*, et elles disparaissent si le drapeau `notificationsEnabled` est coupé.
+
+### Existant à réutiliser
+- `/mon-rh/notifications` : liste des notifications RH (drapeau `notificationsEnabled`). Le compteur de non-lus vient de `GET /api/redaction/rh/mon-espace/notifications` (`readAt` vide).
+- `/mon-rh/parametres` (`MySettings`) : changement de mot de passe et réglage des alertes push (`ProfilePushSettings`).
+- `/profil` : contient aussi `ProfilePushSettings` pour les comptes de la rédaction.
+- `ThemeSettings` (`components/redaction/theme-settings.tsx`) : choix Clair / Sombre / Système via `next-themes`.
+
+### Travail demandé
+1. **Nouveau groupe « Notifications et préférences »**, placé juste sous la carte profil, en 2ᵉ position. Il est présent **dans les deux espaces**, avec le même style de lignes.
+   - **Notifications** → `/mon-rh/notifications`, avec la description « Alertes RH et messages non lus ».
+     - Une pastille rouge indique le nombre de non-lus, à droite avant le chevron (« 99+ » au-delà de 99). Pas de pastille à zéro.
+     - Visible si `notificationsEnabled` et qu'une fiche RH est liée au compte.
+   - **Notifications push** → réglage des alertes sur ce téléphone, avec la description « Recevoir les alertes sur cet appareil ».
+     - Mène à `/mon-rh/parametres#notifications` si une fiche RH est liée, sinon à `/profil` (comptes de la rédaction).
+     - Toujours visible, même quand le drapeau `notificationsEnabled` est coupé.
+   - **Apparence** : choix **Clair / Sombre / Système** directement dans la ligne (sélecteur segmenté compact). Aucune page à ouvrir ; le choix est appliqué immédiatement.
+   - **Préférences du compte** → mot de passe et sécurité, avec la description « Mot de passe et sécurité ».
+     - Mène à `/mon-rh/parametres` si une fiche RH est liée, sinon à `/profil`.
+2. **Supprimer les doublons** : retirer « Préférences » de *Mon profil* et « Mes notifications » de *Documents et suivi*.
+3. **Page `/mon-rh/parametres`** : ajouter l'ancre `id="notifications"` sur la section Notifications, pour que le lien y arrive directement.
+4. **Côté gestion RH** : « Paramètres RH » (entreprise, documents, accès) reste dans *Administration*, réservé aux administrateurs. Il ne remplace pas les préférences personnelles.
+
+### Contraintes supplémentaires
+- **Compteur de non-lus** : chargé côté client, en silence. En cas d'erreur, aucune pastille ; jamais de « 0 » inventé.
+- **Apparence** : pas de clignotement au chargement (afficher un emplacement neutre tant que le thème n'est pas connu).
+- **Lisibilité** : le sélecteur reste lisible à 320 px de large (icônes, avec les libellés si la place le permet).
+- **Tests** : les tests de l'onglet « Vous » vérifient le nouveau groupe, son ordre (2ᵉ position) et l'absence de doublons.
+
+### Critères d'acceptation (révision 2)
+- [ ] Le groupe « Notifications et préférences » apparaît sous la carte profil, dans `/mon-rh/plus` **et** `/rh/plus`.
+- [ ] « Notifications » affiche le bon nombre de non-lus et ouvre la liste.
+- [ ] « Notifications push » arrive directement sur le réglage push.
+- [ ] Le thème change instantanément depuis la ligne « Apparence ».
+- [ ] « Préférences du compte » ouvre le changement de mot de passe.
+- [ ] Plus aucun doublon de ces options ailleurs dans la page.

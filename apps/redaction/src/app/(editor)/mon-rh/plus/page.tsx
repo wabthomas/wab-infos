@@ -18,7 +18,7 @@ export default async function MyRhAccountPage() {
   // Même règle que la carte profil du tableau de bord : poste · équipe, sinon « Collaborateur ».
   const badge = person ? [person.jobTitle, person.team].filter(Boolean).join(' · ') || 'Collaborateur' : 'Collaborateur';
 
-  const groups = buildMyAccountGroups({ flags, rhOnly });
+  const groups = buildMyAccountGroups({ flags, rhOnly, hasPerson: !!person });
 
   return <RhAccountPage name={name} email={user.email} badge={badge} profileHref="/mon-rh/fiche" photoEnabled={!!person} groups={groups} />;
 }

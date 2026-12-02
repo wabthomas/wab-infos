@@ -112,7 +112,7 @@ export default async function RedactionProfilePage() {
 
       <ThemeSettings />
 
-      <ProfilePushSettings />
+      <div id="notifications" className="scroll-mt-20"><ProfilePushSettings /></div>
 
       <ProfileLogoutButton />
 
