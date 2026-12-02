@@ -45,6 +45,7 @@ import android.widget.ProgressBar;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
@@ -149,6 +150,7 @@ public class MainActivity extends AppCompatActivity {
         ensureSystemBarsVisible();
 
         webView = findViewById(R.id.webView);
+        installBackHandler();
         swipeRefresh = findViewById(R.id.swipeRefresh);
         progressBar = findViewById(R.id.progressBar);
         offlineLayout = findViewById(R.id.offlineLayout);
@@ -1419,13 +1421,38 @@ public class MainActivity extends AppCompatActivity {
         return config;
     }
 
-    @Override
-    public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK && webView.canGoBack()) {
-            webView.goBack();
-            return true;
-        }
-        return super.onKeyDown(keyCode, event);
+    /** Évite d’empiler plusieurs demandes si l’utilisateur appuie vite sur « retour ». */
+    private boolean backPending = false;
+
+    /**
+     * Bouton / geste « retour » du téléphone = flèche ← de l’en-tête RH (révision 3, A bis, niveau 2).
+     * Passe par OnBackPressedDispatcher : avec targetSdk 36, Android 16 n’envoie plus KEYCODE_BACK.
+     * La page répond via window.__wabHandleBack() :
+     *  - true  : géré côté web (panneau fermé, confirmation, écran précédent ou parent) → rien à faire ;
+     *  - false : accueil de l’espace RH → on quitte l’application ;
+     *  - absent (autres pages) → comportement historique : page précédente, sinon sortie.
+     */
+    private void installBackHandler() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (webView == null) { moveTaskToBack(true); return; }
+                if (backPending) return;
+                backPending = true;
+                webView.evaluateJavascript(
+                    "(function(){try{return typeof window.__wabHandleBack==='function'?(window.__wabHandleBack()?'handled':'exit'):'none';}catch(e){return 'none';}})()",
+                    value -> {
+                        backPending = false;
+                        String result = value == null ? "" : value.replace("\"", "");
+                        if ("handled".equals(result)) return;
+                        if (!"exit".equals(result) && webView.canGoBack()) {
+                            webView.goBack();
+                            return;
+                        }
+                        moveTaskToBack(true);
+                    });
+            }
+        });
     }
 
     @Override

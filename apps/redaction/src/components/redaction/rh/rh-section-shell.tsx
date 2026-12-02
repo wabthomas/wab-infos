@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { RH_SCREENS, rhScreenInfo } from '@/lib/redaction/rh/rh-screens';
 import { usePathname } from 'next/navigation';
 import type { ComponentType } from 'react';
 import {
@@ -38,42 +39,6 @@ type RhFlags = {
   notificationsEnabled: boolean;
 };
 type Item = { href: string; label: string; icon: Icon; exact?: boolean };
-
-const ADMIN_TITLES: Record<string, { eyebrow: string; title: string }> = {
-  '/rh': { eyebrow: 'ESPACE DE TRAVAIL', title: 'Ressources humaines' },
-  '/rh/equipe': { eyebrow: 'ÉQUIPE', title: 'Collaborateurs' },
-  '/rh/prestations': { eyebrow: 'SUIVI QUOTIDIEN', title: 'Prestations' },
-  '/rh/conges': { eyebrow: 'TEMPS & DISPONIBILITÉ', title: 'Congés et absences' },
-  '/rh/remunerations': { eyebrow: 'SUIVI FINANCIER', title: 'Rémunérations' },
-  '/rh/paiements-anciens': { eyebrow: 'RECONSTITUTION', title: 'Paiements historiques' },
-  '/rh/retraits': { eyebrow: 'SUIVI FINANCIER', title: 'Retraits' },
-  '/rh/documents': { eyebrow: 'ESPACE CONFIDENTIEL', title: 'Documents' },
-  '/rh/medias': { eyebrow: 'VISUELS PARTAGÉS', title: 'Bibliothèque des médias' },
-  '/rh/contrats': { eyebrow: 'GESTION CONTRACTUELLE', title: 'Contrats CDD / CDI' },
-  '/rh/correspondance': { eyebrow: 'RÉDACTION OFFICIELLE', title: 'Correspondance RH' },
-  '/rh/contestations': { eyebrow: 'ÉCOUTE & RECOURS', title: 'Contestations' },
-  '/rh/rapports': { eyebrow: 'SUIVI RH', title: 'Rapports' },
-  '/rh/parametres': { eyebrow: 'ADMINISTRATION', title: 'Paramètres RH' },
-  '/rh/plus': { eyebrow: 'MON COMPTE', title: 'Vous' },
-};
-
-const MY_TITLES: Record<string, { eyebrow: string; title: string }> = {
-  '/mon-rh': { eyebrow: 'MON ESPACE', title: 'Mon espace RH' },
-  '/mon-rh/conges': { eyebrow: 'TEMPS & DISPONIBILITÉ', title: 'Mes congés' },
-  '/mon-rh/prestations': { eyebrow: 'SUIVI QUOTIDIEN', title: 'Mes prestations' },
-  '/mon-rh/presence': { eyebrow: 'TEMPS DE TRAVAIL', title: 'Ma présence' },
-  '/mon-rh/fiche': { eyebrow: 'IDENTIFICATION', title: 'Ma fiche' },
-  '/mon-rh/carte-service': { eyebrow: 'IDENTIFICATION', title: 'Ma carte de service' },
-  '/mon-rh/chat': { eyebrow: 'ÉQUIPE', title: 'Chat RH' },
-  '/mon-rh/remunerations': { eyebrow: 'SUIVI FINANCIER', title: 'Mes rémunérations' },
-  '/mon-rh/paiements-anciens': { eyebrow: 'RECONSTITUTION', title: 'Anciens paiements' },
-  '/mon-rh/retraits': { eyebrow: 'SUIVI FINANCIER', title: 'Mes retraits' },
-  '/mon-rh/contrats': { eyebrow: 'ACCORD PERSONNEL', title: 'Mes contrats' },
-  '/mon-rh/documents': { eyebrow: 'ESPACE CONFIDENTIEL', title: 'Mes documents' },
-  '/mon-rh/contestations': { eyebrow: 'ÉCOUTE & RECOURS', title: 'Mes contestations' },
-  '/mon-rh/notifications': { eyebrow: 'SUIVI', title: 'Mes notifications' },
-  '/mon-rh/plus': { eyebrow: 'MON COMPTE', title: 'Vous' },
-};
 
 function isActive(pathname: string, href: string, exact?: boolean): boolean {
   return exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
@@ -150,13 +115,13 @@ export function RhSectionShell({
     ...(flags.notificationsEnabled
       ? ([{ href: '/mon-rh/notifications', label: 'Notifications', icon: Bell }] satisfies Item[])
       : []),
-    { href: '/mon-rh/parametres', label: 'Paramètres', icon: Settings },
+    { href: '/mon-rh/parametres', label: 'Préférences', icon: Settings },
     { href: '/mon-rh/plus', label: 'Vous', icon: CircleUserRound },
   ];
 
   const items = mode === 'admin' ? adminItems : myItems;
-  const titles = mode === 'admin' ? ADMIN_TITLES : MY_TITLES;
-  const info = titles[pathname] ?? (mode === 'admin' ? ADMIN_TITLES['/rh'] : MY_TITLES['/mon-rh']);
+  // Table de titres commune avec l’en-tête mobile (révision 3).
+  const info = rhScreenInfo(pathname) ?? RH_SCREENS[mode === 'admin' ? '/rh' : '/mon-rh'];
 
   return (
     <div className={pathname === '/mon-rh/chat' ? 'space-y-0 pb-0 lg:space-y-5 lg:pb-14' : 'space-y-5 pb-14'}>

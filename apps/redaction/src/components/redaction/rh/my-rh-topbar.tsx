@@ -7,8 +7,9 @@ import { Bell, LogOut, UserRound, UserRoundPen } from 'lucide-react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import type { RhNotification } from '@/lib/redaction/rh/notifications';
 import { useMyRhPhoto } from '@/lib/redaction/rh/my-photo-client';
+import { useBackLayer } from '@/lib/redaction/rh/back-navigation';
 
-export function MyRhTopbarActions({ tone = 'default' }: { tone?: 'default' | 'inverse' } = {}) {
+export function MyRhTopbarActions({ tone = 'default', bellOnly = false }: { tone?: 'default' | 'inverse'; /** En-tête d’écran : cloche seule, compacte. */ bellOnly?: boolean } = {}) {
   const router = useRouter();
   const pathname = usePathname();
   const inverse = tone === 'inverse';
@@ -34,6 +35,7 @@ export function MyRhTopbarActions({ tone = 'default' }: { tone?: 'default' | 'in
   }, [loadNotifications]);
 
   useEffect(() => { setOpen(false); }, [pathname]);
+  useBackLayer(open, () => setOpen(false));
   useEffect(() => {
     if (!open) return;
     const closeOutside = (event: PointerEvent) => {
@@ -65,7 +67,7 @@ export function MyRhTopbarActions({ tone = 'default' }: { tone?: 'default' | 'in
         {unread > 0 && <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-bold text-white">{unread > 99 ? '99+' : unread}</span>}
       </Link>
 
-      <div className="relative" ref={menuRef}>
+      {!bellOnly && <div className="relative" ref={menuRef}>
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
@@ -88,7 +90,7 @@ export function MyRhTopbarActions({ tone = 'default' }: { tone?: 'default' | 'in
             <LogOut className="h-4 w-4" /> {loggingOut ? 'Déconnexion…' : 'Déconnexion'}
           </button>
         </div>}
-      </div>
+      </div>}
     </div>
   );
 }

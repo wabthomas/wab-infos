@@ -254,7 +254,7 @@ export function RhChat() {
         </div>
         {mobileTab === 'settings' ? <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
           <button type="button" onClick={() => setThemeOpen(true)} className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left text-sm font-semibold"><Palette className="h-5 w-5 text-[#00866a]" />Thème de la discussion<span className="ml-auto text-xs text-muted-foreground">{theme === 'classic' ? 'Classique' : theme === 'sand' ? 'Sable' : 'Nuit'}</span></button>
-          <a href="/mon-rh/parametres" className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-sm font-semibold"><Settings className="h-5 w-5 text-[#00866a]" />Paramètres RH</a>
+          <a href="/mon-rh/parametres" className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-sm font-semibold"><Settings className="h-5 w-5 text-[#00866a]" />Préférences</a>
           <button type="button" onClick={() => { void loadRooms(); }} className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left text-sm font-semibold"><MessageCircle className="h-5 w-5 text-[#00866a]" />Actualiser les discussions</button>
           <p className="px-1 text-xs leading-5 text-muted-foreground">Les messages restent privés dans votre espace RH. Le thème choisi ici s'applique aux conversations sur cet appareil.</p>
         </div> : <>

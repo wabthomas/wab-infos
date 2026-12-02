@@ -34,13 +34,17 @@ async function pushRhDecisionForCollaborator(collaboratorId: string, type: impor
   try {
     const result = await db().query('SELECT account_email FROM redaction_rh.account_links WHERE collaborator_id=$1', [collaboratorId]);
     const email = result.rows[0]?.account_email ?? null;
-    const [{ rhNotificationPush }, { sendRhNotificationEmail }] = await Promise.all([
+    const [{ rhNotificationPush }, { sendRhNotificationEmail }, { categoryForType }, { notificationAllowed }] = await Promise.all([
       import('./notifications'),
       import('./notification-email'),
+      import('./notification-preferences'),
+      import('./notification-preferences-db'),
     ]);
+    // Catégorie coupée par le collaborateur : ni push ni e-mail (la notification in-app reste enregistrée).
+    if (!(await notificationAllowed(email, categoryForType(type)))) return;
     const payload = rhNotificationPush(type);
     await Promise.allSettled([
-      pushRhDecision(email, type),
+      pushRhDecision(email, type, true),
       email ? sendRhNotificationEmail(email, payload) : Promise.resolve(false),
     ]);
   } catch { /* best-effort */ }
@@ -51,9 +55,11 @@ async function pushRhManagers(type: import('./notifications').RhManagerEventType
   try {
     const rows = await db().query(`SELECT DISTINCT l.account_email AS email FROM redaction_rh.role_grants g JOIN redaction_rh.account_links l ON l.collaborator_id=g.collaborator_id WHERE g.role IN ('rh_manager','finance_manager') AND l.account_email IS NOT NULL`);
     if (!rows.rowCount) return;
-    const [{ rhManagerPush }, { notifyCollaboratorByEmail }, { sendRhNotificationEmail }] = await Promise.all([import('./notifications'), import('../web-push'), import('./notification-email')]);
+    const [{ rhManagerPush }, { notifyCollaboratorByEmail }, { sendRhNotificationEmail }, { categoryForManagerEvent }, { filterAllowedEmails }] = await Promise.all([import('./notifications'), import('../web-push'), import('./notification-email'), import('./notification-preferences'), import('./notification-preferences-db')]);
     const message = rhManagerPush(type);
-    await Promise.all(rows.rows.flatMap((row) => [notifyCollaboratorByEmail(row.email, message), sendRhNotificationEmail(row.email, message)]));
+    // Gestionnaires ayant coupé « Nouvelles demandes à traiter » : ni push ni e-mail.
+    const recipients = await filterAllowedEmails(rows.rows.map((row) => row.email as string), categoryForManagerEvent(type));
+    await Promise.all(recipients.flatMap((email) => [notifyCollaboratorByEmail(email, message), sendRhNotificationEmail(email, message)]));
   } catch (error) {
     console.warn(`[rh] manager push ${type}: ${error instanceof Error ? error.message : 'erreur inconnue'}`);
   }
@@ -68,9 +74,13 @@ async function queueManagementEvent(client: PoolClient, type: import('./manageme
  * Le push est subordonné au même drapeau que la notification in-app ; toute panne
  * Strapi/FCM est avalée pour ne pas remettre en cause la décision déjÃÂÂ  validée.
  */
-async function pushRhDecision(email: string | null | undefined, type: import('./notifications').RhNotificationType): Promise<void> {
+async function pushRhDecision(email: string | null | undefined, type: import('./notifications').RhNotificationType, preferenceChecked = false): Promise<void> {
   if (!email || !(await runtimeFlag('notificationsEnabled', process.env.REDACTION_RH_NOTIFICATIONS_ENABLED === 'true'))) return;
   try {
+    if (!preferenceChecked) {
+      const [{ categoryForType }, { notificationAllowed }] = await Promise.all([import('./notification-preferences'), import('./notification-preferences-db')]);
+      if (!(await notificationAllowed(email, categoryForType(type)))) return;
+    }
     const [{ rhNotificationPush }, { notifyCollaboratorByEmail }] = await Promise.all([
       import('./notifications'),
       import('../web-push'),

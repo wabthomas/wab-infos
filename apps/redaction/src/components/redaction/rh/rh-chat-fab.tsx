@@ -1,12 +1,17 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { MessageCircle } from 'lucide-react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
+import { rhScreenInfo } from '@/lib/redaction/rh/rh-screens';
 
 /** Visible seulement si le dossier a accès au Chat RH ; compteur lié aux lectures en base. */
 export function RhChatFab() {
+  // Au-dessus de la barre basse quand elle est visible, sinon près du bas de l’écran.
+  const screen = rhScreenInfo(usePathname());
+  const raised = screen?.showBar ?? true;
   const [count, setCount] = useState(0);
   const [available, setAvailable] = useState(false);
   useEffect(() => {
@@ -28,8 +33,8 @@ export function RhChatFab() {
     document.addEventListener('visibilitychange', onVisible);
     return () => { active = false; window.clearInterval(interval); document.removeEventListener('visibilitychange', onVisible); };
   }, []);
-  if (!available) return null;
-  return <Link href="/mon-rh/chat" aria-label={count ? `Chat RH, ${count >= 100 ? 'plus de 99' : count} message${count > 1 ? 's' : ''} non lu${count > 1 ? 's' : ''}` : 'Ouvrir le Chat RH'} className="fixed bottom-[calc(6.25rem+env(safe-area-inset-bottom))] right-4 z-50 grid h-14 w-14 place-items-center rounded-full bg-[#00a884] text-white shadow-lg transition-transform active:scale-95 lg:bottom-6 lg:right-6">
+  if (!available || screen?.showFab === false) return null;
+  return <Link href="/mon-rh/chat" aria-label={count ? `Chat RH, ${count >= 100 ? 'plus de 99' : count} message${count > 1 ? 's' : ''} non lu${count > 1 ? 's' : ''}` : 'Ouvrir le Chat RH'} className={`fixed ${raised ? 'bottom-[calc(6.25rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(1rem+env(safe-area-inset-bottom))]'} right-4 z-50 grid h-14 w-14 place-items-center rounded-full bg-[#00a884] text-white shadow-lg transition-transform active:scale-95 lg:bottom-6 lg:right-6`}>
     <MessageCircle className="h-6 w-6" aria-hidden="true" />
     {count > 0 && <span aria-hidden="true" className="absolute -right-1 -top-1 grid min-h-6 min-w-6 place-items-center rounded-full border-2 border-background bg-red-600 px-1 text-[10px] font-bold text-white">{count >= 100 ? '99+' : count}</span>}
   </Link>;

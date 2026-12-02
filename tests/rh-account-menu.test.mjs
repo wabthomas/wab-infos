@@ -82,7 +82,7 @@ test('révision 2 : groupe « Notifications et préférences » en 2e position d
 
 test('révision 2 : ancres des réglages push et pastille de non-lus', async () => {
   const read = (path) => readFile(new URL(`../apps/redaction/src/${path}`, import.meta.url), 'utf8');
-  assert.match(await read('components/redaction/rh/my-settings.tsx'), /<section id="notifications"/);
+  assert.match(await read('components/redaction/rh/my-settings.tsx'), /<Group id="notifications"/);
   assert.match(await read('app/(editor)/profil/page.tsx'), /<div id="notifications"[^>]*><ProfilePushSettings \/>/);
   const page = await read('components/redaction/rh/rh-account-page.tsx');
   assert.match(page, /role="radiogroup" aria-label="Apparence"/);
