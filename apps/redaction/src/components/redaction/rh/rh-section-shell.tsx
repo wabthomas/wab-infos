@@ -14,7 +14,7 @@ import {
   History,
   Image,
   LayoutDashboard,
-  LayoutGrid,
+  CircleUserRound,
   LockKeyhole,
   MessageSquare,
   Settings,
@@ -54,7 +54,7 @@ const ADMIN_TITLES: Record<string, { eyebrow: string; title: string }> = {
   '/rh/contestations': { eyebrow: 'ÉCOUTE & RECOURS', title: 'Contestations' },
   '/rh/rapports': { eyebrow: 'SUIVI RH', title: 'Rapports' },
   '/rh/parametres': { eyebrow: 'ADMINISTRATION', title: 'Paramètres RH' },
-  '/rh/plus': { eyebrow: 'TOUS LES ESPACES', title: 'Plus' },
+  '/rh/plus': { eyebrow: 'MON COMPTE', title: 'Vous' },
 };
 
 const MY_TITLES: Record<string, { eyebrow: string; title: string }> = {
@@ -72,7 +72,7 @@ const MY_TITLES: Record<string, { eyebrow: string; title: string }> = {
   '/mon-rh/documents': { eyebrow: 'ESPACE CONFIDENTIEL', title: 'Mes documents' },
   '/mon-rh/contestations': { eyebrow: 'ÉCOUTE & RECOURS', title: 'Mes contestations' },
   '/mon-rh/notifications': { eyebrow: 'SUIVI', title: 'Mes notifications' },
-  '/mon-rh/plus': { eyebrow: 'TOUS LES ESPACES', title: 'Plus' },
+  '/mon-rh/plus': { eyebrow: 'MON COMPTE', title: 'Vous' },
 };
 
 function isActive(pathname: string, href: string, exact?: boolean): boolean {
@@ -122,7 +122,7 @@ export function RhSectionShell({
     ...(capabilities?.hrManage && flags.rhEnabled
       ? ([{ href: '/rh/rapports', label: 'Rapports', icon: FileSpreadsheet }, { href: '/rh/audit', label: 'Journal', icon: History }] satisfies Item[])
       : []),
-    { href: '/rh/plus', label: 'Plus', icon: LayoutGrid },
+    { href: '/rh/plus', label: 'Vous', icon: CircleUserRound },
   ];
 
   const myItems: Item[] = [
@@ -151,7 +151,7 @@ export function RhSectionShell({
       ? ([{ href: '/mon-rh/notifications', label: 'Notifications', icon: Bell }] satisfies Item[])
       : []),
     { href: '/mon-rh/parametres', label: 'Paramètres', icon: Settings },
-    { href: '/mon-rh/plus', label: 'Plus', icon: LayoutGrid },
+    { href: '/mon-rh/plus', label: 'Vous', icon: CircleUserRound },
   ];
 
   const items = mode === 'admin' ? adminItems : myItems;

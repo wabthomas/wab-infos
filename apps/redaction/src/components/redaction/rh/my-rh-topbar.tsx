@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bell, LogOut, UserRound, UserRoundPen } from 'lucide-react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import type { RhNotification } from '@/lib/redaction/rh/notifications';
+import { loadMyRhPhoto } from '@/lib/redaction/rh/my-photo-client';
 
 export function MyRhTopbarActions({ tone = 'default' }: { tone?: 'default' | 'inverse' } = {}) {
   const router = useRouter();
@@ -28,10 +29,7 @@ export function MyRhTopbarActions({ tone = 'default' }: { tone?: 'default' | 'in
 
   useEffect(() => {
     let active = true;
-    fetchRedaction('/api/redaction/rh/mon-espace/fiche', { cache: 'no-store' })
-      .then(async (response) => response.ok ? response.json() : null)
-      .then((data) => { if (active) setPhoto(data?.profile?.photo ?? ''); })
-      .catch(() => undefined);
+    void loadMyRhPhoto().then((value) => { if (active) setPhoto(value); });
     void loadNotifications();
     const timer = window.setInterval(() => void loadNotifications(), 60_000);
     return () => { active = false; window.clearInterval(timer); };

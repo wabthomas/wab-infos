@@ -16,7 +16,6 @@ import {
   LogOut,
   Mail,
   MessageSquare,
-  MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   PenLine,
@@ -31,6 +30,7 @@ import { fetchRedaction } from '@/lib/redaction/public-path';
 import { ManagementBell, useManagementNotifications } from '@/components/redaction/rh/management-bell';
 import { MyRhTopbarActions } from '@/components/redaction/rh/my-rh-topbar';
 import { RhChatFab } from '@/components/redaction/rh/rh-chat-fab';
+import { useMyRhPhoto } from '@/lib/redaction/rh/my-photo-client';
 import { RedactionPushBanner } from '@/components/redaction/redaction-push-setup';
 import {
   RedactionNotificationsBell,
@@ -56,6 +56,8 @@ interface NavItem {
   icon: NavIcon;
   exact?: boolean;
   badge?: 'drafts' | 'comments';
+  /** Onglet « Vous » : affiche la photo du compte à la place de l’icône. */
+  avatar?: boolean;
 }
 
 const NAV_MAIN: NavItem[] = [
@@ -87,7 +89,7 @@ const RH_MOBILE_TITLES: Record<string, string> = {
   '/rh/contestations': 'Contestations',
   '/rh/rapports': 'Rapports',
   '/rh/parametres': 'Paramètres RH',
-  '/rh/plus': 'Plus',
+  '/rh/plus': 'Vous',
   '/mon-rh': 'Mon espace RH',
   '/mon-rh/conges': 'Mes congés',
   '/mon-rh/prestations': 'Mes prestations',
@@ -103,7 +105,7 @@ const RH_MOBILE_TITLES: Record<string, string> = {
   '/mon-rh/contestations': 'Mes contestations',
   '/mon-rh/notifications': 'Mes notifications',
   '/mon-rh/parametres': 'Paramètres',
-  '/mon-rh/plus': 'Plus',
+  '/mon-rh/plus': 'Vous',
 };
 
 const MOBILE_NAV: NavItem[] = [
@@ -120,7 +122,7 @@ const RH_MOBILE_ADMIN: NavItem[] = [
   { href: '/rh/equipe', label: 'Équipe', icon: Users },
   { href: '/rh/presence', label: 'Présence', icon: UserCheck },
   { href: '/rh/retraits', label: 'Paiement', icon: ArrowDownUp },
-  { href: '/rh/plus', label: 'Plus', icon: MoreHorizontal },
+  { href: '/rh/plus', label: 'Vous', icon: User, avatar: true },
 ];
 
 /** Barre mobile contextuelle : espace RH personnel. */
@@ -129,7 +131,7 @@ const RH_MOBILE_MY: NavItem[] = [
   { href: '/mon-rh/presence', label: 'Présence', icon: UserCheck },
   { href: '/mon-rh/prestations', label: 'Prestations', icon: ClipboardList },
   { href: '/mon-rh/retraits', label: 'Paiement', icon: ArrowDownUp },
-  { href: '/mon-rh/plus', label: 'Plus', icon: MoreHorizontal },
+  { href: '/mon-rh/plus', label: 'Vous', icon: User, avatar: true },
 ];
 
 function isWritingPage(pathname: string): boolean {
@@ -229,26 +231,39 @@ function MobileNavItem({
   icon: Icon,
   active,
   badgeCount,
+  floating = false,
+  avatarSrc,
 }: {
   href: string;
   label: string;
   icon: NavIcon;
   active: boolean;
   badgeCount?: number;
+  /** Barre flottante arrondie (espaces RH). */
+  floating?: boolean;
+  /** Photo affichée à la place de l’icône (onglet « Vous »). */
+  avatarSrc?: string;
 }) {
   const badge = formatBadge(badgeCount ?? 0, 9);
   return (
     <Link
       href={href}
       prefetch
+      aria-current={active ? 'page' : undefined}
       className={cn(
-        'relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 transition-colors',
+        'relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 transition-colors',
+        floating ? 'rounded-[1.35rem] py-2.5' : 'rounded-xl py-2',
         active
           ? 'bg-primary/10 text-primary'
           : 'text-muted-foreground hover:bg-muted hover:text-foreground'
       )}
     >
-      <Icon className="h-5 w-5 shrink-0" />
+      {avatarSrc ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={avatarSrc} alt="" className={cn('h-6 w-6 shrink-0 rounded-full object-cover', active ? 'ring-2 ring-primary' : 'ring-1 ring-border')} />
+      ) : (
+        <Icon className="h-5 w-5 shrink-0" />
+      )}
       <span className="max-w-full truncate text-center text-[10px] font-semibold leading-none">
         {label}
       </span>
@@ -649,6 +664,10 @@ export function RedactionShell({
   const rhMobileTitle = RH_MOBILE_TITLES[pathname] ?? (inMyRh ? 'Mon espace RH' : inRh ? 'Ressources humaines' : authorName ?? 'Wab-infos');
   useEffect(() => { if (inRh || inMyRh) setAiOpen(false); }, [inRh, inMyRh]);
   const mobileNav: NavItem[] = inRh ? RH_MOBILE_ADMIN : inMyRh ? RH_MOBILE_MY : MOBILE_NAV;
+  // Espaces RH : barre basse flottante arrondie, onglet « Vous » avec la photo de la fiche RH (sinon l’avatar auteur).
+  const floatingNav = inRh || inMyRh;
+  const rhPhoto = useMyRhPhoto(floatingNav);
+  const accountPhoto = rhPhoto || avatarUrl || '';
   useEffect(() => {
     if (!inChat) { setChatConversation(false); return; }
     const onView = (event: Event) => setChatConversation((event as CustomEvent<string>).detail === 'conversation');
@@ -770,7 +789,8 @@ export function RedactionShell({
         >
           <div
             className={cn(
-              'mx-auto w-full px-4 py-4 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:px-8 lg:py-8 lg:pb-10',
+              'mx-auto w-full px-4 py-4 lg:px-8 lg:py-8 lg:pb-10',
+              floatingNav ? 'pb-[calc(7rem+env(safe-area-inset-bottom))]' : 'pb-[calc(5rem+env(safe-area-inset-bottom))]',
               pathname === '/parametres' ? 'lg:max-w-[1440px]' : 'lg:max-w-6xl',
               inChat && 'max-lg:px-0 max-lg:py-0 max-lg:pb-0'
             )}
@@ -783,7 +803,7 @@ export function RedactionShell({
         {isSuperAdmin ? (
           <Link
             href="/parametres"
-            className={`${inChat ? 'hidden' : 'flex'} fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-4 z-50 h-12 w-12 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-lg lg:hidden`}
+            className={`${inChat ? 'hidden' : 'flex'} fixed ${floatingNav ? 'bottom-[calc(6.25rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))]'} left-4 z-50 h-12 w-12 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-lg lg:hidden`}
             aria-label="Paramètres du site"
           >
             <Settings className="h-5 w-5" />
@@ -821,14 +841,20 @@ export function RedactionShell({
           onActions={handleAiActions}
         />
 
-        <nav className={`${inChat ? 'hidden' : ''} redaction-mobile-nav fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-background/95 backdrop-blur pb-[max(0.35rem,env(safe-area-inset-bottom))] lg:hidden`}>
-          <div className="mx-auto flex max-w-lg items-end gap-0.5 px-2 pt-2">
+        <nav className={`${inChat ? 'hidden' : ''} redaction-mobile-nav fixed z-40 lg:hidden ${floatingNav
+          ? 'inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))]'
+          : 'bottom-0 left-0 right-0 border-t border-border bg-background/95 backdrop-blur pb-[max(0.35rem,env(safe-area-inset-bottom))]'}`}>
+          <div className={floatingNav
+            ? 'mx-auto flex max-w-lg items-center gap-1 rounded-[1.9rem] border border-border/70 bg-background/90 p-1.5 shadow-[0_12px_32px_-12px_rgba(15,23,42,0.45)] ring-1 ring-black/[0.03] backdrop-blur-xl supports-[backdrop-filter]:bg-background/75 dark:ring-white/[0.04]'
+            : 'mx-auto flex max-w-lg items-end gap-0.5 px-2 pt-2'}>
             {mobileNav.map((item) => (
               <MobileNavItem
                 key={item.href}
                 href={item.href}
                 label={item.label}
                 icon={item.icon}
+                floating={floatingNav}
+                avatarSrc={item.avatar ? accountPhoto || undefined : undefined}
                 active={isNavActive(pathname, item.href, item.exact)}
                 badgeCount={
                   item.badge === 'drafts'
