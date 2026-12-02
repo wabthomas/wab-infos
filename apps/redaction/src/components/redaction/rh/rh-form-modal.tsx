@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useEditorKeyboardInset } from '@/lib/redaction/use-editor-keyboard-inset';
+import { useBackLayer } from '@/lib/redaction/rh/back-navigation';
 
 /** Keeps RH forms outside the scrollable app shell and above the mobile keyboard. */
 export function RhFormModal({ open, busy = false, onClose, children, width = 'max-w-lg' }: {
@@ -18,6 +19,8 @@ export function RhFormModal({ open, busy = false, onClose, children, width = 'ma
   busyRef.current = busy;
   closeRef.current = onClose;
   useEffect(() => setMounted(true), []);
+  // Bouton retour du téléphone ou flèche : ferme la fenêtre (sauf pendant un envoi) au lieu de changer d’écran.
+  useBackLayer(open, () => { if (!busyRef.current) closeRef.current(); });
   useEffect(() => {
     if (!open) return;
     const returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;

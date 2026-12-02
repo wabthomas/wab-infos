@@ -142,3 +142,171 @@ Tu es développeur front-end senior sur l'application de rédaction Wab-infos (`
 - [ ] Le thème change instantanément depuis la ligne « Apparence ».
 - [ ] « Préférences du compte » ouvre le changement de mot de passe.
 - [ ] Plus aucun doublon de ces options ailleurs dans la page.
+
+## Révision 3 — en-tête par écran avec flèche retour, et page « Préférences » en groupes (à valider)
+
+### Constat du demandeur
+- Sur mobile, quand on ouvre un écran RH (ex. Documents), il est difficile de revenir en arrière : il n'y a pas de flèche retour.
+- L'en-tête mobile est statique partout (« ESPACE RH » + nom du compte). Le titre de l'écran n'apparaît pas.
+- La page Préférences doit être organisée en groupes, comme sur la capture « Préférences » fournie :
+  - **Notifications** : activer ou désactiver chaque type de notification ;
+  - **Sécurité** : connexion biométrique, changer le mot de passe… ;
+  - **Apparence** : Thème → choix ;
+  - **Langue** : si disponible.
+
+### Ce qu'il faut reproduire de la capture « Préférences »
+- **En-tête :** flèche ← à gauche, titre de l'écran centré en gras, action facultative à droite (aide « ? »).
+- **Groupes :** chaque groupe est une carte arrondie.
+  - Elle a un **liseré coloré sur le bord gauche**.
+  - En haut, une **tuile d'icône** suivie du nom du groupe, puis un séparateur.
+- **Lignes :** petite icône grise, titre en gras, description grise (sur deux lignes si besoin).
+  - À droite, soit un **interrupteur** (activé = couleur principale), soit la **valeur actuelle avec un chevron ›** (ex. Thème → « Clair », Langue → « Français »).
+- **Enregistrement :** un grand bouton **« Enregistrer »** pleine largeur, fixé en bas, au-dessus de la zone gestuelle.
+
+### Existant
+- **Shell :** l'en-tête mobile se trouve dans `redaction-shell.tsx` (`redaction-mobile-header`). Seul le Chat RH a une flèche (vers `/mon-rh`).
+  - La table `RH_MOBILE_TITLES` existe mais n'est pas utilisée. `rh-section-shell.tsx` a ses propres titres (`ADMIN_TITLES`, `MY_TITLES`).
+- **Écrans RH :**
+  - `/rh` : equipe, equipe/[id]/fiche, equipe/[id]/carte, prestations, presence, conges, remunerations, retraits, paiements-anciens, documents, medias, contrats, correspondance, contestations, rapports, audit, acces, parametres, plus ;
+  - `/mon-rh` : presence, prestations, conges, fiche, carte-service, chat, remunerations, retraits, paiements-anciens, recu/[id], contrats, documents, contestations, notifications, parametres, plus.
+- **Préférences actuelles :** `/mon-rh/parametres` (`MySettings`) contient le changement de mot de passe, le réglage push global (`ProfilePushSettings`) et trois raccourcis.
+- **Notifications RH :** les types existent (`RhNotificationType` pour les collaborateurs, `RhManagerEventType` pour les gestionnaires). Les envois push et e-mail partent de `lib/redaction/rh/database.ts`.
+  - **Aucune préférence par type n'existe aujourd'hui** : tout est envoyé.
+- **Biométrie :** **aucune prise en charge aujourd'hui.** Il n'y a ni plugin Capacitor ni WebAuthn.
+- **Langues :** l'application est **uniquement en français** (pas de système de traduction).
+
+### Travail demandé
+
+#### A. En-tête mobile propre à chaque écran RH
+1. Sur mobile, dans `/rh/*` et `/mon-rh/*`, l'en-tête affiche :
+   - une **flèche ←** à gauche (zone tactile d'au moins 44 px, `aria-label="Retour"`) ;
+   - le **titre de l'écran centré** (ex. « Documents », « Mes congés », « Préférences ») ;
+   - à droite, les actions utiles et compactes (cloche des notifications).
+   - Le libellé statique « ESPACE RH + nom » disparaît de ces écrans.
+2. **Une seule table de titres**, partagée par le shell mobile et le menu latéral ordinateur, avec gestion des routes dynamiques :
+   - `/rh/equipe/[id]/fiche` → « Fiche collaborateur » ;
+   - `/rh/equipe/[id]/carte` → « Carte de service » ;
+   - `/mon-rh/recu/[id]` → « Reçu de paiement ».
+   - Titre par défaut : celui de la rubrique parente.
+3. **Comportement de la flèche :**
+   - s'il y a une page précédente dans l'application, elle revient en arrière (historique) ;
+   - sinon (lien ouvert depuis une notification, page rechargée), elle va à la **page parente logique** :
+     - fiche ou carte → Collaborateurs ;
+     - reçu → Mes rémunérations ;
+     - rubrique → accueil de l'espace (`/mon-rh` ou `/rh`) ;
+     - Préférences → « Vous ».
+   - Le **bouton retour du téléphone** joue exactement le même rôle que la flèche (voir A bis).
+4. **Où la flèche apparaît :**
+   - Pas de flèche sur l'**accueil** de chaque espace (`/mon-rh`, qui garde son en-tête actuel, et `/rh`).
+   - Les onglets de la barre basse (Présence, Prestations, Paiement, Vous) **ont la flèche** : elle ramène à l'accueil de l'espace.
+5. **Chat RH :** il garde son en-tête vert actuel, avec sa flèche.
+
+#### A bis. Bouton retour du téléphone = flèche retour (exigence du demandeur)
+**Règle :** appuyer sur le bouton retour du téléphone (ou faire le geste retour Android) donne **toujours le même résultat** que toucher la flèche ← de l'écran.
+
+**Existant :** l'application Android de la rédaction (`apps/reader-android`, `MainActivity.java`, `onKeyDown`) fait `webView.goBack()` s'il y a un historique, sinon elle **ferme l'application**. Deux défauts en découlent :
+- un écran ouvert depuis une notification ou un lien direct n'a pas d'historique : le bouton retour **ferme l'application** au lieu d'aller à la page parente ;
+- un panneau ou une fenêtre ouverte (ex. choix du thème, formulaire) n'est pas fermé par le bouton retour : c'est l'écran entier qui change.
+
+**Comportement attendu, dans cet ordre :**
+1. Si un **panneau, une fenêtre ou un menu** est ouvert (choix du thème ou de la langue, formulaire, menu du compte), le bouton retour **le ferme** et reste sur l'écran, comme la croix ou un toucher à l'extérieur.
+2. S'il y a des **changements non enregistrés** (Préférences, formulaires), la même confirmation que pour la flèche s'affiche.
+3. Sinon, on revient à l'**écran précédent** ; s'il n'y en a pas (ouverture depuis une notification, page rechargée), on va à la **page parente**, exactement comme la flèche.
+4. Sur l'**accueil d'un espace** (`/mon-rh`, `/rh`), le comportement actuel est conservé : le bouton retour sort de l'application.
+
+**Mise en œuvre demandée, en deux niveaux :**
+- **Niveau 1, côté web**, sans nouvel APK :
+  - quand un écran RH s'ouvre sans écran précédent dans l'application, la page parente est **insérée dans l'historique** juste avant l'écran courant. Le `goBack()` natif actuel et la flèche aboutissent alors au même endroit ;
+  - chaque panneau ouvert ajoute une **entrée d'historique** ; le retour la consomme et ferme le panneau ;
+  - la flèche et le bouton retour utilisent **la même fonction** de retour.
+- **Niveau 2, natif**, avec une nouvelle version de l'APK : `MainActivity` demande d'abord à la page si elle gère le retour (`window.__wabHandleBack()` via `evaluateJavascript`). Si la page répond « non géré », on garde `goBack()` puis la sortie de l'application. Cela fiabilise le comportement (gestes Android 13+ compris) et prépare la biométrie, qui demande aussi un nouvel APK.
+
+**Tests :**
+- fonction de retour unique (panneau, puis confirmation, puis historique, puis parent) ;
+- insertion de la page parente dans l'historique ;
+- présence du point d'entrée `window.__wabHandleBack` ;
+- non-régression du Chat RH (qui gère déjà son propre retour entre la liste et une conversation).
+
+#### A ter. Barre basse affichée seulement là où elle sert (exigence du demandeur)
+**Règle :** la barre basse flottante **est masquée sur tous les écrans qui ont la flèche retour, sauf « Vous »**.
+- **Barre visible :**
+  - l'accueil de chaque espace (`/mon-rh`, `/rh`), qui n'a pas de flèche ;
+  - la page **« Vous »** (`/mon-rh/plus`, `/rh/plus`), qui a la flèche **et** la barre ;
+  - selon le point à trancher n° 6, les autres destinations de la barre (Présence, Prestations, Paiement, Équipe).
+- **Barre masquée :** tous les autres écrans RH, par exemple Documents, Mes congés, Fiche, Préférences, Notifications, Contrats, Reçu ou Fiche collaborateur. Ils s'affichent en plein écran, avec leur en-tête (titre et flèche).
+- **Chat RH :** déjà sans barre, inchangé.
+
+**Conséquences à gérer :**
+- Quand la barre est masquée :
+  - la marge basse du contenu redevient minimale (zone gestuelle seulement) ;
+  - les boutons flottants (bulle du Chat RH, paramètres) redescendent près du bas, avec `safe-area`.
+- Le bouton « Enregistrer » des Préférences est fixé en bas sans chevaucher de barre.
+- La règle (« barre visible ? ») est calculée **à un seul endroit**, à partir de la même table que les titres et les parents. Cela évite toute incohérence entre la flèche et la barre.
+- Les tests existants qui vérifient le masquage de la barre dans le Chat RH restent valides.
+- **Nouveaux tests :** barre visible sur l'accueil et sur « Vous », masquée sur Documents, Préférences et Fiche collaborateur.
+
+#### B. Page « Préférences » (`/mon-rh/parametres`) en groupes, au style de la capture
+1. **Notifications :** un interrupteur par catégorie.
+   - Pour tous les collaborateurs :
+     - Congés et absences (`absence*`) ;
+     - Prestations (`prestation*`) ;
+     - Paiements et rémunérations (`remuneration`, `retrait`, `historical`) ;
+     - Documents et carte de service (`document_available`, `service_card`) ;
+     - Présence et corrections (`attendance_correction*`) ;
+     - Contestations (`dispute*`) ;
+     - Messages du Chat RH.
+   - Pour les gestionnaires RH seulement : **Nouvelles demandes à traiter** (`RhManagerEventType`).
+   - En tête du groupe, une ligne **« Notifications sur cet appareil »** rappelle l'état de l'autorisation push et permet de l'activer (réutilise `ProfilePushSettings`).
+   - **Règle importante :** couper une catégorie arrête **le push et l'e-mail** de cette catégorie. La notification reste **toujours visible dans « Mes notifications »**, car les événements RH officiels restent traçables.
+2. **Sécurité :**
+   - **Changer le mot de passe** → ouvre le formulaire actuel dans un panneau.
+   - **Connexion biométrique** (empreinte / Face ID) → affichée **seulement dans l'application Android** quand l'appareil la prend en charge ; ailleurs, la ligne est absente (voir les points à trancher).
+   - **Protéger paiements et documents** (biométrie demandée avant d'ouvrir rémunérations, retraits, reçus et documents) → mêmes conditions que la connexion biométrique.
+3. **Apparence :** ligne **Thème** avec la valeur actuelle (« Clair », « Sombre » ou « Système ») et un chevron. Elle ouvre un petit panneau à trois choix, appliqués immédiatement sur l'appareil.
+4. **Langue :** ligne **Langue → « Français »**. Elle ouvre un panneau qui ne liste que les langues réellement disponibles (aujourd'hui, uniquement Français) : on n'affiche aucune langue factice.
+5. **Bouton « Enregistrer »** fixé en bas, actif seulement s'il y a des changements.
+   - Il enregistre les interrupteurs Notifications et Sécurité.
+   - Le thème, réglage de l'appareil, s'applique tout de suite.
+   - Un message confirme l'enregistrement.
+   - Si l'on quitte avec des changements non enregistrés, une confirmation est demandée.
+6. Les trois raccourcis actuels (Ma fiche, moyens de retrait, documents) quittent cette page : ils sont déjà dans « Vous ».
+
+#### C. Données et serveur
+- **Nouvelle table** `redaction_rh.notification_preferences` (compte, catégorie, activé, date de mise à jour), avec un script SQL dans `docs/sql/`, à appliquer manuellement comme les autres migrations.
+  - **Une catégorie absente de la table = activée**, ce qui garde le comportement actuel.
+- **API** `GET` / `PUT /api/redaction/rh/mon-espace/preferences` (catégories validées côté serveur, journal d'audit).
+- **Envoi des notifications** (`database.ts`) : avant chaque push ou e-mail RH, vérifier la préférence de la catégorie. L'enregistrement dans « Mes notifications » ne change pas.
+- La page « Vous » (groupe « Notifications et préférences ») renvoie vers cette page Préférences, sur les bons groupes.
+
+### Contraintes
+- **Rien de faux :** pas de biométrie simulée ni de langue factice. Une option non disponible n'est pas affichée comme active.
+- **Thèmes :** clair et sombre. Le liseré et les interrupteurs utilisent la couleur principale de l'application.
+- **Tailles :** lisible de 320 px à 430 px de large. Zones tactiles d'au moins 44 px. Interrupteurs accessibles (`role="switch"`, `aria-checked`).
+- **Ordinateur :** le menu latéral et l'en-tête ordinateur ne changent pas, sauf l'utilisation de la table de titres commune.
+- **Tests :** ne pas casser les tests existants du shell (chat mobile, IA mobile, retour vers l'espace RH). Ajouter des tests pour les titres et les parents, pour les préférences par défaut (absence = activée) et pour le filtre d'envoi.
+
+### Critères d'acceptation (révision 3)
+- [ ] Chaque écran RH mobile affiche son propre titre et une flèche ← qui ramène à l'écran précédent ou au parent.
+- [ ] L'accueil de chaque espace n'a pas de flèche. Le Chat RH garde son en-tête.
+- [ ] La barre basse n'apparaît que sur l'accueil de chaque espace et sur « Vous » (et sur les autres onglets selon le point n° 6). Elle est masquée sur tous les autres écrans à flèche, et rien ne reste décalé pour elle.
+- [ ] Le bouton retour du téléphone fait **exactement** comme la flèche : il ferme d'abord un panneau ouvert, sinon il revient à l'écran précédent ou au parent. Il ne ferme plus l'application depuis un écran ouvert par notification.
+- [ ] La page Préférences présente les groupes Notifications, Sécurité, Apparence et Langue au style de la capture, avec le bouton « Enregistrer ».
+- [ ] Couper une catégorie stoppe le push et l'e-mail correspondants, sans retirer la notification de « Mes notifications ».
+- [ ] La biométrie et les autres langues n'apparaissent que si elles sont réellement disponibles.
+- [ ] Le typage passe et tous les tests RH concernés sont au vert.
+
+### Points à trancher par le demandeur (proposition par défaut entre parenthèses)
+1. **Couleur de l'en-tête :** bande de la couleur principale avec texte blanc, comme la capture, ou fond clair actuel ? (*proposition : couleur principale, texte blanc*)
+2. **Biométrie :** elle demande un plugin natif et une **nouvelle version de l'APK Android**. Options :
+   - (a) l'ajouter maintenant ;
+   - (b) prévoir les lignes et la structure, et activer la biométrie dans une étape séparée.
+
+   (*proposition : b*)
+3. **Langue :** afficher la ligne avec seulement « Français », ou la masquer tant qu'il n'y a qu'une langue ? (*proposition : l'afficher, comme la capture*)
+4. **Bouton d'aide « ? »** à droite de l'en-tête : à prévoir, ou non ? (*proposition : non, garder la cloche*)
+5. **Bouton retour du téléphone :** niveau 1 seul (côté web, effet immédiat sans nouvel APK), ou niveaux 1 + 2 (avec la nouvelle version de l'APK) ? (*proposition : niveau 1 maintenant, niveau 2 dans la même nouvelle version de l'APK que la biométrie*)
+6. **Onglets Présence, Prestations, Paiement (et Équipe côté gestion) :**
+   - (a) appliquer la règle à la lettre : ces écrans ont la flèche et **pas de barre** ; la barre ne se voit que sur l'accueil et sur « Vous » ;
+   - (b) les traiter comme « Vous » : flèche **et** barre.
+
+   (*proposition : b, pour que la barre ne disparaisse pas quand on touche un de ses propres onglets*)

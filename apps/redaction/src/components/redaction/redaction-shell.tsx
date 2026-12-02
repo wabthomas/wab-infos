@@ -30,6 +30,9 @@ import { fetchRedaction } from '@/lib/redaction/public-path';
 import { ManagementBell, useManagementNotifications } from '@/components/redaction/rh/management-bell';
 import { MyRhTopbarActions } from '@/components/redaction/rh/my-rh-topbar';
 import { RhChatFab } from '@/components/redaction/rh/rh-chat-fab';
+import { RhMobileHeader } from '@/components/redaction/rh/rh-mobile-header';
+import { rhScreenInfo } from '@/lib/redaction/rh/rh-screens';
+import { goBackRh, installNativeBackHandler, noteInAppNavigation, seedParentHistory } from '@/lib/redaction/rh/back-navigation';
 import { useMyRhPhoto } from '@/lib/redaction/rh/my-photo-client';
 import { RedactionPushBanner } from '@/components/redaction/redaction-push-setup';
 import {
@@ -72,41 +75,6 @@ const NAV_ADMIN: NavItem[] = [
   { href: '/newsletter', label: 'Newsletter', icon: Mail },
   { href: '/parametres', label: 'Paramètres', icon: Settings },
 ];
-
-const RH_MOBILE_TITLES: Record<string, string> = {
-  '/rh': 'Ressources humaines',
-  '/rh/equipe': 'Collaborateurs',
-  '/rh/prestations': 'Prestations',
-  '/rh/presence': 'Présence',
-  '/rh/conges': 'Congés et absences',
-  '/rh/remunerations': 'Rémunérations',
-  '/rh/paiements-anciens': 'Paiements historiques',
-  '/rh/retraits': 'Retraits',
-  '/rh/documents': 'Documents',
-  '/rh/medias': 'Bibliothèque des médias',
-  '/rh/contrats': 'Contrats',
-  '/rh/correspondance': 'Correspondance RH',
-  '/rh/contestations': 'Contestations',
-  '/rh/rapports': 'Rapports',
-  '/rh/parametres': 'Paramètres RH',
-  '/rh/plus': 'Vous',
-  '/mon-rh': 'Mon espace RH',
-  '/mon-rh/conges': 'Mes congés',
-  '/mon-rh/prestations': 'Mes prestations',
-  '/mon-rh/presence': 'Ma présence',
-  '/mon-rh/fiche': 'Ma fiche',
-  '/mon-rh/carte-service': 'Ma carte de service',
-  '/mon-rh/chat': 'Chat RH',
-  '/mon-rh/remunerations': 'Mes rémunérations',
-  '/mon-rh/paiements-anciens': 'Anciens paiements',
-  '/mon-rh/retraits': 'Mes retraits',
-  '/mon-rh/contrats': 'Mes contrats',
-  '/mon-rh/documents': 'Mes documents',
-  '/mon-rh/contestations': 'Mes contestations',
-  '/mon-rh/notifications': 'Mes notifications',
-  '/mon-rh/parametres': 'Paramètres',
-  '/mon-rh/plus': 'Vous',
-};
 
 const MOBILE_NAV: NavItem[] = [
   { href: '/', label: 'Accueil', icon: Home, exact: true },
@@ -665,7 +633,19 @@ export function RedactionShell({
   const inChat = pathname === '/mon-rh/chat';
   const inProfile = pathname === '/profil';
   const inMyRhHome = pathname === '/mon-rh';
-  const rhMobileTitle = RH_MOBILE_TITLES[pathname] ?? (inMyRh ? 'Mon espace RH' : inRh ? 'Ressources humaines' : authorName ?? 'Wab-infos');
+  // Écrans RH (révision 3) : titre et flèche par écran, barre basse seulement sur l’accueil, « Vous » et ses onglets.
+  const rhScreen = rhScreenInfo(pathname);
+  const rhSubHeader = !!rhScreen?.showBack && !inChat;
+  const rhBarHidden = !!rhScreen && !rhScreen.showBar;
+  const rhParentRef = useRef<string | null>(null);
+  rhParentRef.current = rhScreen?.parent ?? null;
+  const firstPathname = useRef(pathname);
+  useEffect(() => {
+    // Premier écran : la page parente est insérée dans l’historique (notification, rechargement).
+    seedParentHistory(rhScreenInfo(firstPathname.current)?.parent ?? null);
+    return installNativeBackHandler(() => rhParentRef.current, (href) => router.push(href));
+  }, [router]);
+  useEffect(() => { if (pathname !== firstPathname.current) noteInAppNavigation(); }, [pathname]);
   useEffect(() => { if (inRh || inMyRh) setAiOpen(false); }, [inRh, inMyRh]);
   const mobileNav: NavItem[] = inRh ? RH_MOBILE_ADMIN : inMyRh ? RH_MOBILE_MY : MOBILE_NAV;
   // Espaces RH : barre basse flottante arrondie, onglet « Vous » avec la photo de la fiche RH (sinon l’avatar auteur).
@@ -747,7 +727,12 @@ export function RedactionShell({
       {!rhOnly && sidebar}
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className={cn('redaction-mobile-header z-40 shrink-0 border-b border-border bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 pt-[max(0.75rem,env(safe-area-inset-top))] lg:hidden', inChat && 'border-transparent !bg-[#075e54] text-white', inChat && chatConversation && 'hidden', inProfile && 'hidden', inMyRhHome && 'hidden')}>
+        {rhSubHeader && rhScreen && <RhMobileHeader
+          title={rhScreen.title}
+          onBack={() => goBackRh(rhScreen.parent, (href) => router.push(href))}
+          actions={inMyRh ? <MyRhTopbarActions tone="inverse" bellOnly /> : <ManagementBell state={managementNotifications} tone="inverse" />}
+        />}
+        <header className={cn('redaction-mobile-header z-40 shrink-0 border-b border-border bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 pt-[max(0.75rem,env(safe-area-inset-top))] lg:hidden', inChat && 'border-transparent !bg-[#075e54] text-white', inChat && chatConversation && 'hidden', inProfile && 'hidden', inMyRhHome && 'hidden', rhSubHeader && 'hidden')}>
             <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
               {inChat ? <div className="flex min-w-0 items-center gap-2">
                 <Link href="/mon-rh" aria-label="Retour à mon espace RH" className="-ml-2 grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-muted"><ArrowLeft className="h-5 w-5" /></Link>
@@ -794,7 +779,7 @@ export function RedactionShell({
           <div
             className={cn(
               'mx-auto w-full px-4 py-4 lg:px-8 lg:py-8 lg:pb-10',
-              floatingNav ? 'pb-[calc(7rem+env(safe-area-inset-bottom))]' : 'pb-[calc(5rem+env(safe-area-inset-bottom))]',
+              floatingNav ? (rhBarHidden ? 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]' : 'pb-[calc(7rem+env(safe-area-inset-bottom))]') : 'pb-[calc(5rem+env(safe-area-inset-bottom))]',
               pathname === '/parametres' ? 'lg:max-w-[1440px]' : 'lg:max-w-6xl',
               inChat && 'max-lg:px-0 max-lg:py-0 max-lg:pb-0'
             )}
@@ -807,7 +792,7 @@ export function RedactionShell({
         {isSuperAdmin ? (
           <Link
             href="/parametres"
-            className={`${inChat ? 'hidden' : 'flex'} fixed ${floatingNav ? 'bottom-[calc(6.25rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))]'} left-4 z-50 h-12 w-12 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-lg lg:hidden`}
+            className={`${inChat || rhScreen?.showFab === false ? 'hidden' : 'flex'} fixed ${floatingNav ? (rhBarHidden ? 'bottom-[calc(1rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(6.25rem+env(safe-area-inset-bottom))]') : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))]'} left-4 z-50 h-12 w-12 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-lg lg:hidden`}
             aria-label="Paramètres du site"
           >
             <Settings className="h-5 w-5" />
@@ -845,7 +830,7 @@ export function RedactionShell({
           onActions={handleAiActions}
         />
 
-        <nav className={`${inChat ? 'hidden' : ''} redaction-mobile-nav fixed z-40 lg:hidden ${floatingNav
+        <nav className={`${inChat ? 'hidden' : ''} redaction-mobile-nav fixed z-40 lg:hidden ${rhBarHidden ? 'hidden' : ''} ${floatingNav
           ? RH_FLOATING_NAV_POSITION
           : 'bottom-0 left-0 right-0 border-t border-border bg-background/95 backdrop-blur pb-[max(0.35rem,env(safe-area-inset-bottom))]'}`}>
           <div className={floatingNav
