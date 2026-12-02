@@ -45,7 +45,7 @@ export function MySettings() {
         </form>
       </section>
 
-      <section className="rounded-2xl border border-border bg-card p-5">
+      <section id="notifications" className="scroll-mt-20 rounded-2xl border border-border bg-card p-5">
         <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary"><Bell className="h-5 w-5" /></span><div><h2 className="font-display text-lg font-bold">Notifications</h2><p className="mt-1 text-sm text-muted-foreground">Activez ou désactivez les alertes push de votre espace RH.</p></div></div>
         <div className="mt-4"><ProfilePushSettings /></div>
       </section>

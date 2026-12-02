@@ -3,24 +3,47 @@ import type { RhCapabilities } from './permissions';
 
 /** Menu de l’onglet « Vous » (espaces RH). Les icônes et teintes sont des clés : rendu côté client. */
 export type AccountIcon = 'arrows' | 'badge' | 'bell' | 'book' | 'calendar' | 'camera' | 'clipboard' | 'lock' | 'sheet' | 'history' | 'home'
-  | 'image' | 'dashboard' | 'mail' | 'chat' | 'message' | 'news' | 'pen' | 'settings' | 'sparkles' | 'check' | 'user' | 'users' | 'wallet';
+  | 'image' | 'dashboard' | 'mail' | 'chat' | 'message' | 'news' | 'pen' | 'settings' | 'sparkles' | 'check' | 'user' | 'users' | 'wallet'
+  | 'phone' | 'palette' | 'key';
 export type AccountTone = 'blue' | 'violet' | 'green' | 'rose' | 'slate' | 'amber' | 'orange' | 'teal' | 'sky';
-export interface AccountItem { href: string; label: string; text?: string; icon: AccountIcon; tone: AccountTone }
+export interface AccountItem {
+  href: string; label: string; text?: string; icon: AccountIcon; tone: AccountTone;
+  /** Compteur affiché en pastille rouge, chargé côté client. */
+  counter?: 'rh-notifications';
+  /** Contrôle intégré à la ligne à la place d’un lien (href ignoré). */
+  control?: 'theme';
+}
 export interface AccountGroup { title: string; items: AccountItem[] }
 export type RhFlags = Record<RhFeatureKey, boolean>;
 
 const when = (condition: boolean, item: AccountItem): AccountItem[] => (condition ? [item] : []);
 
+export const PREFERENCES_GROUP_TITLE = 'Notifications et préférences';
+
+/**
+ * Groupe commun aux deux espaces, placé juste sous la carte profil. Sans fiche RH liée, les réglages
+ * personnels passent par le profil rédaction (/profil), qui contient aussi le réglage push.
+ */
+export function buildPreferencesGroup({ flags, hasPerson }: { flags: RhFlags; hasPerson: boolean }): AccountGroup {
+  const settings = hasPerson ? '/mon-rh/parametres' : '/profil';
+  return { title: PREFERENCES_GROUP_TITLE, items: [
+    ...when(flags.notificationsEnabled && hasPerson, { href: '/mon-rh/notifications', label: 'Notifications', text: 'Alertes RH et messages non lus', icon: 'bell', tone: 'rose', counter: 'rh-notifications' }),
+    { href: `${hasPerson ? '/mon-rh/parametres' : '/profil'}#notifications`, label: 'Notifications push', text: 'Recevoir les alertes sur cet appareil', icon: 'phone', tone: 'sky' },
+    { href: '#apparence', label: 'Apparence', text: 'Clair, sombre ou selon le téléphone', icon: 'palette', tone: 'violet', control: 'theme' },
+    { href: settings, label: 'Préférences du compte', text: 'Mot de passe et sécurité', icon: 'key', tone: 'slate' },
+  ] };
+}
+
 /** Espace RH personnel (/mon-rh/plus). */
-export function buildMyAccountGroups({ flags, rhOnly }: { flags: RhFlags; rhOnly: boolean }): AccountGroup[] {
+export function buildMyAccountGroups({ flags, rhOnly, hasPerson = true }: { flags: RhFlags; rhOnly: boolean; hasPerson?: boolean }): AccountGroup[] {
   return [
     { title: 'Mon profil', items: [
       { href: '/mon-rh/fiche?edit=1', label: 'Photo et informations', text: 'Changer la photo, téléphone, adresse', icon: 'camera', tone: 'blue' },
       { href: '/mon-rh/fiche', label: 'Ma fiche', text: 'Fiche d’identification', icon: 'user', tone: 'violet' },
       ...when(flags.serviceCardsEnabled, { href: '/mon-rh/carte-service', label: 'Carte de service', text: 'Carte professionnelle recto-verso', icon: 'badge', tone: 'green' }),
-      ...when(!rhOnly, { href: '/profil', label: 'Profil rédaction', text: 'Compte auteur et mot de passe', icon: 'pen', tone: 'rose' }),
-      { href: '/mon-rh/parametres', label: 'Préférences', text: 'Apparence, notifications, sécurité', icon: 'settings', tone: 'slate' },
+      ...when(!rhOnly && hasPerson, { href: '/profil', label: 'Profil rédaction', text: 'Compte auteur, nom et photo d’auteur', icon: 'pen', tone: 'rose' }),
     ] },
+    buildPreferencesGroup({ flags, hasPerson }),
     { title: 'Mon travail', items: [
       { href: '/mon-rh/presence', label: 'Ma présence', text: 'Signer l’arrivée et la sortie', icon: 'check', tone: 'green' },
       { href: '/mon-rh/prestations', label: 'Mes prestations', text: 'Déclarer une journée', icon: 'clipboard', tone: 'blue' },
@@ -35,7 +58,6 @@ export function buildMyAccountGroups({ flags, rhOnly }: { flags: RhFlags; rhOnly
     { title: 'Documents et suivi', items: [
       ...when(flags.contractsEnabled, { href: '/mon-rh/contrats', label: 'Mes contrats', text: 'Lire et accepter mes contrats CDD/CDI', icon: 'lock', tone: 'violet' }),
       ...when(flags.documentsEnabled, { href: '/mon-rh/documents', label: 'Mes documents', text: 'Contrats et attestations', icon: 'sheet', tone: 'blue' }),
-      ...when(flags.notificationsEnabled, { href: '/mon-rh/notifications', label: 'Mes notifications', text: 'Événements RH', icon: 'bell', tone: 'green' }),
       ...when(flags.disputesEnabled, { href: '/mon-rh/contestations', label: 'Mes contestations', text: 'Signaler un désaccord', icon: 'message', tone: 'rose' }),
     ] },
   ];
@@ -50,9 +72,11 @@ export function buildAdminAccountGroups({ flags, capabilities, rhOnly, hasPerson
   return [
     { title: 'Mon compte', items: [
       ...when(hasPerson, { href: '/mon-rh', label: 'Mon espace RH', text: 'Présence, congés, fiche et paiements', icon: 'user', tone: 'violet' }),
-      ...when(!rhOnly, { href: '/profil', label: 'Mon profil', text: 'Nom, e-mail, photo et mot de passe', icon: 'pen', tone: 'blue' }),
+      // Sans fiche RH, /profil est déjà la ligne « Préférences du compte » : pas de doublon.
+      ...when(!rhOnly && hasPerson, { href: '/profil', label: 'Profil rédaction', text: 'Nom, e-mail et photo d’auteur', icon: 'pen', tone: 'blue' }),
       ...when(!rhOnly, { href: '/', label: 'Retour à la rédaction', text: 'Articles, commentaires et statistiques', icon: 'news', tone: 'slate' }),
     ] },
+    buildPreferencesGroup({ flags, hasPerson }),
     { title: 'Équipe et suivi', items: [
       { href: '/rh', label: 'Vue d’ensemble', text: 'Indicateurs RH du jour', icon: 'dashboard', tone: 'blue' },
       ...when(capabilities.teamRead && flags.rhEnabled, { href: '/rh/equipe', label: 'Collaborateurs', text: 'Dossiers et comptes liés', icon: 'users', tone: 'violet' }),
