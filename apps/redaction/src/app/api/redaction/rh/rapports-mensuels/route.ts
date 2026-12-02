@@ -63,7 +63,7 @@ export async function POST(request: Request) {
       system: MONTHLY_REPORT_SYSTEM_PROMPT,
       user: JSON.stringify(input),
       temperature: 0.2,
-      maxTokens: 4000,
+      maxTokens: 8000,
       timeoutMs: Math.max(ai.timeoutMs ?? 0, 120_000),
     };
     try {
