@@ -51,7 +51,7 @@ function context(overrides = {}) {
 const component = (cle, points, statut = 'estimation_ia', extra = {}) => ({ cle, points, statut, justification: `Justification ${cle}`, clause: 'Article 9', preuves: ['02/11 émission'], ...extra });
 
 test('le prompt du code est la copie exacte de la documentation', async () => {
-  const md = await readFile(new URL('../docs/rh-prompt-rapport-mensuel.md', import.meta.url), 'utf8');
+  const md = (await readFile(new URL('../docs/rh-prompt-rapport-mensuel.md', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
   assert.equal(MONTHLY_REPORT_SYSTEM_PROMPT, md.match(/```text\n([\s\S]*?)\n```/)[1]);
   assert.match(MONTHLY_REPORT_SYSTEM_PROMPT, /cadrageServeur/);
 });
