@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { RH_BAR_SCREENS, RH_SCREENS, rhScreenInfo } from '../apps/redaction/src/lib/redaction/rh/rh-screens.ts';
 import {
   NOTIFICATION_CATEGORIES, NOTIFICATION_CATEGORY_INFO, categoryForManagerEvent, categoryForType, parsePreferencesInput, visibleCategories, withDefaults,
@@ -19,8 +21,8 @@ async function pageRoutes(dir, prefix) {
 }
 
 test('A : chaque écran RH a son propre titre (routes dynamiques comprises)', async () => {
-  const root = new URL('../apps/redaction/src/app/(editor)', import.meta.url).pathname;
-  const routes = [...await pageRoutes(`${root}/rh`, '/rh'), ...await pageRoutes(`${root}/mon-rh`, '/mon-rh')]
+  const root = fileURLToPath(new URL('../apps/redaction/src/app/(editor)', import.meta.url));
+  const routes = [...await pageRoutes(join(root, 'rh'), '/rh'), ...await pageRoutes(join(root, 'mon-rh'), '/mon-rh')]
     .map((route) => route.replace(/\[[^\]]+\]/g, 'abc123'));
   assert.ok(routes.length > 30);
   for (const route of routes) {

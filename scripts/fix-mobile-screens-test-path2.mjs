@@ -1,0 +1,10 @@
+﻿import fs from 'node:fs';
+const file = 'tests/rh-mobile-screens.test.mjs';
+const eol = fs.readFileSync(file, 'utf8').includes('\r\n') ? '\r\n' : '\n';
+let lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+const root = lines.findIndex(line => line.includes('const root = new URL('));
+lines[root] = "  const root = fileURLToPath(new URL('../apps/redaction/src/app/(editor)', import.meta.url));";
+const routes = lines.findIndex(line => line.includes('const routes = [...await pageRoutes'));
+lines[routes] = "  const routes = [...await pageRoutes(join(root, 'rh'), '/rh'), ...await pageRoutes(join(root, 'mon-rh'), '/mon-rh')]";
+fs.writeFileSync(file, lines.join(eol), 'utf8');
+console.log(lines[root].includes('fileURLToPath') && lines[routes].includes('join(root') ? 'OK' : 'MISS');
