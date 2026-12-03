@@ -85,12 +85,15 @@ CREATE TABLE IF NOT EXISTS redaction_rh.cv_versions (
   correction_reason varchar(500),
   replaced_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
+  -- Signature obligatoire à la soumission : PNG (dessin/import) ou nom saisi (« texte », sans image).
   CHECK (status <> 'soumise' OR (submitted_at IS NOT NULL AND submitted_account_email IS NOT NULL
-    AND certified AND signature_date IS NOT NULL AND signature_png IS NOT NULL)),
+    AND certified AND signature_date IS NOT NULL
+    AND (signature_png IS NOT NULL OR (signature_mode = 'texte' AND signature_text IS NOT NULL)))),
   CHECK (status <> 'a_corriger' OR correction_reason IS NOT NULL),
   CHECK (status <> 'validee' OR (reference IS NOT NULL AND token_hash IS NOT NULL
     AND validated_at IS NOT NULL AND validated_by IS NOT NULL AND submitted_at IS NOT NULL
-    AND signature_png IS NOT NULL AND certified)),
+    AND certified
+    AND (signature_png IS NOT NULL OR (signature_mode = 'texte' AND signature_text IS NOT NULL)))),
   CHECK (reference IS NULL OR reference ~ '^CV-[0-9]{4}-[0-9]{4}$')
 );
 -- Une seule version soumise (en attente) par document, et une seule version de référence par langue.

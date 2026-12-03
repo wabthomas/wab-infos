@@ -16,7 +16,8 @@ let pool: Pool | undefined;
 export function db(): Pool {
   const connectionString = process.env.REDACTION_RH_DATABASE_URL;
   if (!connectionString) throw new Error('RH database not configured');
-  return (pool ??= new Pool({ connectionString, max: 4, connectionTimeoutMillis: 5000 }));
+  // Taille du pool ajustable (utile sur les petites instances et dans les bac à sable mono-connexion).
+  return (pool ??= new Pool({ connectionString, max: Number(process.env.REDACTION_RH_POOL_SIZE) || 4, connectionTimeoutMillis: 5000 }));
 }
 async function runtimeFlag(key:string, fallback:boolean):Promise<boolean>{try{const result=await db().query('SELECT enabled FROM redaction_rh.feature_settings WHERE feature_key=$1',[key]);return result.rowCount?result.rows[0].enabled:fallback;}catch{return fallback;}}
 /** Un événement et sa notification sont enregistrés ensemble, sans données sensibles. */

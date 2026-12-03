@@ -187,14 +187,20 @@ export async function createCvDocument(principal: RhPrincipal, kind: 'administra
   const content = defaultCvContent(() => randomUUID(), language);
   const settings = validateCvSettings(null);
   try {
+    // La garde « déjà existant » ne vise que le CV administratif (unique par langue) ;
+    // les CV libres sont simplement bornés à quatre par l'application.
+    const guard = kind === 'administratif'
+      ? `WHERE NOT EXISTS (SELECT 1 FROM redaction_rh.cv_documents WHERE collaborator_id=$2 AND kind='administratif' AND language=$4)`
+      : '';
     const result = await db().query(
       `INSERT INTO redaction_rh.cv_documents(id,collaborator_id,kind,language,content,settings)
-       SELECT $1,$2,$3,$4,$5::jsonb,$6::jsonb
-       WHERE NOT EXISTS (SELECT 1 FROM redaction_rh.cv_documents WHERE collaborator_id=$2 AND kind='administratif' AND language=$4)
+       SELECT $1::uuid,$2::uuid,$3::varchar(13),$4::varchar(2),$5::jsonb,$6::jsonb
+       ${guard}
        RETURNING id`,
       [randomUUID(), personId, kind, language, JSON.stringify(content), JSON.stringify(settings)],
     );
     if (result.rowCount) return { id: result.rows[0].id };
+    if (kind !== 'administratif') return { error: 'CV introuvable : vérifiez que la migration rh-cv.sql est appliquée.' };
     // Administratif déjà existant : on rouvre le brouillon (idempotent).
     const existing = await db().query(`SELECT id FROM redaction_rh.cv_documents WHERE collaborator_id=$1 AND kind='administratif' AND language=$2`, [personId, language]);
     if (existing.rows[0]) return { id: existing.rows[0].id };
