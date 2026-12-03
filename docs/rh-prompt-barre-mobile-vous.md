@@ -392,3 +392,75 @@ Règles inchangées : aucun montant inventé, « Non établi » quand il n’y a
 3. Admin : phase 1 maintenant, phase 2 ensuite : oui.
 4. « Changer d’espace » en tête de « Mon compte », dans les deux espaces : oui.
 5. **Ajout** : le **Chat RH** prend aussi la charte graphique (dégradé rouge → bleu, rouge `#c41e3a`, bleu `#1d3557`) à la place du vert messagerie, **y compris le bouton/icône flottant du chat**.
+
+---
+
+# Révision 5 — Phase 2 du mobile admin : Présence, Retraits, Congés, Prestations
+
+> Statut : **proposition à valider** (aucun code modifié).
+
+## Demande
+Aligner sur le mobile collaborateur les quatre écrans admin restants : **Présence**, **Retraits**, **Congés**, **Prestations** (cartes au lieu de tableaux, filtres en pastilles, actions en bas d’écran). Ordinateur : inchangé.
+
+## Constat dans le code
+| Écran | Composant | État mobile actuel |
+|---|---|---|
+| Congés `/rh/conges` | `absences.tsx` | Il faut **choisir un collaborateur** dans une liste avant de voir quoi que ce soit ; décisions = liens texte « Approuver / Refuser / Annuler » ; formulaire d’ajout long en bas de page. |
+| Prestations `/rh/prestations` | `submission-review.tsx`, `activities.tsx`, `youtube-performance-admin.tsx` | **3 sections empilées** (YouTube, déclarations, relevés) → page très longue ; déclarations et relevés aussi **par collaborateur** uniquement. |
+| Retraits `/rh/retraits` | `withdrawal-review.tsx` (589 lignes) | Choix du collaborateur obligatoire ; filtre « À traiter / Payés / Tous » en liste déroulante ; décision de paiement (date, référence, reçu) déjà complète. |
+| Présence `/rh/presence` | `attendance-review.tsx` | **Déjà en cartes sur mobile** (tableau seulement sur ordinateur) ; filtre des corrections en liste déroulante ; « Correction directe » en panneau. |
+
+Le principal frein mobile n’est pas visuel : **on ne voit pas ce qui attend une décision sans ouvrir chaque collaborateur un par un**. Les API actuelles exigent un `collaboratorId` (sauf contestations : `listOpenDisputes` liste déjà toute l’équipe).
+
+## Proposition
+
+### 1. Composants communs (réutilisés par les 4 écrans)
+- `RhFilterChips` : pastilles horizontales défilantes (remplacent les listes déroulantes de filtre), avec compteur.
+- `RhQueueCard` : carte de demande — photo/initiales, nom, type, dates ou montant, statut en pastille colorée, chevron.
+- `RhDecisionSheet` : panneau bas (le `RhFormModal` existant) : détail de la demande, champ **motif**, boutons **Approuver** / **Refuser** (grands, en bas). Le bouton retour du téléphone le ferme (déjà géré).
+- `RhStickyAction` : bouton principal fixé en bas sur mobile (« + Enregistrer une demande », « Correction directe », « Déclarer pour un collaborateur »), qui ouvre le formulaire dans un panneau au lieu d’un long formulaire en bas de page.
+- Onglets segmentés `RhSegmentedTabs` sur mobile : **« À traiter »** (par défaut) | **« Par collaborateur »** (la vue actuelle, inchangée).
+
+### 2. Files « À traiter » pour toute l’équipe (lecture seule, nouvelles requêtes)
+Sur le modèle de `listOpenDisputes` (dossiers non archivés, plus anciennes d’abord, 100 max) :
+- `listPendingAbsences()` → `GET /api/redaction/rh/absences?file=a-traiter` — droit `hr_manage` (identique à aujourd’hui).
+- `listPendingSubmissions()` → `GET /api/redaction/rh/declarations?file=a-traiter` — droit `hr_manage`.
+- `listWithdrawalsToProcess()` → `GET /api/redaction/rh/retraits?file=a-traiter` — droit `finance_read` ; coordonnées de paiement **seulement** avec `finance_manage` (même règle que `adminWithdrawalView`).
+- Les décisions passent par les **mêmes routes PATCH qu’aujourd’hui** : mêmes contrôles, même journal d’audit, mêmes notifications. Rien n’est validé automatiquement.
+- Bonus : l’accueil Gestion RH utilise ces requêtes pour ses compteurs au lieu d’une boucle par collaborateur (plus rapide, mêmes chiffres).
+
+### 3. Écran par écran (mobile)
+- **Congés** : onglet « À traiter » = demandes en attente de toute l’équipe en cartes → toucher ouvre le panneau de décision (motif obligatoire pour refuser, comme aujourd’hui ; « Annuler la demande » reste disponible pour une demande approuvée). Onglet « Par collaborateur » = vue actuelle avec cartes et pastilles de statut. « + Enregistrer une demande » en bas → panneau.
+- **Prestations** : 3 onglets mobiles **« À valider »** (déclarations en attente de toute l’équipe, décision en panneau, lien vidéo YouTube conservé) | **« Relevés »** (relevés journaliers par collaborateur, en cartes) | **« YouTube »** (si le module est actif). « Déclarer pour un collaborateur » en bas → panneau. Ordinateur : sections empilées comme aujourd’hui.
+- **Retraits** : onglet « À traiter » = retraits en attente / approuvés de toute l’équipe (nom, montant, devise, canal, statut) ; toucher **ouvre le dossier du collaborateur** dans la vue actuelle, déjà positionné sur la demande — la décision et le paiement (date, référence, reçu) restent dans l’écran existant, déjà complet et contrôlé. Filtre « À traiter / Payés / Tous » en pastilles. Montants masquables avec l’œil (comme l’accueil).
+- **Présence** : garder les cartes existantes ; filtre des corrections en pastilles (En attente · Approuvées · Refusées · Toutes) avec compteurs ; les 4 indicateurs du mois deviennent cliquables (filtrent la liste) ; « Correction directe » en bouton fixé en bas.
+
+### 4. Petits correctifs liés
+- La cloche de gestion renvoie aujourd’hui vers `/rh#leave`, `/rh#activity`, `/rh#withdrawals`, `/rh#access` (ancres qui n’existent plus) → renvoyer vers l’onglet « À traiter » de l’écran concerné (`/rh/conges`, `/rh/prestations`, `/rh/retraits`, `/rh/contestations`).
+- Les compteurs « À traiter » de l’accueil ouvrent directement l’onglet « À traiter ».
+
+## Règles conservées
+Aucune décision automatique ; validation humaine ; motif obligatoire pour un refus là où il l’est déjà ; droits inchangés ; audit inchangé ; aucune donnée inventée ; une donnée absente n’est jamais affichée comme 0.
+
+## Tests prévus
+- Requêtes de file : dossiers archivés exclus, tri, limite, droits (`hr_manage` / `finance_read`), coordonnées masquées sans `finance_manage`.
+- Validation du paramètre `file` (toute autre valeur → comportement actuel avec `collaboratorId`).
+- Pastilles et onglets : « À traiter » par défaut sur mobile, vue ordinateur inchangée.
+- Panneau de décision : refus impossible sans motif, mêmes routes PATCH.
+- Liens de la cloche corrigés.
+
+## Découpage proposé
+- **5a** : composants communs + files « À traiter » + **Congés** et **Prestations**.
+- **5b** : **Retraits** et **Présence** + correctifs de la cloche et des compteurs.
+
+## Points à valider
+1. Onglets mobiles « À traiter » (par défaut) | « Par collaborateur » : OK ?
+2. Retraits : la décision et le paiement restent dans la vue existante (la carte ouvre le dossier) plutôt que dans un nouveau panneau — OK ?
+3. Prestations en 3 onglets sur mobile (« À valider » | « Relevés » | « YouTube ») : OK ?
+4. Découpage 5a puis 5b, ou tout en une fois ?
+
+## Décisions (validées — « oui »)
+1. Onglets mobiles « À traiter » (par défaut) | « Par collaborateur » : oui.
+2. Retraits : la carte ouvre le dossier existant (décision et paiement inchangés) : oui.
+3. Prestations en 3 onglets mobiles « À valider » | « Relevés » | « YouTube » : oui.
+4. Découpage : **5a** (communs + files + Congés + Prestations) puis **5b** (Retraits + Présence + correctifs).

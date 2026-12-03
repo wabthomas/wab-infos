@@ -65,7 +65,8 @@ export const RH_BAR_SCREENS: readonly string[] = [
 export const RH_NO_BACK_SCREENS: readonly string[] = ['/rh/plus', '/mon-rh/plus'];
 
 /** Écrans avec leur propre bouton d’action fixé en bas : pas de bouton flottant par-dessus. */
-export const RH_NO_FAB_SCREENS: readonly string[] = ['/mon-rh/parametres'];
+/** Révision 5 : écrans admin avec bouton d’action fixé en bas (« Enregistrer une demande », « Déclarer… »). */
+export const RH_NO_FAB_SCREENS: readonly string[] = ['/mon-rh/parametres', '/rh/conges', '/rh/prestations'];
 
 export type RhSpace = 'rh' | 'mon-rh';
 

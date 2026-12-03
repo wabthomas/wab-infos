@@ -10,6 +10,7 @@ import { mayReviewWithdrawal, payoutKindForWithdrawal } from './withdrawals';
 import { availableAfterAdjustment } from './adjustments';
 import { maskAccount, providerLabel, type PayoutMethod, type PayoutMethodInput } from './payouts';
 import type { Attendance } from './attendance';
+import { QUEUE_LIMIT } from './queues';
 
 let pool: Pool | undefined;
 export function db(): Pool {
@@ -295,6 +296,24 @@ export async function cancelMyAbsence(principal: import('./principal').RhPrincip
 }
 
 const submissionColumns = `id, to_char(activity_date, 'YYYY-MM-DD') AS date, description, status, decision_note AS "decisionNote", version, source, created_by_email AS "createdByEmail"`;
+
+const queuePersonColumns = `c.id AS "collaboratorId", c.first_name AS "firstName", c.last_name AS "lastName", c.team, EXISTS(SELECT 1 FROM redaction_rh.employee_profiles p WHERE p.collaborator_id=c.id AND p.photo_bytes IS NOT NULL) AS "hasPhoto"`;
+
+/** File « À traiter » (révision 5) : absences en attente de toute l’équipe, dossiers actifs, plus anciennes d’abord. */
+export async function listPendingAbsences(): Promise<import('./queues').QueueAbsence[]> {
+  const result = await db().query(`SELECT a.id, to_char(a.start_date, 'YYYY-MM-DD') AS "startDate", to_char(a.end_date, 'YYYY-MM-DD') AS "endDate", a.category, a.status, a.decision_note AS "decisionNote", a.version, ${queuePersonColumns}
+    FROM redaction_rh.absence_requests a JOIN redaction_rh.collaborators c ON c.id=a.collaborator_id
+    WHERE a.status='pending' AND NOT c.archived ORDER BY a.start_date ASC, a.created_at ASC, a.id LIMIT ${QUEUE_LIMIT}`);
+  return result.rows;
+}
+
+/** File « À traiter » (révision 5) : déclarations en attente de toute l’équipe, dossiers actifs, plus anciennes d’abord. */
+export async function listPendingSubmissions(): Promise<import('./queues').QueueSubmission[]> {
+  const result = await db().query(`SELECT s.id, to_char(s.activity_date, 'YYYY-MM-DD') AS date, s.description, s.status, s.decision_note AS "decisionNote", s.version, s.source, s.created_by_email AS "createdByEmail", ${queuePersonColumns}
+    FROM redaction_rh.activity_submissions s JOIN redaction_rh.collaborators c ON c.id=s.collaborator_id
+    WHERE s.status='pending' AND NOT c.archived ORDER BY s.activity_date ASC, s.created_at ASC, s.id LIMIT ${QUEUE_LIMIT}`);
+  return result.rows;
+}
 
 export async function listSubmissions(collaboratorId: string): Promise<import('./submissions').Submission[]> {
   const result = await db().query(`SELECT ${submissionColumns} FROM redaction_rh.activity_submissions WHERE collaborator_id=$1 ORDER BY created_at DESC, id LIMIT 500`, [collaboratorId]);

@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { RhPrestationsTabs } from '@/components/redaction/rh/rh-prestations-tabs';
 import { Activities } from '@/components/redaction/rh/activities';
 import { youtubePerformanceEnabled } from '@/lib/redaction/rh/youtube-performance-server';
 import { YoutubePerformanceAdmin } from '@/components/redaction/rh/youtube-performance-admin';
@@ -16,10 +17,10 @@ export default async function RhActivitiesPage() {
   if (!capabilities.hrManage) redirect('/rh');
   const today = kinshasaToday();
   return (
-    <div className="space-y-5">
-      {youtubePerformanceEnabled() && <YoutubePerformanceAdmin canManageBonus={capabilities.financeManage} />}
-      <SubmissionReview today={today} youtubeEnabled={youtubePerformanceEnabled()} />
-      <Activities initialMonth={today.slice(0, 7)} today={today} />
-    </div>
+    <RhPrestationsTabs
+      youtube={youtubePerformanceEnabled() ? <YoutubePerformanceAdmin canManageBonus={capabilities.financeManage} /> : undefined}
+      review={<SubmissionReview today={today} youtubeEnabled={youtubePerformanceEnabled()} />}
+      records={<Activities initialMonth={today.slice(0, 7)} today={today} />}
+    />
   );
 }
