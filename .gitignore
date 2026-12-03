@@ -69,3 +69,6 @@ scripts/wordpress-import/data/
 
 tmp/
 
+
+# Bac à sable de prévisualisation locale (module CV)
+.rh-preview/

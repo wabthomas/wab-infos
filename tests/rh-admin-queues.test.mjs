@@ -129,7 +129,7 @@ test('5b : Présence — pastilles, indicateurs cliquables, « Correction direct
 });
 
 test('5b : cloche de gestion — liens vers les écrans réels', async () => {
-  assert.deepEqual(managementEventLinks, { prestation: '/rh/prestations', absence: '/rh/conges', retrait: '/rh/retraits', contestation: '/rh/contestations' });
+  assert.deepEqual(managementEventLinks, { prestation: '/rh/prestations', absence: '/rh/conges', retrait: '/rh/retraits', contestation: '/rh/contestations', cv: '/rh/cv' });
   const bell = await src('components/redaction/rh/management-bell.tsx');
   assert.doesNotMatch(bell, /'\/rh#/);
 });

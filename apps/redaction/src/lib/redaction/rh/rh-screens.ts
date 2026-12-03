@@ -20,6 +20,7 @@ export const RH_SCREENS: Record<string, RhScreen> = {
   '/rh/contrats': { eyebrow: 'GESTION CONTRACTUELLE', title: 'Contrats CDD / CDI' },
   '/rh/correspondance': { eyebrow: 'RÉDACTION OFFICIELLE', title: 'Correspondance RH' },
   '/rh/contestations': { eyebrow: 'ÉCOUTE & RECOURS', title: 'Contestations' },
+  '/rh/cv': { eyebrow: 'ÉQUIPE', title: 'CV des collaborateurs' },
   '/rh/rapports': { eyebrow: 'SUIVI RH', title: 'Rapports' },
   '/rh/audit': { eyebrow: 'TRAÇABILITÉ', title: 'Journal' },
   '/rh/acces': { eyebrow: 'ADMINISTRATION', title: 'Accès RH' },
@@ -36,6 +37,7 @@ export const RH_SCREENS: Record<string, RhScreen> = {
   '/mon-rh/paiements-anciens': { eyebrow: 'RECONSTITUTION', title: 'Anciens paiements' },
   '/mon-rh/retraits': { eyebrow: 'SUIVI FINANCIER', title: 'Mes retraits' },
   '/mon-rh/contrats': { eyebrow: 'ACCORD PERSONNEL', title: 'Mes contrats' },
+  '/mon-rh/cv': { eyebrow: 'IDENTIFICATION', title: 'Mon CV' },
   '/mon-rh/documents': { eyebrow: 'ESPACE CONFIDENTIEL', title: 'Mes documents' },
   '/mon-rh/contestations': { eyebrow: 'ÉCOUTE & RECOURS', title: 'Mes contestations' },
   '/mon-rh/notifications': { eyebrow: 'SUIVI', title: 'Mes notifications' },
@@ -47,6 +49,10 @@ export const RH_SCREENS: Record<string, RhScreen> = {
 const DYNAMIC: Array<{ pattern: RegExp; screen: RhScreen; parent: string }> = [
   { pattern: /^\/rh\/equipe\/[^/]+\/fiche$/, screen: { eyebrow: 'ÉQUIPE', title: 'Fiche collaborateur' }, parent: '/rh/equipe' },
   { pattern: /^\/rh\/equipe\/[^/]+\/carte$/, screen: { eyebrow: 'ÉQUIPE', title: 'Carte de service' }, parent: '/rh/equipe' },
+  { pattern: /^\/rh\/equipe\/[^/]+\/cv$/, screen: { eyebrow: 'ÉQUIPE', title: 'CV du collaborateur' }, parent: '/rh/equipe' },
+  { pattern: /^\/rh\/equipe\/[^/]+\/cv\/[^/]+$/, screen: { eyebrow: 'ÉQUIPE', title: 'Version du CV' }, parent: '/rh/equipe' },
+  { pattern: /^\/mon-rh\/cv\/version\/[^/]+$/, screen: { eyebrow: 'IDENTIFICATION', title: 'Version du CV' }, parent: '/mon-rh/cv' },
+  { pattern: /^\/mon-rh\/cv\/[^/]+$/, screen: { eyebrow: 'IDENTIFICATION', title: 'Mon CV' }, parent: '/mon-rh/cv' },
   { pattern: /^\/mon-rh\/recu\/[^/]+$/, screen: { eyebrow: 'SUIVI FINANCIER', title: 'Reçu de paiement' }, parent: '/mon-rh/remunerations' },
 ];
 

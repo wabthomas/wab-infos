@@ -61,6 +61,7 @@ export function buildMyAccountGroups({ flags, rhOnly, hasPerson = true, canManag
       { href: '/mon-rh/fiche?edit=1', label: 'Photo et informations', text: 'Changer la photo, téléphone, adresse', icon: 'camera', tone: 'blue' },
       { href: '/mon-rh/fiche', label: 'Ma fiche', text: 'Fiche d’identification', icon: 'user', tone: 'violet' },
       ...when(flags.serviceCardsEnabled, { href: '/mon-rh/carte-service', label: 'Carte de service', text: 'Carte professionnelle recto-verso', icon: 'badge', tone: 'green' }),
+      ...when(flags.cvEnabled, { href: '/mon-rh/cv', label: 'Mon CV', text: 'CV administratif signé, exports PDF et PNG', icon: 'book', tone: 'sky' }),
       ...when(!rhOnly && hasPerson, { href: '/profil', label: 'Profil rédaction', text: 'Compte auteur, nom et photo d’auteur', icon: 'pen', tone: 'rose' }),
     ] },
     buildPreferencesGroup({ flags, hasPerson }),
@@ -95,6 +96,7 @@ export function buildAdminAccountGroups({ flags, capabilities, rhOnly, hasPerson
     { title: 'Mon compte', items: [
       // Sans fiche RH, /profil est déjà la ligne « Préférences du compte » : pas de doublon.
       ...when(!rhOnly && hasPerson, { href: '/profil', label: 'Profil rédaction', text: 'Nom, e-mail et photo d’auteur', icon: 'pen', tone: 'blue' }),
+      ...when(hr && flags.cvEnabled, { href: '/rh/cv', label: 'CV des collaborateurs', text: 'Demandes, validation et suivi des CV', icon: 'book', tone: 'sky' }),
     ] },
     buildPreferencesGroup({ flags, hasPerson }),
     { title: 'Équipe et suivi', items: [

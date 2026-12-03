@@ -16,7 +16,8 @@ let pool: Pool | undefined;
 export function db(): Pool {
   const connectionString = process.env.REDACTION_RH_DATABASE_URL;
   if (!connectionString) throw new Error('RH database not configured');
-  return (pool ??= new Pool({ connectionString, max: 4, connectionTimeoutMillis: 5000 }));
+  // Taille du pool ajustable (utile sur les petites instances et dans les bac à sable mono-connexion).
+  return (pool ??= new Pool({ connectionString, max: Number(process.env.REDACTION_RH_POOL_SIZE) || 4, connectionTimeoutMillis: 5000 }));
 }
 async function runtimeFlag(key:string, fallback:boolean):Promise<boolean>{try{const result=await db().query('SELECT enabled FROM redaction_rh.feature_settings WHERE feature_key=$1',[key]);return result.rowCount?result.rows[0].enabled:fallback;}catch{return fallback;}}
 /** Un événement et sa notification sont enregistrés ensemble, sans données sensibles. */
@@ -66,7 +67,8 @@ async function pushRhManagers(type: import('./notifications').RhManagerEventType
   }
 }
 
-async function queueManagementEvent(client: PoolClient, type: import('./management-notifications').ManagementEventType, sourceId: string): Promise<void> {
+/** Événement de la cloche gestionnaire (best-effort) : appelé après commit par les modules RH. */
+export async function queueManagementEvent(client: PoolClient, type: import('./management-notifications').ManagementEventType, sourceId: string): Promise<void> {
   if (process.env.REDACTION_RH_MANAGEMENT_NOTIFICATIONS_ENABLED !== 'true') return;
   await client.query('INSERT INTO redaction_rh.management_events (id,event_type,source_id) VALUES ($1,$2,$3) ON CONFLICT (event_type,source_id) DO NOTHING', [randomUUID(),type,sourceId]);
 }
@@ -255,8 +257,8 @@ export async function changeAccountLink(collaboratorId: string, version: number,
   } finally { client.release(); }
 }
 
-export async function getMyCollaborator(principal: import('./principal').RhPrincipal): Promise<{ id: string; firstName: string; lastName: string; jobTitle: string | null; team: string | null; hasPhoto: boolean } | null> {
-  const result = await db().query(`SELECT c.id,c.first_name AS "firstName",c.last_name AS "lastName",c.job_title AS "jobTitle",c.team,EXISTS(SELECT 1 FROM redaction_rh.employee_profiles p WHERE p.collaborator_id=c.id AND p.photo_bytes IS NOT NULL) AS "hasPhoto" FROM redaction_rh.collaborators c JOIN redaction_rh.account_links l ON l.collaborator_id=c.id WHERE l.account_id=$1 AND l.account_email=$2 AND NOT c.archived`, [principal.id, principal.email]);
+export async function getMyCollaborator(principal: import('./principal').RhPrincipal): Promise<{ id: string; firstName: string; lastName: string; jobTitle: string | null; team: string | null; startDate: string | null; hasPhoto: boolean } | null> {
+  const result = await db().query(`SELECT c.id,c.first_name AS "firstName",c.last_name AS "lastName",c.job_title AS "jobTitle",c.team,to_char(c.start_date,'YYYY-MM-DD') AS "startDate",EXISTS(SELECT 1 FROM redaction_rh.employee_profiles p WHERE p.collaborator_id=c.id AND p.photo_bytes IS NOT NULL) AS "hasPhoto" FROM redaction_rh.collaborators c JOIN redaction_rh.account_links l ON l.collaborator_id=c.id WHERE l.account_id=$1 AND l.account_email=$2 AND NOT c.archived`, [principal.id, principal.email]);
   return result.rows[0] ?? null;
 }
 

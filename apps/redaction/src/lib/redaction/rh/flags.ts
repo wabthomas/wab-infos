@@ -1,8 +1,8 @@
 import 'server-only';
 import { cache } from 'react';
 import { db } from './database';
-export type RhFeatureKey = 'rhEnabled'|'financeEnabled'|'withdrawalsEnabled'|'documentsEnabled'|'contractsEnabled'|'disputesEnabled'|'notificationsEnabled'|'rolesEnabled'|'serviceCardsEnabled'|'chatEnabled'|'paymentSheetsVisible'|'rhScreenshotsAllowed';
-export const RH_FEATURE_LABELS: Record<RhFeatureKey,string> = {rhEnabled:'Espace RH',financeEnabled:'Rémunérations',withdrawalsEnabled:'Retraits',documentsEnabled:'Documents RH',contractsEnabled:'Contrats CDD/CDI',disputesEnabled:'Contestations',notificationsEnabled:'Notifications RH',rolesEnabled:'Rôles RH délégués',serviceCardsEnabled:'Cartes de service',chatEnabled:'Chat RH',paymentSheetsVisible:'Fiche de paiement du collaborateur',rhScreenshotsAllowed:'Autoriser les captures d’écran dans l’espace RH'};
+export type RhFeatureKey = 'rhEnabled'|'financeEnabled'|'withdrawalsEnabled'|'documentsEnabled'|'contractsEnabled'|'disputesEnabled'|'notificationsEnabled'|'rolesEnabled'|'serviceCardsEnabled'|'chatEnabled'|'cvEnabled'|'paymentSheetsVisible'|'rhScreenshotsAllowed';
+export const RH_FEATURE_LABELS: Record<RhFeatureKey,string> = {rhEnabled:'Espace RH',financeEnabled:'Rémunérations',withdrawalsEnabled:'Retraits',documentsEnabled:'Documents RH',contractsEnabled:'Contrats CDD/CDI',disputesEnabled:'Contestations',notificationsEnabled:'Notifications RH',rolesEnabled:'Rôles RH délégués',serviceCardsEnabled:'Cartes de service',chatEnabled:'Chat RH',cvEnabled:'CV des collaborateurs',paymentSheetsVisible:'Fiche de paiement du collaborateur',rhScreenshotsAllowed:'Autoriser les captures d’écran dans l’espace RH'};
 const ENV_DEFAULTS: Record<RhFeatureKey,boolean> = {
   rhEnabled: process.env.REDACTION_RH_ENABLED !== 'false',
   financeEnabled: process.env.REDACTION_RH_FINANCE_ENABLED === 'true',
@@ -14,6 +14,8 @@ const ENV_DEFAULTS: Record<RhFeatureKey,boolean> = {
   rolesEnabled: process.env.REDACTION_RH_ROLES_ENABLED === 'true',
   serviceCardsEnabled: process.env.REDACTION_RH_SERVICE_CARDS_ENABLED === 'true',
   chatEnabled: process.env.REDACTION_RH_CHAT_ENABLED === 'true',
+  // Le CV des collaborateurs est visible par défaut et masquable (REDACTION_RH_CV_ENABLED=false).
+  cvEnabled: process.env.REDACTION_RH_CV_ENABLED !== 'false',
   paymentSheetsVisible: true,
   rhScreenshotsAllowed: true,
 };

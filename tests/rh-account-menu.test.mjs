@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { PREFERENCES_GROUP_TITLE, SPACE_GROUP_TITLE, adminRoleBadge, buildAdminAccountGroups, buildMyAccountGroups, buildPreferencesGroup } from '../apps/redaction/src/lib/redaction/rh/account-menu.ts';
 
 const ON = Object.fromEntries(['rhEnabled', 'financeEnabled', 'withdrawalsEnabled', 'documentsEnabled', 'contractsEnabled', 'disputesEnabled',
-  'notificationsEnabled', 'rolesEnabled', 'serviceCardsEnabled', 'chatEnabled', 'paymentSheetsVisible', 'rhScreenshotsAllowed'].map((key) => [key, true]));
+  'notificationsEnabled', 'rolesEnabled', 'serviceCardsEnabled', 'chatEnabled', 'cvEnabled', 'paymentSheetsVisible', 'rhScreenshotsAllowed'].map((key) => [key, true]));
 const OFF = Object.fromEntries(Object.keys(ON).map((key) => [key, false]));
 const NONE = { teamRead: false, hrManage: false, financeRead: false, financeManage: false, accessManage: false };
 const ADMIN = { teamRead: true, hrManage: true, financeRead: true, financeManage: true, accessManage: true };
@@ -13,7 +13,7 @@ const hrefs = (groups) => groups.flatMap((group) => group.items.map((item) => it
 test('onglet Vous (espace personnel) : groupes de la capture et filtrage par drapeaux', () => {
   const all = buildMyAccountGroups({ flags: ON, rhOnly: false });
   assert.deepEqual(all.map((group) => group.title), [SPACE_GROUP_TITLE, 'Mon profil', PREFERENCES_GROUP_TITLE, 'Mon travail', 'Finances', 'Documents et suivi']);
-  for (const href of ['/mon-rh/fiche?edit=1', '/mon-rh/fiche', '/mon-rh/carte-service', '/profil', '/mon-rh/chat', '/mon-rh/retraits', '/mon-rh/contrats'])
+  for (const href of ['/mon-rh/fiche?edit=1', '/mon-rh/fiche', '/mon-rh/carte-service', '/profil', '/mon-rh/chat', '/mon-rh/retraits', '/mon-rh/contrats', '/mon-rh/cv'])
     assert.ok(hrefs(all).includes(href), href);
 
   const minimal = hrefs(buildMyAccountGroups({ flags: OFF, rhOnly: true }));
@@ -24,7 +24,7 @@ test('onglet Vous (espace personnel) : groupes de la capture et filtrage par dra
 
 test('onglet Vous (gestion RH) : rubriques selon les droits', () => {
   const admin = hrefs(buildAdminAccountGroups({ flags: ON, capabilities: ADMIN, rhOnly: false, hasPerson: true }));
-  for (const href of ['/mon-rh', '/profil', '/rh/equipe', '/rh/remunerations', '/rh/rapports', '/rh/contrats', '/rh/parametres']) assert.ok(admin.includes(href), href);
+  for (const href of ['/mon-rh', '/profil', '/rh/equipe', '/rh/remunerations', '/rh/rapports', '/rh/contrats', '/rh/parametres', '/rh/cv']) assert.ok(admin.includes(href), href);
 
   const viewer = hrefs(buildAdminAccountGroups({ flags: ON, capabilities: NONE, rhOnly: true, hasPerson: false }));
   assert.deepEqual(viewer, ['/profil#notifications', '#apparence', '/profil', '/rh']);

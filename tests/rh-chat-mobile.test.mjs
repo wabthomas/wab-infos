@@ -32,7 +32,7 @@ test('Actions flottantes : remplacées par Chat RH dans les espaces RH, sauf le 
   assert.match(shell, /!rhOnly && !inRh && !inMyRh && !aiOpen/);
   assert.match(shell, /open=\{aiOpen && !inRh && !inMyRh\}/);
   assert.match(shell, /\(inRh \|\| inMyRh\) && !inChat && <RhChatFab \/>/);
-  assert.match(shell, /bottom-\[calc\(9rem\+env\(safe-area-inset-bottom\)\)\] right-5 h-12 w-12 lg:hidden/);
+  assert.match(shell, /bottom-\[calc\(10\.5rem\+env\(safe-area-inset-bottom\)\)\] right-5 h-12 w-12 lg:hidden/);
   assert.match(shell, /right-6 hidden h-14 w-14 lg:flex/);
 });
 

@@ -27,6 +27,7 @@ const TYPE_CATEGORY: Record<RhNotificationType, NotificationCategory> = {
   prestation: 'prestations', prestation_approved: 'prestations', prestation_rejected: 'prestations',
   remuneration: 'paiements', retrait: 'paiements', historical: 'paiements',
   document_available: 'documents', service_card: 'documents',
+  cv_demande: 'documents', cv_valide: 'documents', cv_a_corriger: 'documents', cv_relance: 'documents',
   attendance_correction: 'presence', attendance_correction_requested: 'presence',
   dispute: 'contestations', dispute_created: 'contestations',
 };
