@@ -82,7 +82,9 @@ const MOBILE_NAV: NavItem[] = [
   { href: '/articles', label: 'Articles', icon: FileText, badge: 'drafts' },
   { href: '/comments', label: 'Commentaires', icon: MessageSquare, badge: 'comments' },
   { href: '/stats', label: 'Stats', icon: BarChart3 },
-  { href: '/profil', label: 'Profil', icon: User },
+  // L’onglet Profil affiche la photo du compte (comme « Vous » côté RH) ; les e-mails
+  // (newsletter) vivent désormais dans Réglages (/parametres), plus dans la barre basse.
+  { href: '/profil', label: 'Profil', icon: User, avatar: true },
 ];
 
 /** Barre mobile contextuelle : gestion RH. */
@@ -197,6 +199,8 @@ function Avatar({ name, src, size = 36 }: { name?: string; src?: string; size?: 
 /** Barre basse flottante des espaces RH : position (au-dessus de la zone gestuelle) et capsule arrondie. */
 export const RH_FLOATING_NAV_POSITION = 'inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))]';
 export const RH_FLOATING_NAV_BAR = 'mx-auto flex max-w-lg items-center gap-1 rounded-[1.9rem] border border-border/70 bg-background/90 p-1.5 shadow-[0_12px_32px_-12px_rgba(15,23,42,0.45)] ring-1 ring-black/[0.03] backdrop-blur-xl supports-[backdrop-filter]:bg-background/75 dark:ring-white/[0.04]';
+/** Barre basse éditoriale : même capsule flottante que la RH, mais dégradé de la charte (rouge → bordeaux → bleu nuit). */
+export const EDITORIAL_NAV_BAR = `mx-auto flex max-w-lg items-center gap-1 rounded-[1.9rem] ${RH_GRADIENT_BAR} p-1.5 shadow-[0_12px_32px_-12px_rgba(15,23,42,0.55)] ring-1 ring-black/[0.08]`;
 
 export function MobileNavItem({
   href,
@@ -206,6 +210,7 @@ export function MobileNavItem({
   badgeCount,
   floating = false,
   avatarSrc,
+  gradient = false,
 }: {
   href: string;
   label: string;
@@ -214,8 +219,10 @@ export function MobileNavItem({
   badgeCount?: number;
   /** Barre flottante arrondie (espaces RH). */
   floating?: boolean;
-  /** Photo affichée à la place de l’icône (onglet « Vous »). */
+  /** Photo affichée à la place de l’icône (onglet « Vous » ou « Profil »). */
   avatarSrc?: string;
+  /** Barre éditoriale au dégradé de la charte : onglets clairs sur fond rouge-bleu. */
+  gradient?: boolean;
 }) {
   const badge = formatBadge(badgeCount ?? 0, 9);
   return (
@@ -226,14 +233,18 @@ export function MobileNavItem({
       className={cn(
         'relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 transition-colors',
         floating ? 'rounded-[1.35rem] py-2.5' : 'rounded-xl py-2',
-        active
-          ? 'bg-primary/10 text-primary'
-          : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+        gradient
+          ? active
+            ? 'bg-white/20 text-white shadow-sm'
+            : 'text-white/75 hover:bg-white/10 hover:text-white'
+          : active
+            ? 'bg-primary/10 text-primary'
+            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
       )}
     >
       {avatarSrc ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={avatarSrc} alt="" className={cn('h-6 w-6 shrink-0 rounded-full object-cover', active ? 'ring-2 ring-primary' : 'ring-1 ring-border')} />
+        <img src={avatarSrc} alt="" className={cn('h-6 w-6 shrink-0 rounded-full object-cover', gradient ? (active ? 'ring-2 ring-white' : 'ring-1 ring-white/40') : active ? 'ring-2 ring-primary' : 'ring-1 ring-border')} />
       ) : (
         <Icon className="h-5 w-5 shrink-0" />
       )}
@@ -241,7 +252,7 @@ export function MobileNavItem({
         {label}
       </span>
       {badge ? (
-        <span className="absolute right-0 top-0 flex h-4 min-w-4 -translate-y-0.5 translate-x-0.5 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-bold text-white">
+        <span className={cn('absolute right-0 top-0 flex h-4 min-w-4 -translate-y-0.5 translate-x-0.5 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-bold text-white', gradient && 'ring-2 ring-white/85')}>
           {badge}
         </span>
       ) : null}
@@ -783,7 +794,8 @@ export function RedactionShell({
           <div
             className={cn(
               'mx-auto w-full px-4 py-4 lg:px-8 lg:py-8 lg:pb-10',
-              floatingNav ? (rhBarHidden ? 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]' : 'pb-[calc(7rem+env(safe-area-inset-bottom))]') : 'pb-[calc(5rem+env(safe-area-inset-bottom))]',
+              // La barre basse est flottante partout : contenu assez bas pour ne rien masquer.
+              rhBarHidden ? 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]' : 'pb-[calc(7rem+env(safe-area-inset-bottom))]',
               pathname === '/parametres' ? 'lg:max-w-[1440px]' : 'lg:max-w-6xl',
               inChat && 'max-lg:px-0 max-lg:py-0 max-lg:pb-0'
             )}
@@ -796,7 +808,7 @@ export function RedactionShell({
         {isSuperAdmin ? (
           <Link
             href="/parametres"
-            className={`${inChat || rhScreen?.showFab === false ? 'hidden' : 'flex'} fixed ${floatingNav ? (rhBarHidden ? 'bottom-[calc(1rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(6.25rem+env(safe-area-inset-bottom))]') : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))]'} left-4 z-50 h-12 w-12 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-lg lg:hidden`}
+            className={`${inChat || rhScreen?.showFab === false ? 'hidden' : 'flex'} fixed ${rhBarHidden ? 'bottom-[calc(1rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(6.25rem+env(safe-area-inset-bottom))]'} left-4 z-50 h-12 w-12 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-lg lg:hidden`}
             aria-label="Paramètres du site"
           >
             <Settings className="h-5 w-5" />
@@ -805,7 +817,7 @@ export function RedactionShell({
 
         {!rhOnly && !inRh && !inMyRh && <Link
           href="/nouveau"
-          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 transition-transform active:scale-95 lg:hidden"
+          className="fixed bottom-[calc(6.25rem+env(safe-area-inset-bottom))] right-4 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 transition-transform active:scale-95 lg:hidden"
           aria-label="Écrire un article"
         >
           <PenLine className="h-6 w-6" />
@@ -813,10 +825,10 @@ export function RedactionShell({
 
         {!rhOnly && !inRh && !inMyRh && !aiOpen ? (
           <>
-            {/* Mobile : au-dessus du bouton « Rédiger » (h-14 + 0.75rem d'écart). */}
+            {/* Mobile : au-dessus du bouton « Rédiger » (h-14 + 0.75rem d'écart), lui-même au-dessus de la barre flottante. */}
             <AiFab
               onOpen={() => setAiOpen(true)}
-              className="bottom-[calc(9rem+env(safe-area-inset-bottom))] right-5 h-12 w-12 lg:hidden"
+              className="bottom-[calc(10.5rem+env(safe-area-inset-bottom))] right-5 h-12 w-12 lg:hidden"
             />
             <AiFab
               onOpen={() => setAiOpen(true)}
@@ -834,19 +846,16 @@ export function RedactionShell({
           onActions={handleAiActions}
         />
 
-        <nav className={`${inChat ? 'hidden' : ''} redaction-mobile-nav fixed z-40 lg:hidden ${rhBarHidden ? 'hidden' : ''} ${floatingNav
-          ? RH_FLOATING_NAV_POSITION
-          : 'bottom-0 left-0 right-0 border-t border-border bg-background/95 backdrop-blur pb-[max(0.35rem,env(safe-area-inset-bottom))]'}`}>
-          <div className={floatingNav
-            ? RH_FLOATING_NAV_BAR
-            : 'mx-auto flex max-w-lg items-end gap-0.5 px-2 pt-2'}>
+        <nav className={`${inChat ? 'hidden' : ''} redaction-mobile-nav fixed z-40 lg:hidden ${rhBarHidden ? 'hidden' : ''} ${RH_FLOATING_NAV_POSITION}`}>
+          <div className={floatingNav ? RH_FLOATING_NAV_BAR : EDITORIAL_NAV_BAR}>
             {mobileNav.map((item) => (
               <MobileNavItem
                 key={item.href}
                 href={item.href}
                 label={item.label}
                 icon={item.icon}
-                floating={floatingNav}
+                floating
+                gradient={!floatingNav}
                 avatarSrc={item.avatar ? accountPhoto || undefined : undefined}
                 active={isNavActive(pathname, item.href, item.exact)}
                 badgeCount={
@@ -858,14 +867,6 @@ export function RedactionShell({
                 }
               />
             ))}
-            {isSuperAdmin && !inRh && !inMyRh ? (
-              <MobileNavItem
-                href="/newsletter"
-                label="E-mails"
-                icon={Mail}
-                active={pathname === '/newsletter'}
-              />
-            ) : null}
           </div>
         </nav>
       </div>
