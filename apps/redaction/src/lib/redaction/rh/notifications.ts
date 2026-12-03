@@ -13,7 +13,11 @@ export type RhNotificationType =
   | 'dispute'
   | 'dispute_created'
   | 'historical'
-  | 'document_available';
+  | 'document_available'
+  | 'cv_demande'
+  | 'cv_valide'
+  | 'cv_a_corriger'
+  | 'cv_relance';
 
 export interface RhNotification {
   id: string;
@@ -65,6 +69,14 @@ export function rhNotificationMessage(type: RhNotificationType): string {
       return 'Un nouveau document a été ajouté à votre espace Documents RH. Consultez-le dès que possible.';
     case 'historical':
       return 'Votre paiement historique a été enregistré. Consultez le détail dans votre espace RH.';
+    case 'cv_demande':
+      return 'Le service RH vous demande votre CV. Complétez-le dans votre espace RH avant l’échéance indiquée.';
+    case 'cv_valide':
+      return 'Votre CV administratif a été validé. La version de référence est disponible dans votre espace RH.';
+    case 'cv_a_corriger':
+      return 'Votre CV administratif doit être corrigé. Le motif est indiqué dans votre espace RH ; corrigez puis signez de nouveau.';
+    case 'cv_relance':
+      return 'Rappel : votre CV administratif est demandé par le service RH. Consultez l’échéance dans votre espace RH.';
   }
 }
 
@@ -86,11 +98,15 @@ export function rhNotificationPush(type: RhNotificationType): RhNotificationCont
     dispute_created: { title: 'Votre contestation a été enregistrée', subject: 'Votre contestation a été enregistrée', url: '/mon-rh/contestations', ctaLabel: 'Suivre ma contestation', audience: 'employee' },
     historical: { title: 'Votre paiement historique est disponible', subject: 'Votre paiement historique est disponible', url: '/mon-rh/paiements-anciens', ctaLabel: 'Voir le paiement', audience: 'employee' },
     document_available: { title: 'Un nouveau document est disponible', subject: 'Un nouveau document est disponible', url: '/mon-rh/documents', ctaLabel: 'Ouvrir mes documents', audience: 'employee' },
+    cv_demande: { title: 'Votre CV est demandé par la RH', subject: 'CV demandé par le service RH', url: '/mon-rh/cv', ctaLabel: 'Compléter mon CV', audience: 'employee' },
+    cv_valide: { title: 'Votre CV administratif est validé', subject: 'CV administratif validé', url: '/mon-rh/cv', ctaLabel: 'Voir ma version de référence', audience: 'employee' },
+    cv_a_corriger: { title: 'Votre CV administratif est à corriger', subject: 'CV administratif à corriger', url: '/mon-rh/cv', ctaLabel: 'Corriger mon CV', audience: 'employee' },
+    cv_relance: { title: 'Rappel : votre CV est attendu', subject: 'Rappel — CV demandé par la RH', url: '/mon-rh/cv', ctaLabel: 'Compléter mon CV', audience: 'employee' },
   };
   return { ...content[type], body: rhNotificationMessage(type) };
 }
 
-export type RhManagerEventType = 'prestation' | 'absence' | 'retrait' | 'contestation' | 'contract' | 'document';
+export type RhManagerEventType = 'prestation' | 'absence' | 'retrait' | 'contestation' | 'contract' | 'document' | 'cv';
 
 /** Alerte push et e-mail pour les gestionnaires RH lors d'une nouvelle demande. */
 export function rhManagerPush(type: RhManagerEventType): RhNotificationContent {
@@ -141,6 +157,14 @@ export function rhManagerPush(type: RhManagerEventType): RhNotificationContent {
       body: 'Un collaborateur a ajouté un document dans son espace RH. Consultez-le pour vérifier s’il nécessite un traitement.',
       ctaLabel: 'Ouvrir les documents',
       url: '/rh/documents',
+      audience: 'manager',
+    },
+    cv: {
+      title: 'Un CV administratif attend votre validation',
+      subject: 'CV à valider',
+      body: 'Un collaborateur a signé et soumis son CV administratif. Vérifiez le contenu avant de valider ou de renvoyer avec un motif.',
+      ctaLabel: 'Ouvrir les CV à valider',
+      url: '/rh/cv',
       audience: 'manager',
     },
   };

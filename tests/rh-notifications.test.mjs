@@ -17,10 +17,10 @@ test('messages de notification distincts et sans montant', () => {
 
 test('alertes gestion : droits et indicateurs isolent les types', () => {
   assert.deepEqual(managementEventTypes(capabilitiesForRoles(false, []), true, true), []);
-  assert.deepEqual(managementEventTypes(capabilitiesForRoles(false, ['rh_manager']), true, true), ['prestation', 'absence']);
+  assert.deepEqual(managementEventTypes(capabilitiesForRoles(false, ['rh_manager']), true, true), ['prestation', 'absence', 'cv']);
   assert.deepEqual(managementEventTypes(capabilitiesForRoles(false, ['finance_manager']), true, true), ['retrait']);
   assert.deepEqual(managementEventTypes(capabilitiesForRoles(false, ['finance_manager']), false, true), []);
-  assert.deepEqual(managementEventTypes(capabilitiesForRoles(true, []), true, true), ['prestation', 'absence', 'retrait', 'contestation']);
-  assert.deepEqual(managementEventTypes(capabilitiesForRoles(true, []), false, false), ['prestation', 'absence']);
+  assert.deepEqual(managementEventTypes(capabilitiesForRoles(true, []), true, true), ['prestation', 'absence', 'cv', 'retrait', 'contestation']);
+  assert.deepEqual(managementEventTypes(capabilitiesForRoles(true, []), false, false), ['prestation', 'absence', 'cv']);
   for (const message of Object.values(managementEventLabel)) assert.doesNotMatch(message, /CDF|USD|\d|motif/i);
 });

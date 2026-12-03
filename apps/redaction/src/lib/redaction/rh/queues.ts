@@ -56,5 +56,5 @@ export function shortDate(iso: string): string {
   return year && month && day ? `${day}/${month}/${year}` : iso;
 }
 
-export type StatusTone = 'amber' | 'green' | 'red' | 'slate';
+export type StatusTone = 'amber' | 'green' | 'red' | 'slate' | 'sky';
 export const STATUS_TONE: Record<string, StatusTone> = { pending: 'amber', approved: 'green', paid: 'green', rejected: 'red', cancelled: 'slate' };

@@ -441,3 +441,39 @@ Avant déploiement : sauvegarder la base, appliquer `docs/sql/rh-announcement-no
 ### Grille contractuelle CDD journaliste — conception avant activation
 
 Le premier PDF était un projet non accepté ; la dernière version transmise est marquée **APPROUVÉE · 15/11/2026** et sert de référence fonctionnelle. Voir `docs/rh-contract-score-implementation.md` pour la traduction des clauses en calendrier de production, preuves, pondérations, barème, validation, rapports et contestations. Le contrat approuvé donne les poids et montants, mais pas la formule pour convertir les métriques YouTube en 40 points ni les rubriques détaillées des autres composantes. Le total et le palier peuvent être automatisés à partir de quatre notes justifiées, tandis que l’attribution des points reste humaine jusqu’à validation d’une annexe de calcul. Toute conséquence de paie doit respecter les minima légaux applicables.
+
+## Module CV des collaborateurs — conception validée (v2) et implémentation
+
+Spécification de référence : `docs/rh-prompt-cv-collaborateurs.md` (v2 validée). Le CV est une **pièce administrative** du dossier collaborateur : seul le collaborateur écrit, signe et certifie son CV ; la RH (`hr_manage`) le demande, le valide ou demande une correction motivée, et ne modifie jamais son contenu. Le CV n'a **aucun effet** sur la paie, les contrats ou les évaluations. Un CV incomplet déclenche uniquement des rappels, jamais de sanction.
+
+### Périmètre
+
+- **Deux types de CV** : un CV *administratif* par langue (FR/EN) par collaborateur, avec circuit Demandé → Brouillon → Soumis (signé) → Validé / À corriger (motif obligatoire), référence `CV-AAAA-NNNN`, QR de vérification, versions validées figées (l'ancienne passe à « Remplacé ») ; plus jusqu'à 4 CV *libres* personnels (sans circuit ni QR, pied de page « Document personnel, non validé par la RH »).
+- **Édition FlowCV** : sections repliables, entrées multiples par section, sections personnalisées, réordonnancement (glisser-déposer sur ordinateur, ↑↓ au doigt), masquer/dupliquer/supprimer, renommage et masquage de sections, éditeur TipTap limité (gras, italique, souligné, puces, liens `http(s)`/`mailto`), aperçu A4 paginé en direct.
+- **Signature à trois modes**, stockée dans le dossier personnel et réutilisable d'un CV à l'autre, jamais appliquée automatiquement aux contrats : dessin (canvas local existant), **import d'une photo → PNG transparent traité sur notre serveur (sharp)** — seuil d'Otsu, transparence proportionnelle à l'encre, suppression des taches, recadrage, encre originale/noire/bleue, aperçu avant/après sur damier, réglage « plus fin / plus épais », validation explicite du collaborateur — ou nom dactylographié en écriture manuscrite. Aucune signature n'est envoyée à un service IA externe.
+- **Exports** : PDF vectoriel A4 (texte sélectionnable, liens cliquables, pagination « 1 / 2 », aucun titre orphelin) et PNG 300 dpi une image par page (`CV-Prénom-Nom-p1.png`), via `deliverRhDocument` (compatible WebView Android). **Un seul moteur de mise en page** (`cv-layout.ts`) partagé par l'aperçu Canvas, le PDF (jsPDF) et le PNG : la pagination est identique partout. Filigrane « BROUILLON — NON VALIDÉ » sur les brouillons ; pied de page avec référence, date de validation et QR pour les CV administratifs validés.
+- **Vérification QR** publique : `/verification/rh/cv/{jeton}` affiche nom, poste, organisation, référence, date de validation, statut (Valide/Remplacé/Retiré) et empreinte SHA-256 — **jamais le contenu du CV**. Jeton aléatoire ; seule son empreinte est stockée ; page non indexée.
+- **Aide IA facultative** (jamais automatique) : par entrée, Améliorer / Corriger / Raccourcir / Traduire FR↔EN via `completeJson`, consigne stricte « aucun fait inventé », comparaison côte à côte avec « Remplacer » / « Garder l'original », seul le texte de l'entrée est envoyé (jamais le dossier RH, la signature, la photo ni le téléphone). Boutons grisés si l'IA est indisponible.
+- **Extras** : barre de complétude indicative (%), contrôles de cohérence non bloquants (fin < début, « En cours » dupliqué, trou > 12 mois), pièces justificatives facultatives (PDF/image ≤ 5 Mo, jamais imprimées, marque « Pièce vue » → « Justifié » côté RH), suivi de campagne RH (file « À valider », tableau par équipe, filtres, relance, export CSV), suggestions déduites du profil plateforme, duplication anglaise, modèles Classique / WAB / Sobre et réglages de formatage.
+- **Rappels automatiques** (cron `api/cron/cv-reminders`, même secret que les rappels RH) : J-3 puis à l'échéance, notification seulement. Idempotence par demande et par étape (`reminder_j3_at`, `reminder_due_at`).
+
+### Accès et sécurité
+
+- Collaborateur : uniquement ses propres CV (`/mon-rh/cv`, `/mon-rh/cv/<id>`, versions `/mon-rh/cv/version/<versionId>`).
+- RH en lecture : `team_read` consult dossiers et versions figées (consultation et téléchargement journalisés dans `audit_log` : `cv_consultation`, `cv_telechargement`, `cv_demande`, `cv_validation`, `cv_renvoi`).
+- RH en écriture : `hr_manage` demande/relance, valide (référence + QR + version de référence) ou renvoie pour correction (motif ≥ 10 caractères obligatoire, signature retirée de la version renvoyée), marque les pièces « Justifié ».
+- Validation serveur stricte : types de sections connus, longueurs maximales, liens `http(s)`/`mailto` uniquement, HTML filtré par liste blanche, quotas (4 CV libres, 400 Ko de signature, 5 Mo par pièce).
+- Le module entier se masque par `REDACTION_RH_CV_ENABLED=false` (drapeau `cvEnabled`, activé par défaut) ou depuis Paramètres RH → Fonctionnalités.
+
+### Déploiement
+
+1. Sauvegarder la base, puis exécuter manuellement `docs/sql/rh-cv.sql` après `rh-initial.sql`, `rh-account-links.sql`, `rh-fiches.sql` et `rh-notification-types-2026.sql` (jamais automatiquement en production).
+2. Accorder au rôle applicatif : `SELECT, INSERT, UPDATE` sur `cv_documents`, `cv_requests`, `cv_versions` ; `SELECT, INSERT` sur `cv_attachments` (aucun DELETE, aucune mise à jour de fichier) ; `INSERT` sur `audit_log` ; extensions des contraintes `notifications` et `management_events`.
+3. Configurer `REDACTION_RH_REMINDERS_CRON_SECRET` (≥ 32 caractères) et planifier le cron quotidien sur `/api/cron/cv-reminders` (Bearer).
+4. Pour l'aide IA : la configuration rédactionnelle existante (`getRedactionAiConfig`) ; sans elle les boutons restent grisés.
+
+### Vérification
+
+- `node --import tsx --test tests/rh-cv.test.mjs` : contenu pur, mise en page multi-pages, assistant IA, schéma et workflow (PGlite), demandes, rappels J-3 idempotents, pièces.
+- `node --conditions=react-server --import tsx --test tests/rh-cv-signature.test.mjs` : détourage sharp (module serveur, même convention que le test d'intégration PostgreSQL).
+- Écrans enregistrés dans `rh-screens.ts` (`/rh/cv`, `/mon-rh/cv` et motifs dynamiques), entrées de menu compte dans `account-menu.ts`, notifications `cv_demande|cv_valide|cv_a_corriger|cv_relance` (catégorie « documents ») et événement gestion `cv` (« Nouveau CV à valider » → `/rh/cv`).
