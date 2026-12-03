@@ -1,12 +1,16 @@
 import { redirect } from 'next/navigation';
 import { RhDashboard } from '@/components/redaction/rh/rh-dashboard';
 import { getRhCapabilities } from '@/lib/redaction/rh/authorization';
+import { adminRoleBadge } from '@/lib/redaction/rh/account-menu';
+import { getMyCollaborator } from '@/lib/redaction/rh/database';
+import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
+import { requireRedactionUser } from '@/lib/redaction/strapi-editor';
 import {
   adminWithdrawalView,
-  listAbsences,
+  countRhQueues,
   listCollaborators,
   listOpenDisputes,
-  listSubmissions,
+  listWithdrawalsToProcess,
 } from '@/lib/redaction/rh/database';
 import { youtubePerformanceEnabled } from '@/lib/redaction/rh/youtube-performance-server';
 import { getRhFlags } from '@/lib/redaction/rh/flags';
@@ -30,9 +34,12 @@ export default async function RhPage() {
   const flags = await getRhFlags();
   const collaborators = (await listCollaborators().catch(() => [])).filter((person) => !person.archived);
 
-  const [absencesByPerson, submissionsByPerson, withdrawalViews, openDisputes] = await Promise.all([
-    Promise.all(collaborators.map((person) => listAbsences(person.id).catch(() => []))),
-    Promise.all(collaborators.map((person) => listSubmissions(person.id).catch(() => []))),
+  // Révision 5b : compteurs et retraits à traiter lus par les requêtes « file » de toute l’équipe
+  // (une requête chacune) ; les soldes restent calculés par dossier. Une erreur de lecture donne
+  // « null » (non disponible), jamais un zéro inventé.
+  const [queueCounts, queuedWithdrawals, withdrawalViews, openDisputes] = await Promise.all([
+    countRhQueues(flags.withdrawalsEnabled).catch(() => null),
+    flags.withdrawalsEnabled ? listWithdrawalsToProcess().catch(() => []) : Promise.resolve([]),
     flags.withdrawalsEnabled
       ? Promise.all(
           collaborators.map((person) =>
@@ -43,15 +50,6 @@ export default async function RhPage() {
     flags.disputesEnabled ? listOpenDisputes().catch(() => []) : Promise.resolve([]),
   ]);
 
-  const absencesPending = absencesByPerson.reduce(
-    (total, rows) => total + rows.filter((row) => row.status === 'pending').length,
-    0
-  );
-  const submissionsPending = submissionsByPerson.reduce(
-    (total, rows) => total + rows.filter((row) => row.status === 'pending').length,
-    0
-  );
-
   const totals = new Map<RhCurrency, bigint>();
   const pendingWithdrawals: Array<{
     id: string;
@@ -61,34 +59,41 @@ export default async function RhPage() {
     status: string;
   }> = [];
 
-  withdrawalViews.forEach((view, index) => {
-    const person = collaborators[index];
+  withdrawalViews.forEach((view) => {
     for (const balance of view.balances) {
       if (balance.available === null) continue;
       totals.set(balance.currency, (totals.get(balance.currency) ?? BigInt(0)) + BigInt(balance.available));
     }
-    for (const withdrawal of view.withdrawals) {
-      if (withdrawal.status !== 'pending' && withdrawal.status !== 'approved') continue;
-      pendingWithdrawals.push({
-        id: withdrawal.id,
-        collaborator: `${person.firstName} ${person.lastName}`,
-        amountMinor: withdrawal.amountMinor,
-        currency: withdrawal.currency,
-        status: withdrawal.status,
-      });
-    }
   });
 
-  pendingWithdrawals.sort((a, b) => (a.status === b.status ? 0 : a.status === 'pending' ? -1 : 1));
+  for (const withdrawal of queuedWithdrawals) {
+    pendingWithdrawals.push({
+      id: withdrawal.id,
+      collaborator: `${withdrawal.firstName} ${withdrawal.lastName}`,
+      amountMinor: withdrawal.amountMinor,
+      currency: withdrawal.currency,
+      status: withdrawal.status,
+    });
+  }
+
+  // Salutation : prénom de la fiche RH liée, sinon identifiant du compte (jamais inventé).
+  const [person, user] = await Promise.all([
+    requireRhPrincipal().then((principal) => getMyCollaborator(principal)).catch(() => null),
+    requireRedactionUser().catch(() => null),
+  ]);
+  const account = user?.username?.trim();
+  const firstName = person?.firstName ?? (account ? account.charAt(0).toLocaleUpperCase('fr') + account.slice(1) : null);
 
   return (
     <RhDashboard
+      firstName={firstName}
+      roleBadge={adminRoleBadge(capabilities)}
       capabilities={capabilities}
       youtubeEnabled={youtubePerformanceEnabled()}
       collaborators={collaborators.length}
-      absencesPending={absencesPending}
-      submissionsPending={submissionsPending}
-      withdrawalsPending={pendingWithdrawals.length}
+      absencesPending={queueCounts?.absences ?? null}
+      submissionsPending={queueCounts?.submissions ?? null}
+      withdrawalsPending={queueCounts ? queueCounts.withdrawals : null}
       disputesOpen={openDisputes.length}
       balances={[...totals.entries()].map(([currency, available]) => ({
         currency,

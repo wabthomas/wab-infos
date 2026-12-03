@@ -1,5 +1,6 @@
 import { requireRhPermission, getRhCapabilities } from '@/lib/redaction/rh/authorization';
-import { adminWithdrawalView, decideWithdrawal } from '@/lib/redaction/rh/database';
+import { adminWithdrawalView, decideWithdrawal, listWithdrawalsToProcess } from '@/lib/redaction/rh/database';
+import { isQueueRequest } from '@/lib/redaction/rh/queues';
 import { isUuid, kinshasaToday } from '@/lib/redaction/rh/activities';
 import { validateWithdrawalDecision } from '@/lib/redaction/rh/withdrawals';
 import { json, handleError, readBody, validOrigin } from '@/lib/redaction/rh/api';
@@ -9,6 +10,8 @@ export async function GET(request: Request) {
   try {
     await requireRhPermission('finance_read');
     if (!(await getRhFlags()).withdrawalsEnabled) return json({ error: 'Retraits désactivés.' }, 503);
+    // File « À traiter » de toute l’équipe : même droit (finance_read), sans coordonnées de paiement.
+    if (isQueueRequest(new URL(request.url).searchParams)) return json({ withdrawals: await listWithdrawalsToProcess() });
     const id = new URL(request.url).searchParams.get('collaboratorId');
     if (!isUuid(id)) return json({ error: 'Collaborateur invalide.' }, 400);
     return json(await adminWithdrawalView(id, (await getRhCapabilities()).financeManage));

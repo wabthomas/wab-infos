@@ -247,15 +247,15 @@ export function RhChat() {
         </label>
         <div className="mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto">{conversations.map(item => <button key={item.id} type="button" onClick={() => switchRoom(item.id)} aria-current={room === item.id ? 'page' : undefined} className={`block w-full truncate rounded-xl px-3 py-2.5 text-left text-sm ${room === item.id ? 'bg-primary/10 font-semibold text-primary' : 'hover:bg-muted'}`}>{item.title}</button>)}</div>
       </aside>
-      <div className={`min-h-0 min-w-0 flex-col bg-[#f8faf9] dark:bg-background md:hidden ${mobileView === 'list' ? 'flex' : 'hidden'}`}>
+      <div className={`min-h-0 min-w-0 flex-col bg-[#faf7f8] dark:bg-background md:hidden ${mobileView === 'list' ? 'flex' : 'hidden'}`}>
         <div className="shrink-0 border-b border-border px-4 py-4">
           <h2 className="text-xl font-bold tracking-tight">{mobileTab === 'settings' ? 'Paramètres' : mobileTab === 'contacts' ? 'Contacts' : 'Discussions'}</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">{mobileTab === 'settings' ? 'Préférences de votre chat RH' : 'Votre équipe, au même endroit'}</p>
         </div>
         {mobileTab === 'settings' ? <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-          <button type="button" onClick={() => setThemeOpen(true)} className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left text-sm font-semibold"><Palette className="h-5 w-5 text-[#00866a]" />Thème de la discussion<span className="ml-auto text-xs text-muted-foreground">{theme === 'classic' ? 'Classique' : theme === 'sand' ? 'Sable' : 'Nuit'}</span></button>
-          <a href="/mon-rh/parametres" className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-sm font-semibold"><Settings className="h-5 w-5 text-[#00866a]" />Préférences</a>
-          <button type="button" onClick={() => { void loadRooms(); }} className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left text-sm font-semibold"><MessageCircle className="h-5 w-5 text-[#00866a]" />Actualiser les discussions</button>
+          <button type="button" onClick={() => setThemeOpen(true)} className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left text-sm font-semibold"><Palette className="h-5 w-5 text-[#c41e3a] dark:text-rose-400" />Thème de la discussion<span className="ml-auto text-xs text-muted-foreground">{theme === 'classic' ? 'Classique' : theme === 'sand' ? 'Sable' : 'Nuit'}</span></button>
+          <a href="/mon-rh/parametres" className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-sm font-semibold"><Settings className="h-5 w-5 text-[#c41e3a] dark:text-rose-400" />Préférences</a>
+          <button type="button" onClick={() => { void loadRooms(); }} className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left text-sm font-semibold"><MessageCircle className="h-5 w-5 text-[#c41e3a] dark:text-rose-400" />Actualiser les discussions</button>
           <p className="px-1 text-xs leading-5 text-muted-foreground">Les messages restent privés dans votre espace RH. Le thème choisi ici s'applique aux conversations sur cet appareil.</p>
         </div> : <>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -266,7 +266,7 @@ export function RhChat() {
             </button>)}
             {!mobileRooms.length && <p className="p-6 text-center text-sm text-muted-foreground">Aucune conversation pour le moment.</p>}
           </div>
-          {mobileTab === 'discussions' && <button type="button" aria-label="Sélectionner un contact" title="Nouvelle discussion" onClick={() => setContactPicker(true)} className="absolute bottom-[calc(4.9rem+env(safe-area-inset-bottom))] right-5 z-10 grid h-14 w-14 place-items-center rounded-2xl bg-[#00a884] text-white shadow-lg md:hidden"><Plus className="h-6 w-6" /></button>}
+          {mobileTab === 'discussions' && <button type="button" aria-label="Sélectionner un contact" title="Nouvelle discussion" onClick={() => setContactPicker(true)} className="absolute bottom-[calc(4.9rem+env(safe-area-inset-bottom))] right-5 z-10 grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-[#c41e3a] to-[#1d3557] text-white shadow-lg shadow-[#c41e3a]/30 md:hidden"><Plus className="h-6 w-6" /></button>}
         </>}
         <nav aria-label="Sections du chat" className="shrink-0 border-t border-border bg-card px-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1">
           <div className="grid grid-cols-4">
@@ -279,7 +279,7 @@ export function RhChat() {
               if (tab === 'contacts') { setMobileTab('discussions'); setContactPicker(true); return; }
               setMobileTab(tab);
               if (tab === 'forum' && group) switchRoom(group.id);
-            }} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold ${mobileTab === tab ? 'text-[#00866a]' : 'text-muted-foreground'}`}>
+            }} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold ${mobileTab === tab ? 'text-[#c41e3a] dark:text-rose-400' : 'text-muted-foreground'}`}>
               <Icon className="h-5 w-5" />{label}
             </button>)}
           </div>
@@ -306,9 +306,9 @@ export function RhChat() {
           {searchOpen && <div className="mt-2 flex items-center gap-2 rounded-xl bg-muted px-3 py-1"><Search className="h-4 w-4 shrink-0 text-muted-foreground" /><input autoFocus aria-label="Rechercher dans la discussion" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Rechercher un message…" className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none" /><button type="button" onClick={() => { setSearchOpen(false); setSearchQuery(''); }} aria-label="Fermer la recherche"><X className="h-4 w-4" /></button></div>}
         </header>
         {error && <p role="alert" className="shrink-0 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">{error}<button type="button" onClick={() => setError('')} className="ml-2 font-semibold underline">Fermer</button></p>}
-        <div ref={list} onScroll={event => { const node = event.currentTarget; const wasNear = nearBottom.current; nearBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 110; if (!wasNear && nearBottom.current) void loadMessages(); }} className={`min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-3 sm:p-4 ${theme === 'night' ? 'bg-[#172b28]' : theme === 'sand' ? 'bg-[#f4e9d5]' : 'bg-[#efeae2] dark:bg-[#182a27]'} md:bg-muted/20 md:dark:bg-muted/20`}>
+        <div ref={list} onScroll={event => { const node = event.currentTarget; const wasNear = nearBottom.current; nearBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 110; if (!wasNear && nearBottom.current) void loadMessages(); }} className={`min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-3 sm:p-4 ${theme === 'night' ? 'bg-[#141b2d]' : theme === 'sand' ? 'bg-[#f4e9d5]' : 'bg-[#f6f1f3] dark:bg-[#171b29]'} md:bg-muted/20 md:dark:bg-muted/20`}>
           {!visibleMessages.length && <p className="py-8 text-center text-xs text-muted-foreground">{searchQuery.trim() ? 'Aucun message trouvé.' : 'Aucun message dans cette conversation.'}</p>}
-          {visibleMessages.map(message => { const own = message.senderId === currentId; return <article key={message.id} className={`w-fit max-w-[88%] rounded-2xl px-3 py-2 text-sm shadow-sm sm:max-w-[70%] ${own ? `ml-auto rounded-br-md ${theme === 'night' ? 'bg-[#005c4b] text-white' : theme === 'sand' ? 'bg-[#fff4c6] text-[#332c21]' : 'bg-[#d9fdd3] text-[#1f2c2a] dark:bg-[#005c4b] dark:text-white'} md:bg-primary md:text-primary-foreground md:dark:bg-primary` : `rounded-bl-md border border-border ${theme === 'night' ? 'bg-[#29433d] text-white' : 'bg-card text-foreground'}`}`}>
+          {visibleMessages.map(message => { const own = message.senderId === currentId; return <article key={message.id} className={`w-fit max-w-[88%] rounded-2xl px-3 py-2 text-sm shadow-sm sm:max-w-[70%] ${own ? `ml-auto rounded-br-md ${theme === 'night' ? 'bg-[#9e172e] text-white' : theme === 'sand' ? 'bg-[#fff4c6] text-[#332c21]' : 'bg-[#fde3e8] text-[#3b0a15] dark:bg-[#7d1326] dark:text-white'} md:bg-primary md:text-primary-foreground md:dark:bg-primary` : `rounded-bl-md border border-border ${theme === 'night' ? 'bg-[#25304a] text-white' : 'bg-card text-foreground'}`}`}>
             {!own && <p className="mb-1 text-[11px] font-bold opacity-80">{message.firstName} {message.lastName}</p>}
             {message.replyBody && <blockquote className="mb-2 max-w-full truncate border-l-2 border-current/40 pl-2 text-xs opacity-75">{message.replyBody}</blockquote>}
             {message.body && <p className="flow-root whitespace-pre-wrap break-words leading-relaxed">{message.body}{!message.fileName && <span className="float-right inline-flex translate-y-1 items-center gap-0.5 whitespace-nowrap pl-2 text-[10px] leading-5 opacity-70"><time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</time>{own && (message.read ? <CheckCheck aria-label="Lu" className="h-3.5 w-3.5 text-sky-600" /> : <Check aria-label="Envoyé, non lu" className="h-3.5 w-3.5" />)}</span>}</p>}
@@ -327,7 +327,7 @@ export function RhChat() {
             <textarea ref={input} rows={1} value={text} maxLength={4000} onChange={event => { setText(event.target.value); presence(true); }} onKeyDown={composerKeyDown} onFocus={() => window.setTimeout(() => composer.current?.scrollIntoView({ block: 'nearest' }), 80)} placeholder="Écrire un message…" aria-label="Écrire un message" className="max-h-36 min-h-7 w-full min-w-0 resize-none overflow-y-auto bg-transparent px-1 py-1 text-base leading-6 outline-none placeholder:text-muted-foreground" />
           </div>
           <button type="button" disabled={busy || !room} aria-label={recording ? 'Arrêter l’enregistrement vocal' : 'Enregistrer un vocal'} title={recording ? 'Arrêter le vocal' : 'Enregistrer un vocal'} onClick={() => void recordVoice()} className={`grid h-10 w-10 shrink-0 place-items-center rounded-full disabled:opacity-50 ${recording ? 'bg-red-500/10 text-red-600' : 'text-muted-foreground hover:bg-muted'}`}>{recording ? <Square className="h-4 w-4" /> : <Mic className="h-5 w-5" />}</button>
-          <button type="submit" disabled={busy || !text.trim() || !room} aria-label="Envoyer le message" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#00a884] text-white shadow-sm disabled:opacity-40 md:bg-primary md:text-primary-foreground"><Send className="h-4 w-4" /></button>
+          <button type="submit" disabled={busy || !text.trim() || !room} aria-label="Envoyer le message" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#c41e3a] to-[#1d3557] text-white shadow-sm disabled:opacity-40 md:bg-primary md:text-primary-foreground"><Send className="h-4 w-4" /></button>
         </form>
       </div>
     </div>
@@ -338,7 +338,7 @@ export function RhChat() {
           <h2 className="text-base font-semibold">Informations du contact</h2>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="relative mb-16 h-48 bg-gradient-to-br from-[#075e54] via-[#128c7e] to-[#a7e0c5]" aria-label="Photo de couverture indisponible">
+          <div className="relative mb-16 h-48 bg-gradient-to-br from-[#c41e3a] via-[#9e172e] to-[#1d3557]" aria-label="Photo de couverture indisponible">
             <div className="absolute -bottom-12 left-1/2 -translate-x-1/2 rounded-full border-4 border-background bg-background shadow-lg"><RoomAvatar room={active} size="h-24 w-24" /></div>
           </div>
           <div className="px-5 pb-10 text-center">
@@ -346,8 +346,8 @@ export function RhChat() {
             {contactError && <p role="alert" className="mt-3 text-sm text-red-600">{contactError}</p>}
             {!contactInfo && !contactError && <p className="mt-3 text-sm text-muted-foreground">Chargement des informations…</p>}
             {contactInfo && <div className="mt-7 space-y-2 text-left">
-              <div className="flex items-center gap-4 rounded-2xl bg-muted/50 p-4"><Phone className="h-5 w-5 shrink-0 text-[#00866a]" /><div className="min-w-0"><p className="text-xs text-muted-foreground">Téléphone</p><p className="break-all text-sm font-medium">{contactInfo.phone?.trim() || 'Non renseigné'}</p></div></div>
-              <div className="flex items-center gap-4 rounded-2xl bg-muted/50 p-4"><Mail className="h-5 w-5 shrink-0 text-[#00866a]" /><div className="min-w-0"><p className="text-xs text-muted-foreground">E-mail professionnel</p><p className="break-all text-sm font-medium">{contactInfo.email?.trim() || 'Non renseigné'}</p></div></div>
+              <div className="flex items-center gap-4 rounded-2xl bg-muted/50 p-4"><Phone className="h-5 w-5 shrink-0 text-[#c41e3a] dark:text-rose-400" /><div className="min-w-0"><p className="text-xs text-muted-foreground">Téléphone</p><p className="break-all text-sm font-medium">{contactInfo.phone?.trim() || 'Non renseigné'}</p></div></div>
+              <div className="flex items-center gap-4 rounded-2xl bg-muted/50 p-4"><Mail className="h-5 w-5 shrink-0 text-[#c41e3a] dark:text-rose-400" /><div className="min-w-0"><p className="text-xs text-muted-foreground">E-mail professionnel</p><p className="break-all text-sm font-medium">{contactInfo.email?.trim() || 'Non renseigné'}</p></div></div>
             </div>}
           </div>
         </div>
@@ -356,12 +356,12 @@ export function RhChat() {
     {themeOpen && <div role="dialog" aria-modal="true" aria-label="Thème de la discussion" onKeyDown={event => { if (event.key === 'Escape') setThemeOpen(false); }} className="fixed inset-0 z-[65] flex items-end justify-center bg-black/50 md:items-center">
       <div className="w-full rounded-t-3xl bg-card px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5 shadow-xl md:max-w-sm md:rounded-2xl">
         <div className="mb-4 flex items-center justify-between"><h2 className="flex items-center gap-2 text-base font-semibold"><Palette className="h-5 w-5" />Thème de la discussion</h2><button type="button" onClick={() => setThemeOpen(false)} aria-label="Fermer les thèmes" className="rounded-full p-2 hover:bg-muted"><X className="h-5 w-5" /></button></div>
-        {([['classic', 'Classique', 'bg-[#efeae2]'], ['sand', 'Sable', 'bg-[#f4e9d5]'], ['night', 'Nuit', 'bg-[#172b28]']] as const).map(([value, label, swatch]) => <button key={value} type="button" onClick={() => selectTheme(value)} aria-pressed={theme === value} className={`mb-2 flex w-full items-center gap-3 rounded-xl border p-3 text-left text-sm font-medium ${theme === value ? 'border-[#00a884]' : 'border-border'}`}><span className={`h-9 w-9 rounded-full ${swatch}`} />{label}{theme === value && <Check className="ml-auto h-5 w-5 text-[#00866a]" />}</button>)}
+        {([['classic', 'Classique', 'bg-[#f6f1f3]'], ['sand', 'Sable', 'bg-[#f4e9d5]'], ['night', 'Nuit', 'bg-[#141b2d]']] as const).map(([value, label, swatch]) => <button key={value} type="button" onClick={() => selectTheme(value)} aria-pressed={theme === value} className={`mb-2 flex w-full items-center gap-3 rounded-xl border p-3 text-left text-sm font-medium ${theme === value ? 'border-[#c41e3a]' : 'border-border'}`}><span className={`h-9 w-9 rounded-full ${swatch}`} />{label}{theme === value && <Check className="ml-auto h-5 w-5 text-[#c41e3a] dark:text-rose-400" />}</button>)}
         <p className="mt-2 text-xs text-muted-foreground">Le thème est enregistré sur cet appareil pour cette discussion.</p>
       </div>
     </div>}
     {contactPicker && <div role="dialog" aria-modal="true" aria-label="Sélectionner un contact" onKeyDown={event => { if (event.key === 'Escape') setContactPicker(false); }} style={{ paddingBottom: keyboardInset }} className="fixed inset-0 z-[60] flex flex-col bg-background pt-[env(safe-area-inset-top)] md:hidden">
-      <header className="flex min-h-16 shrink-0 items-center gap-2 bg-[#075e54] px-2 text-white">
+      <header className="flex min-h-16 shrink-0 items-center gap-2 bg-gradient-to-r from-[#c41e3a] via-[#9e172e] to-[#1d3557] px-2 text-white">
         <button type="button" onClick={() => { setContactPicker(false); setContactOptions(false); }} aria-label="Retour aux discussions" className="grid h-11 w-10 place-items-center"><ArrowLeft className="h-5 w-5" /></button>
         <div className="min-w-0 flex-1"><h2 className="truncate text-base font-semibold">Sélectionner un contact</h2><p className="text-xs text-white/75">{people.length} contacts</p></div>
         <button type="button" onClick={() => { setContactSearch(value => !value); setContactOptions(false); }} aria-label="Rechercher un contact" className="grid h-11 w-10 place-items-center"><Search className="h-5 w-5" /></button>
@@ -369,11 +369,11 @@ export function RhChat() {
           {contactOptions && <div className="absolute right-0 top-full z-10 min-w-40 rounded-xl bg-card p-1 text-foreground shadow-lg"><button type="button" onClick={() => { setContactOptions(false); void loadRooms(); }} className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted">Actualiser les contacts</button></div>}
         </div>
       </header>
-      {contactSearch && <div className="shrink-0 border-b border-border p-3"><input autoFocus value={contactQuery} onChange={event => setContactQuery(event.target.value)} aria-label="Nom du contact" placeholder="Rechercher…" className="h-11 w-full rounded-xl bg-muted px-4 text-base outline-none focus:ring-2 focus:ring-[#00a884]" /></div>}
+      {contactSearch && <div className="shrink-0 border-b border-border p-3"><input autoFocus value={contactQuery} onChange={event => setContactQuery(event.target.value)} aria-label="Nom du contact" placeholder="Rechercher…" className="h-11 w-full rounded-xl bg-muted px-4 text-base outline-none focus:ring-2 focus:ring-[#c41e3a]" /></div>}
       {error && <p role="alert" className="bg-red-500/10 px-4 py-2 text-xs text-red-600">{error}</p>}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain"><p className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-[#00866a]">Contacts de la rédaction</p>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain"><p className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-[#c41e3a] dark:text-rose-400">Contacts de la rédaction</p>
         {people.filter(person => `${person.firstName} ${person.lastName}`.toLocaleLowerCase('fr').includes(contactQuery.trim().toLocaleLowerCase('fr'))).map(person => <button key={person.id} type="button" disabled={creating} onClick={() => void newPrivate(person.id)} className="flex min-h-17 w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted disabled:opacity-50">
-          <span className="relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full bg-[#d9fdd3] font-semibold text-[#075e54]">{person.firstName.charAt(0).toUpperCase()}<img src={`${api}/photos/${person.id}`} alt="" onError={event => { event.currentTarget.style.display = 'none'; }} className="absolute inset-0 h-full w-full object-cover" /></span>
+          <span className="relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full bg-[#fde3e8] font-semibold text-[#9e172e]">{person.firstName.charAt(0).toUpperCase()}<img src={`${api}/photos/${person.id}`} alt="" onError={event => { event.currentTarget.style.display = 'none'; }} className="absolute inset-0 h-full w-full object-cover" /></span>
           <span className="min-w-0 truncate text-sm font-medium">{person.firstName} {person.lastName}</span>
         </button>)}
       </div>

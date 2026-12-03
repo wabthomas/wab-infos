@@ -2,12 +2,15 @@ import { requireRhPermission } from '@/lib/redaction/rh/authorization';
 import { isUuid } from '@/lib/redaction/rh/activities';
 import { validateSubmissionDecision, validateAdminSubmission } from '@/lib/redaction/rh/submissions';
 import { kinshasaToday } from '@/lib/redaction/rh/activities';
-import { listSubmissions, decideSubmission, createAdminSubmission } from '@/lib/redaction/rh/database';
+import { listSubmissions, listPendingSubmissions, decideSubmission, createAdminSubmission } from '@/lib/redaction/rh/database';
+import { isQueueRequest } from '@/lib/redaction/rh/queues';
 import { json, handleError, readBody, validOrigin } from '@/lib/redaction/rh/api';
 export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   try {
     await requireRhPermission('hr_manage');
+    // File « À traiter » de toute l’équipe (même droit que la vue par collaborateur).
+    if (isQueueRequest(new URL(request.url).searchParams)) return json({ submissions: await listPendingSubmissions() });
     const collaboratorId = new URL(request.url).searchParams.get('collaboratorId');
     if (!isUuid(collaboratorId)) return json({ error: 'Collaborateur invalide.' }, 400);
     return json({ submissions: await listSubmissions(collaboratorId) });

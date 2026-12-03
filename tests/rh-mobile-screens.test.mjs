@@ -46,7 +46,7 @@ test('A : flèche absente seulement sur l’accueil ; parents logiques', () => {
   assert.equal(rhScreenInfo('/mon-rh').parent, null);
   const parents = {
     '/rh/equipe/42/fiche': '/rh/equipe', '/rh/equipe/42/carte': '/rh/equipe', '/mon-rh/recu/9': '/mon-rh/remunerations',
-    '/mon-rh/parametres': '/mon-rh/plus', '/mon-rh/documents': '/mon-rh', '/rh/documents': '/rh', '/mon-rh/presence': '/mon-rh', '/rh/plus': '/rh',
+    '/mon-rh/parametres': '/mon-rh/plus', '/mon-rh/documents': '/mon-rh', '/rh/documents': '/rh', '/mon-rh/presence': '/mon-rh',
   };
   for (const [path, parent] of Object.entries(parents)) {
     assert.equal(rhScreenInfo(path).parent, parent, path);
@@ -77,9 +77,9 @@ test('A / A bis : en-tête par écran et même retour pour la flèche et le tél
     src('lib/redaction/rh/back-navigation.ts'), src('components/redaction/rh/rh-form-modal.tsx'), src('components/redaction/rh/rh-section-shell.tsx'),
   ]);
   assert.match(header, /aria-label="Retour"/);
-  assert.match(header, /bg-primary/);
+  assert.match(header, /RH_GRADIENT_BAR/);
   assert.match(header, /text-center font-display/);
-  assert.match(shell, /onBack=\{\(\) => goBackRh\(rhScreen\.parent/);
+  assert.match(shell, /onBack=\{rhScreen\.showBack \? \(\) => goBackRh\(rhScreen\.parent/);
   assert.match(shell, /seedParentHistory\(/);
   assert.match(shell, /installNativeBackHandler\(/);
   assert.match(shell, /rhSubHeader && 'hidden'/);

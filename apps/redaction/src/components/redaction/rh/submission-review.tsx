@@ -6,6 +6,8 @@ import { loadCollaborators } from '@/lib/redaction/rh/collaborators-client';
 import type { Collaborator } from '@/lib/redaction/rh/collaborator';
 import type { YoutubePerformance } from '@/lib/redaction/rh/youtube-performance';
 import { validateSubmissionDecision, type Submission, type SubmissionStatus } from '@/lib/redaction/rh/submissions';
+import { QUEUE_LIMIT, queueUrl, shortDate, type QueueSubmission } from '@/lib/redaction/rh/queues';
+import { RhDecisionSheet, RhDetailRow, RhFilterChips, RhFormSheet, RhQueueCard, RhQueueState, RhStickyAction, RhStickySpacer } from './rh-mobile-kit';
 
 const labels: Record<SubmissionStatus, string> = { pending: 'En attente', approved: 'Validée', rejected: 'Refusée', cancelled: 'Annulée' };
 export function SubmissionReview({ today = '', youtubeEnabled = false }: { today?: string; youtubeEnabled?: boolean }) {
@@ -19,6 +21,22 @@ export function SubmissionReview({ today = '', youtubeEnabled = false }: { today
   const [error, setError] = useRhNotice('error'); const [message, setMessage] = useRhNotice('success');
   const [adminDate, setAdminDate] = useState(today), [adminDescription, setAdminDescription] = useState(''), [adminBusy, setAdminBusy] = useState(false), [adminOpen, setAdminOpen] = useState(false);
   const [loading, setLoading] = useState(false); const [failed, setFailed] = useState(false); const [busy, setBusy] = useState(false); const [reload, setReload] = useState(0);
+  // Révision 5 (mobile) : déclarations en attente de toute l’équipe par défaut ; vue par collaborateur inchangée.
+  const [view, setView] = useState<'queue' | 'person'>('queue');
+  const [queue, setQueue] = useState<QueueSubmission[]>([]);
+  const [queueLoading, setQueueLoading] = useState(true), [queueFailed, setQueueFailed] = useState(false);
+  const [selected, setSelected] = useState<QueueSubmission | null>(null);
+  const [sheetNote, setSheetNote] = useState(''), [sheetError, setSheetError] = useState('');
+  const [declareOpen, setDeclareOpen] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    setQueueLoading(true); setQueueFailed(false);
+    fetchRedaction(queueUrl('/api/redaction/rh/declarations'), { cache: 'no-store', signal: controller.signal })
+      .then(async (r) => { if (!r.ok) throw new Error(); setQueue((await r.json()).submissions); })
+      .catch(() => { if (!controller.signal.aborted) setQueueFailed(true); })
+      .finally(() => { if (!controller.signal.aborted) setQueueLoading(false); });
+    return () => controller.abort();
+  }, [reload]);
   useEffect(() => {
     const refresh = () => setReload((n) => n + 1);
     window.addEventListener('rh-collaborators-changed', refresh);
@@ -80,31 +98,60 @@ export function SubmissionReview({ today = '', youtubeEnabled = false }: { today
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Déclaration impossible.');
-      setAdminDescription(''); setAdminOpen(false);
+      setAdminDescription(''); setAdminOpen(false); setDeclareOpen(false);
       setMessage('Prestation déclarée par l’administration et validée d’office.');
       setReload(n => n + 1); window.dispatchEvent(new Event('rh-submissions-changed'));
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Déclaration impossible.'); }
     finally { setAdminBusy(false); }
   }
-  async function decide(item: Submission, decision: 'approve' | 'reject') {
-    const payload = validateSubmissionDecision({ decision, note: notes[item.id] ?? '' });
-    if (!payload) { setError('Le motif est obligatoire pour un refus ; limitez la note à 500 caractères.'); return; }
+  async function decide(item: Submission, decision: 'approve' | 'reject', note = notes[item.id] ?? ''): Promise<boolean> {
+    const payload = validateSubmissionDecision({ decision, note });
+    if (!payload) { setError('Le motif est obligatoire pour un refus ; limitez la note à 500 caractères.'); return false; }
     setBusy(true); setError(''); setMessage('');
     try {
       const r = await fetchRedaction('/api/redaction/rh/declarations', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id, version: item.version, ...payload }) });
       const data = await r.json(); if (!r.ok) throw new Error(data.error || 'Décision impossible.');
       setMessage('Décision enregistrée.'); setReload((n) => n + 1); window.dispatchEvent(new Event('rh-submissions-changed'));
-    } catch (e) { setError(e instanceof Error ? e.message : 'Décision impossible.'); }
+      return true;
+    } catch (e) { setError(e instanceof Error ? e.message : 'Décision impossible.'); return false; }
     finally { setBusy(false); }
   }
-  return <section className="space-y-4 rounded-xl border border-border bg-card p-5">
+  /** Décision depuis la file : même validation et même route PATCH que la vue par collaborateur. */
+  async function decideFromSheet(decision: 'approve' | 'reject') {
+    if (!selected) return;
+    if (!validateSubmissionDecision({ decision, note: sheetNote })) { setSheetError('Le motif est obligatoire pour un refus ; limitez la note à 500 caractères.'); return; }
+    setSheetError('');
+    if (await decide(selected, decision, sheetNote)) { setSelected(null); setSheetNote(''); }
+  }
+  useEffect(() => {
+    // Pastille de l’onglet mobile « À valider » (RhPrestationsTabs).
+    window.dispatchEvent(new CustomEvent('rh-queue-count', { detail: { key: 'declarations', count: queueLoading || queueFailed ? null : queue.length } }));
+  }, [queue, queueLoading, queueFailed]);
+  const selectedVideo = selected ? videos.find(video => video.submissionId === selected.id) : undefined;
+  return <section className="space-y-4 rounded-2xl border border-border bg-card p-3.5 shadow-sm sm:p-5">
     <div><h2 className="font-display text-lg font-bold">Déclarations des collaborateurs</h2></div>
     {error && <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
     {message && <p role="status" className="text-sm text-primary">{message}</p>}
     {videoError && <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">{videoError}</p>}
     {!youtubeEnabled && <p className="text-xs text-muted-foreground">Lien vidéo : module YouTube non activé.</p>}
+    <RhFilterChips label="Déclarations affichées" className="lg:hidden" value={view} onChange={setView}
+      options={[{ value: 'queue', label: 'En attente · équipe', count: queueLoading || queueFailed ? null : queue.length }, { value: 'person', label: 'Par collaborateur' }]} />
+    <div className={view === 'queue' ? 'lg:hidden' : 'hidden'}>
+      <RhQueueState loading={queueLoading} failed={queueFailed} empty={queue.length === 0} emptyText="Aucune déclaration en attente dans l’équipe." onRetry={() => setReload((n) => n + 1)}>
+        <ul className="space-y-2">
+          {queue.map((item) => {
+            const linked = videos.find(video => video.submissionId === item.id);
+            return <RhQueueCard key={item.id} person={item} title={`Journée du ${shortDate(item.date)}`} detail={item.description}
+              meta={linked ? <span className="mt-1 inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">Vidéo associée</span> : undefined}
+              status={{ label: labels[item.status], tone: 'amber' }} onOpen={() => { setSelected(item); setSheetNote(''); setSheetError(''); }} />;
+          })}
+        </ul>
+        {queue.length >= QUEUE_LIMIT && <p className="mt-2 text-xs text-muted-foreground">Les {QUEUE_LIMIT} déclarations les plus anciennes sont affichées.</p>}
+      </RhQueueState>
+    </div>
+    <div className={view === 'person' ? 'space-y-4' : 'space-y-4 max-lg:hidden'}>
     <label className="block text-sm font-medium">Collaborateur<select disabled={busy || videoBusy} value={personId} onChange={(e) => { setPersonId(e.target.value); setMessage(''); }} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2"><option value="">Sélectionner…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.firstName} {p.lastName} — {p.team}</option>)}</select></label>
-    {personId && <div className="rounded-lg border border-dashed border-primary/40 bg-primary/[0.03] p-3">
+    {personId && <div className="hidden rounded-lg border border-dashed border-primary/40 bg-primary/[0.03] p-3 lg:block">
       <button type="button" onClick={() => setAdminOpen(open => !open)} aria-expanded={adminOpen} className="text-sm font-semibold text-primary">+ Déclarer une prestation pour ce collaborateur (oubli)</button>
       {adminOpen && <form onSubmit={declareForCollaborator} className="mt-3 grid gap-2 sm:grid-cols-[160px_1fr_auto]">
         <label className="block text-sm font-medium">Date<input type="date" required max={today || undefined} value={adminDate} onChange={event => setAdminDate(event.target.value)} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2" /></label>
@@ -141,5 +188,34 @@ export function SubmissionReview({ today = '', youtubeEnabled = false }: { today
       </article>})}
       {items.length === 500 && <p className="text-xs text-muted-foreground">Les 500 déclarations les plus récentes sont affichées.</p>}
     </div>)}
+    </div>
+    <RhStickyAction label="Déclarer pour un collaborateur" onClick={() => { setAdminDate(today); setDeclareOpen(true); }} />
+    <RhStickySpacer />
+    <RhFormSheet open={declareOpen} busy={adminBusy} onClose={() => setDeclareOpen(false)} eyebrow="Oubli de déclaration" title="Déclarer une prestation">
+      <form onSubmit={declareForCollaborator} className="space-y-3">
+        <label className="block text-sm font-medium">Collaborateur<select required disabled={adminBusy} value={personId} onChange={(e) => setPersonId(e.target.value)} className="mt-1 block min-h-11 w-full rounded-xl border border-border bg-background px-3 py-2"><option value="">Sélectionner…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.firstName} {p.lastName} — {p.team}</option>)}</select></label>
+        <label className="block text-sm font-medium">Date<input type="date" required max={today || undefined} value={adminDate} onChange={event => setAdminDate(event.target.value)} className="mt-1 block min-h-11 w-full rounded-xl border border-border bg-background px-3 py-2" /></label>
+        <label className="block text-sm font-medium">Activités réalisées<textarea required rows={3} maxLength={500} value={adminDescription} onChange={event => setAdminDescription(event.target.value)} placeholder="Décrivez la prestation constatée" className="mt-1 block w-full rounded-xl border border-border bg-background px-3 py-2 text-base" /></label>
+        <p className="text-xs text-muted-foreground">La déclaration portera la mention « Saisie par l’administration » et sera validée d’office dans l’historique du collaborateur.</p>
+        {error && declareOpen && <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
+        <button type="submit" disabled={adminBusy || !personId} className="min-h-12 w-full rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground disabled:opacity-50">{adminBusy ? 'Enregistrement…' : 'Déclarer et valider'}</button>
+      </form>
+    </RhFormSheet>
+    <RhDecisionSheet open={!!selected} onClose={() => { if (!busy) setSelected(null); }} eyebrow="Déclaration de prestation" title={selected ? `${selected.firstName} ${selected.lastName}` : ''}
+      busy={busy} note={sheetNote} onNote={setSheetNote} approveLabel="Valider" error={sheetError || (selected ? error : '')}
+      onApprove={() => void decideFromSheet('approve')} onReject={() => void decideFromSheet('reject')}>
+      {selected && <div>
+        <RhDetailRow label="Journée" value={shortDate(selected.date)} />
+        <RhDetailRow label="Équipe" value={selected.team} />
+        <p className="mt-3 whitespace-pre-line rounded-xl bg-muted/50 p-3 text-sm">{selected.description}</p>
+        {youtubeEnabled && selectedVideo && <div className="mt-3 rounded-xl border border-border p-3 text-sm">
+          <p className="font-semibold">Vidéo associée · Contribution {selectedVideo.status === 'approved' ? 'validée' : selectedVideo.status === 'rejected' ? 'refusée' : 'à vérifier'}</p>
+          <a href={selectedVideo.url} target="_blank" rel="noopener noreferrer" className="mt-1 block break-all text-primary underline">{selectedVideo.title} ↗</a>
+          <p className="text-xs text-muted-foreground">Rôle : {selectedVideo.role}</p>
+          {selectedVideo.status === 'pending' && <a href="#performances-youtube" onClick={() => setSelected(null)} className="mt-2 inline-block text-xs font-semibold text-primary underline">Vérifier la contribution (onglet YouTube)</a>}
+        </div>}
+        {youtubeEnabled && !selectedVideo && <p className="mt-3 text-xs text-muted-foreground">Aucune vidéo associée. Pour ajouter le lien manquant, ouvrez « Par collaborateur ».</p>}
+      </div>}
+    </RhDecisionSheet>
   </section>;
 }

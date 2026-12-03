@@ -27,11 +27,12 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { fetchRedaction } from '@/lib/redaction/public-path';
-import { ManagementBell, useManagementNotifications } from '@/components/redaction/rh/management-bell';
+import { ManagementBell, ManagementNotificationsContext, useManagementNotifications } from '@/components/redaction/rh/management-bell';
 import { MyRhTopbarActions } from '@/components/redaction/rh/my-rh-topbar';
 import { RhChatFab } from '@/components/redaction/rh/rh-chat-fab';
 import { RhMobileHeader } from '@/components/redaction/rh/rh-mobile-header';
 import { rhScreenInfo } from '@/lib/redaction/rh/rh-screens';
+import { RH_GRADIENT_BAR } from '@/lib/redaction/rh/brand';
 import { goBackRh, installNativeBackHandler, noteInAppNavigation, seedParentHistory } from '@/lib/redaction/rh/back-navigation';
 import { useMyRhPhoto } from '@/lib/redaction/rh/my-photo-client';
 import { RedactionPushBanner } from '@/components/redaction/redaction-push-setup';
@@ -633,9 +634,12 @@ export function RedactionShell({
   const inChat = pathname === '/mon-rh/chat';
   const inProfile = pathname === '/profil';
   const inMyRhHome = pathname === '/mon-rh';
+  // Accueil Gestion RH : bandeau en dégradé dans la page (révision 4, D), comme l’accueil collaborateur.
+  const inRhHome = pathname === '/rh';
   // Écrans RH (révision 3) : titre et flèche par écran, barre basse seulement sur l’accueil, « Vous » et ses onglets.
   const rhScreen = rhScreenInfo(pathname);
-  const rhSubHeader = !!rhScreen?.showBack && !inChat;
+  // Tous les écrans RH sauf les accueils ont leur barre de titre ; « Mon compte » sans flèche (révision 4, B).
+  const rhSubHeader = !!rhScreen && !rhScreen.home && !inChat;
   const rhBarHidden = !!rhScreen && !rhScreen.showBar;
   const rhParentRef = useRef<string | null>(null);
   rhParentRef.current = rhScreen?.parent ?? null;
@@ -729,13 +733,13 @@ export function RedactionShell({
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {rhSubHeader && rhScreen && <RhMobileHeader
           title={rhScreen.title}
-          onBack={() => goBackRh(rhScreen.parent, (href) => router.push(href))}
+          onBack={rhScreen.showBack ? () => goBackRh(rhScreen.parent, (href) => router.push(href)) : undefined}
           actions={inMyRh ? <MyRhTopbarActions tone="inverse" bellOnly /> : <ManagementBell state={managementNotifications} tone="inverse" />}
         />}
-        <header className={cn('redaction-mobile-header z-40 shrink-0 border-b border-border bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 pt-[max(0.75rem,env(safe-area-inset-top))] lg:hidden', inChat && 'border-transparent !bg-[#075e54] text-white', inChat && chatConversation && 'hidden', inProfile && 'hidden', inMyRhHome && 'hidden', rhSubHeader && 'hidden')}>
+        <header className={cn('redaction-mobile-header z-40 shrink-0 border-b border-border bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 pt-[max(0.75rem,env(safe-area-inset-top))] lg:hidden', inChat && `border-transparent ${RH_GRADIENT_BAR} text-white`, inChat && chatConversation && 'hidden', inProfile && 'hidden', inMyRhHome && 'hidden', inRhHome && 'hidden', rhSubHeader && 'hidden')}>
             <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
               {inChat ? <div className="flex min-w-0 items-center gap-2">
-                <Link href="/mon-rh" aria-label="Retour à mon espace RH" className="-ml-2 grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-muted"><ArrowLeft className="h-5 w-5" /></Link>
+                <Link href="/mon-rh" aria-label="Retour à mon espace RH" className="-ml-2 grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-white/15"><ArrowLeft className="h-5 w-5" /></Link>
                 <span className="truncate font-display text-lg font-bold">Chat RH</span>
               </div> : <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
@@ -785,7 +789,7 @@ export function RedactionShell({
             )}
           >
             <div className={inChat ? 'hidden lg:block' : ''}><RedactionPushBanner rhOnly={rhOnly} /></div>
-            {children}
+            <ManagementNotificationsContext.Provider value={managementNotifications}>{children}</ManagementNotificationsContext.Provider>
           </div>
         </main>
 

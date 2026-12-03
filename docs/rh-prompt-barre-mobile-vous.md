@@ -310,3 +310,165 @@ Tu es développeur front-end senior sur l'application de rédaction Wab-infos (`
    - (b) les traiter comme « Vous » : flèche **et** barre.
 
    (*proposition : b, pour que la barre ne disparaisse pas quand on touche un de ses propres onglets*)
+
+---
+
+# Révision 4 — En-têtes en dégradé, « Mon compte », salutation, mobile admin, bascule rédaction
+
+> Statut : **proposition à valider** (aucun code modifié).
+
+## Demande (reformulée)
+1. La barre de titre des écrans RH (mobile) reprend le **dégradé rouge → bleu** déjà utilisé sur l’accueil RH.
+2. L’écran « Vous » s’appelle **« Mon compte »** et **n’a pas de flèche retour**.
+3. Accueil RH collaborateur : **3 photos de profil** visibles (menu profil en haut, grande carte, onglet « Vous » de la barre). On **retire la grande photo** et on la remplace par une **salutation selon l’heure** : « Bonjour Thomas », « Bon après-midi Thomas », « Bonsoir Thomas ».
+4. Le mobile **admin (Gestion RH)** est en retard sur le mobile collaborateur : l’aligner.
+5. Ajouter dans « Mon compte » (collaborateur) une **bascule vers la Rédaction**.
+
+## Constat dans le code
+- Dégradé de l’accueil : `bg-gradient-to-br from-[#c41e3a] via-[#9e172e] to-[#1d3557]` (`my-rh-dashboard.tsx`). La barre de titre des autres écrans (`rh-mobile-header.tsx`) est un aplat `bg-primary`.
+- « Vous » : titre `Vous` dans `rh-screens.ts` (`/mon-rh/plus`, `/rh/plus`), avec flèche (car ce n’est pas l’accueil).
+- Accueil collaborateur : avatar 64 px dans la carte (`my-rh-dashboard.tsx`), + avatar du menu profil dans le bandeau, + avatar de l’onglet « Vous ».
+- Accueil admin (`rh-dashboard.tsx`) sur mobile : en-tête blanc générique « Espace RH / nom », puis une grille de 4 KPI, deux cartes (Soldes, Retraits à traiter) et des « Accès rapides » en grosses tuiles. Pas de bandeau, pas de carte d’accueil, pas de masquage des soldes, pas de grille d’icônes comme côté collaborateur.
+- « Mon compte » collaborateur : seulement « Profil rédaction » (`/profil`) ; **aucun lien vers la Rédaction** ni vers la Gestion RH (alors que l’admin a « Retour à la rédaction » et « Mon espace RH »).
+
+## Proposition
+
+### A. Barre de titre en dégradé (tous les écrans RH avec titre)
+- `RhMobileHeader` : `bg-primary` → `bg-gradient-to-r from-[#c41e3a] via-[#9e172e] to-[#1d3557]`, texte blanc (inchangé). Constante partagée `RH_BRAND_GRADIENT` réutilisée par l’accueil collaborateur et l’accueil admin pour ne pas dupliquer les couleurs.
+- Le Chat RH garde son en-tête vert (style messagerie) — inchangé.
+
+### B. « Mon compte » sans flèche
+- `/mon-rh/plus` et `/rh/plus` : titre **« Mon compte »** (aussi dans le menu latéral ordinateur et l’onglet de la barre reste « Vous »).
+- Nouvelle propriété `showBack: false` pour ces deux écrans : en-tête dégradé avec le titre centré, cloche à droite, **pas de flèche** ; la barre basse reste visible.
+- Bouton retour du téléphone sur « Mon compte » : écran précédent s’il existe, sinon l’accueil de l’espace (comportement d’un onglet de la barre).
+
+### C. Accueil collaborateur : salutation au lieu de la grande photo
+- La carte garde le nom complet, poste · équipe et « Gérer mon profil », mais **sans avatar**. En tête de carte (ou dans le bandeau) : **« Bonjour Thomas 👋 »** en grand.
+- Règle selon l’heure **de l’appareil** : 5 h – 11 h 59 → « Bonjour » ; 12 h – 17 h 59 → « Bon après-midi » ; 18 h – 4 h 59 → « Bonsoir ». Prénom de la fiche RH.
+- Calcul côté appareil après affichage (pas de décalage serveur/fuseau) ; mise à jour si l’application reste ouverte au changement de tranche.
+- Les deux autres photos (menu profil du bandeau, onglet « Vous ») restent.
+
+### D. Mobile admin aligné sur le collaborateur (ordinateur inchangé)
+**Phase 1 (cette révision)** :
+1. **Accueil `/rh`** sur mobile, même construction que l’accueil collaborateur :
+   - bandeau en dégradé « WAB Infos · Gestion RH » avec thème, cloche, menu profil (l’en-tête blanc générique disparaît sur cet écran) ;
+   - carte d’accueil superposée : salutation selon l’heure + badge de rôle (Administrateur / Gestionnaire RH…), sans grande photo ;
+   - compteurs « À traiter » cliquables : Absences · Retraits · Contestations (chacun mène à son écran) + « Collaborateurs actifs » ;
+   - deux boutons principaux : « Valider les présences » et « Traiter les retraits » (selon les droits) ;
+   - « Soldes disponibles » avec le bouton œil Masquer / Afficher comme côté collaborateur ;
+   - « Actions rapides » en grille d’icônes 4 colonnes (mêmes rubriques et mêmes droits qu’aujourd’hui) ;
+   - « Retraits à traiter » : liste en cartes (5 derniers), lien « Tout afficher ».
+2. **« Mon compte » admin** : même rendu que le collaborateur (déjà commun), + groupe « Changer d’espace » (point E).
+3. **Collaborateurs (`/rh/equipe`)** : liste en cartes mobiles (photo/initiales, nom, poste · équipe, état du compte) avec recherche en haut — si la liste actuelle n’est pas déjà adaptée, sans changer les données affichées ni les droits.
+
+**Phase 2 (révision suivante, sur votre accord)** : Présence, Retraits, Congés, Prestations admin (tableaux → cartes, filtres en puces, actions en bas d’écran).
+
+Règles inchangées : aucun montant inventé, « Non établi » quand il n’y a pas de donnée (jamais 0), mêmes droits et drapeaux qu’aujourd’hui, aucune action automatique.
+
+### E. Bascule d’espace dans « Mon compte »
+- Nouveau groupe en tête (sous la carte profil), dans les **deux** « Mon compte » : **« Changer d’espace »** avec seulement les espaces autorisés :
+  - **Rédaction** (`/`) — « Articles, commentaires et statistiques » — masqué pour les comptes RH uniquement ;
+  - **Mon espace RH** (`/mon-rh`) — si une fiche RH est liée ;
+  - **Gestion RH** (`/rh`) — si l’utilisateur a des droits de gestion RH.
+- L’espace courant n’apparaît pas (ou marqué « Vous êtes ici »).
+- Côté admin, la ligne existante « Retour à la rédaction » et « Mon espace RH » passent dans ce groupe (pas de doublon).
+
+## Tests prévus
+- Titres « Mon compte », `showBack` faux pour les deux écrans, barre visible.
+- Fonction pure `greetingFor(heure)` : 4 h 59 → Bonsoir, 5 h → Bonjour, 12 h → Bon après-midi, 18 h → Bonsoir.
+- Groupe « Changer d’espace » : visibilité selon `rhOnly`, fiche liée, droits ; pas de doublon admin.
+- En-tête : classe du dégradé partagée ; plus d’avatar dans la carte d’accueil.
+- Accueil admin : compteurs liés aux bons écrans, « Non établi » conservé.
+
+## Points à valider
+1. Salutation : **dans la carte** (sous le bandeau) ou **dans le bandeau** en blanc ? (proposition : dans la carte, plus lisible).
+2. Tranches horaires : 5 h / 12 h / 18 h, OK ?
+3. Admin : **phase 1** (accueil + Mon compte + Collaborateurs) maintenant, phase 2 ensuite — OK ?
+4. « Changer d’espace » : groupe en tête de « Mon compte » dans les deux espaces — OK ?
+
+## Décisions (validées)
+1. Salutation **sous le bandeau**, dans la carte d’accueil.
+2. Tranches 5 h / 12 h / 18 h : oui.
+3. Admin : phase 1 maintenant, phase 2 ensuite : oui.
+4. « Changer d’espace » en tête de « Mon compte », dans les deux espaces : oui.
+5. **Ajout** : le **Chat RH** prend aussi la charte graphique (dégradé rouge → bleu, rouge `#c41e3a`, bleu `#1d3557`) à la place du vert messagerie, **y compris le bouton/icône flottant du chat**.
+
+---
+
+# Révision 5 — Phase 2 du mobile admin : Présence, Retraits, Congés, Prestations
+
+> Statut : **proposition à valider** (aucun code modifié).
+
+## Demande
+Aligner sur le mobile collaborateur les quatre écrans admin restants : **Présence**, **Retraits**, **Congés**, **Prestations** (cartes au lieu de tableaux, filtres en pastilles, actions en bas d’écran). Ordinateur : inchangé.
+
+## Constat dans le code
+| Écran | Composant | État mobile actuel |
+|---|---|---|
+| Congés `/rh/conges` | `absences.tsx` | Il faut **choisir un collaborateur** dans une liste avant de voir quoi que ce soit ; décisions = liens texte « Approuver / Refuser / Annuler » ; formulaire d’ajout long en bas de page. |
+| Prestations `/rh/prestations` | `submission-review.tsx`, `activities.tsx`, `youtube-performance-admin.tsx` | **3 sections empilées** (YouTube, déclarations, relevés) → page très longue ; déclarations et relevés aussi **par collaborateur** uniquement. |
+| Retraits `/rh/retraits` | `withdrawal-review.tsx` (589 lignes) | Choix du collaborateur obligatoire ; filtre « À traiter / Payés / Tous » en liste déroulante ; décision de paiement (date, référence, reçu) déjà complète. |
+| Présence `/rh/presence` | `attendance-review.tsx` | **Déjà en cartes sur mobile** (tableau seulement sur ordinateur) ; filtre des corrections en liste déroulante ; « Correction directe » en panneau. |
+
+Le principal frein mobile n’est pas visuel : **on ne voit pas ce qui attend une décision sans ouvrir chaque collaborateur un par un**. Les API actuelles exigent un `collaboratorId` (sauf contestations : `listOpenDisputes` liste déjà toute l’équipe).
+
+## Proposition
+
+### 1. Composants communs (réutilisés par les 4 écrans)
+- `RhFilterChips` : pastilles horizontales défilantes (remplacent les listes déroulantes de filtre), avec compteur.
+- `RhQueueCard` : carte de demande — photo/initiales, nom, type, dates ou montant, statut en pastille colorée, chevron.
+- `RhDecisionSheet` : panneau bas (le `RhFormModal` existant) : détail de la demande, champ **motif**, boutons **Approuver** / **Refuser** (grands, en bas). Le bouton retour du téléphone le ferme (déjà géré).
+- `RhStickyAction` : bouton principal fixé en bas sur mobile (« + Enregistrer une demande », « Correction directe », « Déclarer pour un collaborateur »), qui ouvre le formulaire dans un panneau au lieu d’un long formulaire en bas de page.
+- Onglets segmentés `RhSegmentedTabs` sur mobile : **« À traiter »** (par défaut) | **« Par collaborateur »** (la vue actuelle, inchangée).
+
+### 2. Files « À traiter » pour toute l’équipe (lecture seule, nouvelles requêtes)
+Sur le modèle de `listOpenDisputes` (dossiers non archivés, plus anciennes d’abord, 100 max) :
+- `listPendingAbsences()` → `GET /api/redaction/rh/absences?file=a-traiter` — droit `hr_manage` (identique à aujourd’hui).
+- `listPendingSubmissions()` → `GET /api/redaction/rh/declarations?file=a-traiter` — droit `hr_manage`.
+- `listWithdrawalsToProcess()` → `GET /api/redaction/rh/retraits?file=a-traiter` — droit `finance_read` ; coordonnées de paiement **seulement** avec `finance_manage` (même règle que `adminWithdrawalView`).
+- Les décisions passent par les **mêmes routes PATCH qu’aujourd’hui** : mêmes contrôles, même journal d’audit, mêmes notifications. Rien n’est validé automatiquement.
+- Bonus : l’accueil Gestion RH utilise ces requêtes pour ses compteurs au lieu d’une boucle par collaborateur (plus rapide, mêmes chiffres).
+
+### 3. Écran par écran (mobile)
+- **Congés** : onglet « À traiter » = demandes en attente de toute l’équipe en cartes → toucher ouvre le panneau de décision (motif obligatoire pour refuser, comme aujourd’hui ; « Annuler la demande » reste disponible pour une demande approuvée). Onglet « Par collaborateur » = vue actuelle avec cartes et pastilles de statut. « + Enregistrer une demande » en bas → panneau.
+- **Prestations** : 3 onglets mobiles **« À valider »** (déclarations en attente de toute l’équipe, décision en panneau, lien vidéo YouTube conservé) | **« Relevés »** (relevés journaliers par collaborateur, en cartes) | **« YouTube »** (si le module est actif). « Déclarer pour un collaborateur » en bas → panneau. Ordinateur : sections empilées comme aujourd’hui.
+- **Retraits** : onglet « À traiter » = retraits en attente / approuvés de toute l’équipe (nom, montant, devise, canal, statut) ; toucher **ouvre le dossier du collaborateur** dans la vue actuelle, déjà positionné sur la demande — la décision et le paiement (date, référence, reçu) restent dans l’écran existant, déjà complet et contrôlé. Filtre « À traiter / Payés / Tous » en pastilles. Montants masquables avec l’œil (comme l’accueil).
+- **Présence** : garder les cartes existantes ; filtre des corrections en pastilles (En attente · Approuvées · Refusées · Toutes) avec compteurs ; les 4 indicateurs du mois deviennent cliquables (filtrent la liste) ; « Correction directe » en bouton fixé en bas.
+
+### 4. Petits correctifs liés
+- La cloche de gestion renvoie aujourd’hui vers `/rh#leave`, `/rh#activity`, `/rh#withdrawals`, `/rh#access` (ancres qui n’existent plus) → renvoyer vers l’onglet « À traiter » de l’écran concerné (`/rh/conges`, `/rh/prestations`, `/rh/retraits`, `/rh/contestations`).
+- Les compteurs « À traiter » de l’accueil ouvrent directement l’onglet « À traiter ».
+
+## Règles conservées
+Aucune décision automatique ; validation humaine ; motif obligatoire pour un refus là où il l’est déjà ; droits inchangés ; audit inchangé ; aucune donnée inventée ; une donnée absente n’est jamais affichée comme 0.
+
+## Tests prévus
+- Requêtes de file : dossiers archivés exclus, tri, limite, droits (`hr_manage` / `finance_read`), coordonnées masquées sans `finance_manage`.
+- Validation du paramètre `file` (toute autre valeur → comportement actuel avec `collaboratorId`).
+- Pastilles et onglets : « À traiter » par défaut sur mobile, vue ordinateur inchangée.
+- Panneau de décision : refus impossible sans motif, mêmes routes PATCH.
+- Liens de la cloche corrigés.
+
+## Découpage proposé
+- **5a** : composants communs + files « À traiter » + **Congés** et **Prestations**.
+- **5b** : **Retraits** et **Présence** + correctifs de la cloche et des compteurs.
+
+## Points à valider
+1. Onglets mobiles « À traiter » (par défaut) | « Par collaborateur » : OK ?
+2. Retraits : la décision et le paiement restent dans la vue existante (la carte ouvre le dossier) plutôt que dans un nouveau panneau — OK ?
+3. Prestations en 3 onglets sur mobile (« À valider » | « Relevés » | « YouTube ») : OK ?
+4. Découpage 5a puis 5b, ou tout en une fois ?
+
+## Décisions (validées — « oui »)
+1. Onglets mobiles « À traiter » (par défaut) | « Par collaborateur » : oui.
+2. Retraits : la carte ouvre le dossier existant (décision et paiement inchangés) : oui.
+3. Prestations en 3 onglets mobiles « À valider » | « Relevés » | « YouTube » : oui.
+4. Découpage : **5a** (communs + files + Congés + Prestations) puis **5b** (Retraits + Présence + correctifs).
+
+## Révision 5b — livrée
+
+- **Retraits** : onglets mobiles « À traiter » | « Par collaborateur ». La file de toute l’équipe est lue via `GET /api/redaction/rh/retraits?file=a-traiter`, avec le même droit `finance_read` et le même drapeau ; elle ne contient aucune coordonnée de paiement. Une carte ouvre le dossier existant, défile jusqu’à la demande et la met en surbrillance. Décision, paiement et reçu ne changent pas. Les montants peuvent être masqués (bouton œil).
+- **Présence** : filtres des corrections sous forme de pastilles sur mobile. Les indicateurs « Sorties manquantes » et « Après 07:00 » filtrent la liste (affichage seulement, aucune sanction). « Correction directe » est fixé au-dessus de la barre basse ; pas de bouton flottant sur cet écran.
+- **Cloche de gestion** : chaque alerte ouvre son écran (`/rh/prestations`, `/rh/conges`, `/rh/retraits`, `/rh/contestations`) au lieu des anciennes ancres `/rh#…`.
+- **Accueil** : compteurs exacts par requête d’équipe (`countRhQueues`) et retraits à traiter via `listWithdrawalsToProcess`. Si la lecture échoue, on affiche « — », jamais 0.
+- Ordinateur, droits et journal d’audit inchangés.

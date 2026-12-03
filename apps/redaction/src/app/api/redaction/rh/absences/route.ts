@@ -1,13 +1,16 @@
 import { requireRhPermission } from '@/lib/redaction/rh/authorization';
 import { isUuid, isValidMonth } from '@/lib/redaction/rh/activities';
 import { validateAbsence, validateDecision } from '@/lib/redaction/rh/absences';
-import { createAbsence, decideAbsence, listAbsences } from '@/lib/redaction/rh/database';
+import { createAbsence, decideAbsence, listAbsences, listPendingAbsences } from '@/lib/redaction/rh/database';
+import { isQueueRequest } from '@/lib/redaction/rh/queues';
 import { json, handleError, readBody, validOrigin } from '@/lib/redaction/rh/api';
 
 export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   try {
     await requireRhPermission('hr_manage');
+    // File « À traiter » de toute l’équipe (même droit que la vue par collaborateur).
+    if (isQueueRequest(new URL(request.url).searchParams)) return json({ absences: await listPendingAbsences() });
     const collaboratorId = new URL(request.url).searchParams.get('collaboratorId');
     const month = new URL(request.url).searchParams.get('month');
     if (!isUuid(collaboratorId) || (month !== null && !isValidMonth(month))) return json({ error: 'Collaborateur invalide.' }, 400);
