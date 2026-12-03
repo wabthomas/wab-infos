@@ -85,7 +85,8 @@ import { withdrawalAnchor } from '../apps/redaction/src/lib/redaction/rh/queues.
 import { managementEventLinks } from '../apps/redaction/src/lib/redaction/rh/management-notifications.ts';
 
 test('5b : file des retraits — finance_read + drapeau, sans coordonnées de paiement', async () => {
-  const [database, route] = await Promise.all([src('lib/redaction/rh/database.ts'), src('app/api/redaction/rh/retraits/route.ts')]);
+  const [databaseRaw, route] = await Promise.all([src('lib/redaction/rh/database.ts'), src('app/api/redaction/rh/retraits/route.ts')]);
+  const database = databaseRaw.replace(/\r\n/g, '\n');
   const start = database.indexOf('export async function listWithdrawalsToProcess');
   assert.ok(start > 0);
   const body = database.slice(start, database.indexOf('\n}\n', start));
