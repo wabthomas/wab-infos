@@ -24,6 +24,18 @@ export function queueUrl(endpoint: string): string {
 export interface QueuePerson { collaboratorId: string; firstName: string; lastName: string; team: string | null; hasPhoto: boolean }
 export type QueueAbsence = Absence & QueuePerson;
 export type QueueSubmission = Submission & QueuePerson;
+/**
+ * Retrait à traiter (en attente ou approuvé, pas encore payé). Volontairement **sans** coordonnées
+ * de paiement : elles restent dans le dossier du collaborateur, réservées au droit finance_manage.
+ */
+export interface QueueWithdrawal extends QueuePerson {
+  id: string; currency: 'USD' | 'CDF'; amountMinor: string; method: 'mobile_money' | 'virement' | 'especes' | 'autre';
+  status: 'pending' | 'approved'; createdAt: string;
+}
+/** Ancre d’une demande de retrait dans le dossier du collaborateur (ouverture depuis la file). */
+export function withdrawalAnchor(id: string): string {
+  return `retrait-${id}`;
+}
 
 /** Durée d’une absence, bornes incluses ; null si les dates sont invalides (jamais 0 inventé). */
 export function daysInclusive(start: string, end: string): number | null {

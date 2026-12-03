@@ -7,6 +7,8 @@
  */
 import { useState, type ReactNode } from 'react';
 import { ChevronRight, Loader2, Plus, X } from 'lucide-react';
+import { usePathname } from 'next/navigation';
+import { rhScreenInfo } from '@/lib/redaction/rh/rh-screens';
 import { RhFormModal } from '@/components/redaction/rh/rh-form-modal';
 import { redactionPublicPath } from '@/lib/redaction/public-path';
 import type { StatusTone } from '@/lib/redaction/rh/queues';
@@ -195,8 +197,12 @@ export function RhDetailRow({ label, value }: { label: string; value: ReactNode 
 
 /** Bouton principal fixé en bas sur mobile (masqué sur ordinateur). Prévoir `RhStickySpacer` en fin de contenu. */
 export function RhStickyAction({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
+  // Sur un écran qui garde la barre basse flottante (ex. Présence), le bouton se pose juste au-dessus d’elle.
+  const aboveBar = rhScreenInfo(usePathname() ?? '')?.showBar ?? false;
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border/60 bg-background/90 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur lg:hidden">
+    <div className={`fixed inset-x-0 z-30 px-4 lg:hidden ${aboveBar
+      ? 'bottom-[calc(5.5rem+env(safe-area-inset-bottom))] pb-1'
+      : 'bottom-0 border-t border-border/60 bg-background/90 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur'}`}>
       <button type="button" onClick={onClick} disabled={disabled}
         className="mx-auto flex w-full max-w-lg items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3.5 text-[15px] font-bold text-primary-foreground shadow-lg shadow-primary/20 disabled:opacity-45">
         <Plus className="h-5 w-5" aria-hidden="true" />{label}

@@ -2,7 +2,9 @@
 import { useRhNotice } from './use-rh-notice';
 
 import { useEffect, useState } from 'react';
-import { ArrowDownUp, CheckCircle2, Clock3, Loader2, ReceiptText, WalletCards, X } from 'lucide-react';
+import { ArrowDownUp, CheckCircle2, Clock3, Eye, EyeOff, Loader2, ReceiptText, WalletCards, X } from 'lucide-react';
+import { QUEUE_LIMIT, queueUrl, withdrawalAnchor, type QueueWithdrawal } from '@/lib/redaction/rh/queues';
+import { RhQueueCard, RhQueueState, RhSegmentedTabs } from './rh-mobile-kit';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { formatMinorUnits, type RhCurrency } from '@/lib/redaction/rh/money';
 import { validateOpeningBalance } from '@/lib/redaction/rh/opening-balances';
@@ -75,6 +77,14 @@ export function WithdrawalReview({
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
   const [receiptWithdrawal, setReceiptWithdrawal] = useState<Withdrawal | null>(null);
+  // Révision 5b (mobile) : file « À traiter » de toute l’équipe ; toucher une carte ouvre le dossier existant
+  // (décision, paiement, reçu inchangés), positionné sur la demande.
+  const [tab, setTab] = useState<'queue' | 'person'>(initialCollaboratorId ? 'person' : 'queue');
+  const [queue, setQueue] = useState<QueueWithdrawal[]>([]);
+  const [queueLoading, setQueueLoading] = useState(true);
+  const [queueFailed, setQueueFailed] = useState(false);
+  const [showAmounts, setShowAmounts] = useState(true);
+  const [focusId, setFocusId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
@@ -131,6 +141,37 @@ export function WithdrawalReview({
       });
     return () => controller.abort();
   }, [enabled, person, reload]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    setQueueLoading(true); setQueueFailed(false);
+    fetchRedaction(queueUrl('/api/redaction/rh/retraits'), { cache: 'no-store', signal: controller.signal })
+      .then(async (response) => { if (!response.ok) throw new Error(); setQueue((await response.json()).withdrawals ?? []); })
+      .catch(() => { if (!controller.signal.aborted) setQueueFailed(true); })
+      .finally(() => { if (!controller.signal.aborted) setQueueLoading(false); });
+    return () => controller.abort();
+  }, [enabled, reload]);
+
+  // Après ouverture depuis la file : défiler jusqu’à la demande une fois le dossier chargé.
+  useEffect(() => {
+    if (!focusId || loading) return;
+    const node = document.getElementById(withdrawalAnchor(focusId));
+    if (!node) return;
+    node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    node.classList.add('ring-2', 'ring-primary');
+    const timer = window.setTimeout(() => { node.classList.remove('ring-2', 'ring-primary'); setFocusId(null); }, 2400);
+    return () => window.clearTimeout(timer);
+  }, [focusId, loading, items]);
+
+  function openFromQueue(item: QueueWithdrawal) {
+    setPerson(item.collaboratorId);
+    setDisplayCurrency(item.currency);
+    setFilter('to_process');
+    setOpeningAmount(''); setConfirmed(false); setMessage('');
+    setFocusId(item.id);
+    setTab('person');
+  }
 
   async function openBalance(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -249,6 +290,27 @@ export function WithdrawalReview({
 
   return (
     <div className="space-y-4">
+      <RhSegmentedTabs label="Affichage des retraits" className="lg:hidden" value={tab} onChange={setTab}
+        tabs={[{ value: 'queue', label: 'À traiter', count: queueLoading || queueFailed ? null : queue.length }, { value: 'person', label: 'Par collaborateur' }]} />
+      <section className={`${tab === 'queue' ? 'lg:hidden' : 'hidden'} space-y-3`} aria-label="Retraits à traiter dans l’équipe">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">En attente d’abord, puis approuvés non payés.</p>
+          <button type="button" onClick={() => setShowAmounts((value) => !value)} aria-pressed={!showAmounts} aria-label={showAmounts ? 'Masquer les montants' : 'Afficher les montants'}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-border px-2.5 py-1.5 text-xs font-semibold text-muted-foreground">
+            {showAmounts ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}{showAmounts ? 'Masquer' : 'Afficher'}
+          </button>
+        </div>
+        <RhQueueState loading={queueLoading} failed={queueFailed} empty={queue.length === 0} emptyText="Aucun retrait à traiter dans l’équipe." onRetry={() => setReload((n) => n + 1)}>
+          <ul className="space-y-2">
+            {queue.map((item) => <RhQueueCard key={item.id} person={item}
+              title={showAmounts ? formatMinorUnits(BigInt(item.amountMinor), item.currency) : `•••••• ${item.currency}`}
+              detail={`${methods[item.method]} · demandé le ${new Date(item.createdAt).toLocaleDateString('fr-FR', { timeZone: 'Africa/Kinshasa' })}`}
+              status={{ label: labels[item.status], tone: item.status === 'pending' ? 'amber' : 'green' }} onOpen={() => openFromQueue(item)} />)}
+          </ul>
+          {queue.length >= QUEUE_LIMIT && <p className="mt-2 text-xs text-muted-foreground">Les {QUEUE_LIMIT} retraits les plus anciens sont affichés.</p>}
+        </RhQueueState>
+      </section>
+      <div className={tab === 'person' ? 'space-y-4' : 'space-y-4 max-lg:hidden'}>
       <section className="rounded-2xl border border-border bg-card p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -470,7 +532,7 @@ export function WithdrawalReview({
                 </p>
               ) : (
                 visibleItems.map((item) => (
-                  <article key={item.id} className="space-y-2 rounded-xl border border-border p-3.5 text-sm">
+                  <article key={item.id} id={withdrawalAnchor(item.id)} className="scroll-mt-24 space-y-2 rounded-xl border border-border p-3.5 text-sm transition-shadow">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="font-semibold">
@@ -578,6 +640,7 @@ export function WithdrawalReview({
           </section>
         </>
       )}
+      </div>
       {receiptWithdrawal && selected && <div className="payment-receipt-modal fixed inset-0 z-[90] flex items-end bg-black/55 sm:items-center sm:justify-center sm:p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setReceiptWithdrawal(null); }}>
         <section role="dialog" aria-modal="true" aria-label="Reçu du paiement" className="payment-receipt-modal-panel relative max-h-[94dvh] w-full max-w-3xl overflow-y-auto rounded-t-3xl bg-background p-3 shadow-2xl sm:rounded-2xl sm:p-5">
           <button type="button" onClick={() => setReceiptWithdrawal(null)} aria-label="Fermer le reçu" className="print:hidden absolute right-3 top-3 z-[95] rounded-full border border-border bg-card p-2 text-muted-foreground"><X className="h-4 w-4" /></button>

@@ -5,7 +5,7 @@ import { useRhNotice } from './use-rh-notice';
 import { useEffect, useState, type FormEvent } from 'react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { RhDecisionSheet, RhDetailRow, RhFormSheet, RhQueueCard, RhQueueState, RhSegmentedTabs, RhStickyAction, RhStickySpacer } from './rh-mobile-kit';
-import { daysInclusive, formatDays, queueUrl, shortDate, type QueueAbsence } from '@/lib/redaction/rh/queues';
+import { daysInclusive, formatDays, QUEUE_LIMIT, queueUrl, shortDate, type QueueAbsence } from '@/lib/redaction/rh/queues';
 import { validateAbsence, validateDecision, type Absence, type AbsenceDecision, type AbsenceStatus } from '@/lib/redaction/rh/absences';
 import type { Collaborator } from '@/lib/redaction/rh/collaborator';
 
@@ -139,7 +139,7 @@ export function Absences() {
             detail={`Du ${shortDate(item.startDate)} au ${shortDate(item.endDate)} · ${formatDays(daysInclusive(item.startDate, item.endDate))}`}
             status={{ label: labels[item.status], tone: 'amber' }} onOpen={() => { setSelected(item); setSheetNote(''); setSheetError(''); }} />)}
         </ul>
-        {queue.length === 100 && <p className="mt-2 text-xs text-muted-foreground">Les 100 demandes les plus anciennes sont affichées.</p>}
+        {queue.length >= QUEUE_LIMIT && <p className="mt-2 text-xs text-muted-foreground">Les {QUEUE_LIMIT} demandes les plus anciennes sont affichées.</p>}
       </RhQueueState>
     </div>
     <div className={tab === 'person' ? 'space-y-4' : 'space-y-4 max-lg:hidden'}>

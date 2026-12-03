@@ -5,9 +5,9 @@ import Link from 'next/link';
 import { useToast } from '@/components/ui/toast';
 import { BellRing, Check } from 'lucide-react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
-import { managementEventLabel, type ManagementEvent, type ManagementEventType } from '@/lib/redaction/rh/management-notifications';
+import { managementEventLabel, managementEventLinks, type ManagementEvent, type ManagementEventType } from '@/lib/redaction/rh/management-notifications';
 const endpoint = '/api/redaction/rh/notifications-gestion';
-const links: Record<ManagementEventType,string> = {prestation:'/rh#activity',absence:'/rh#leave',retrait:'/rh#withdrawals',contestation:'/rh#access'};
+const links = managementEventLinks;
 export function useManagementNotifications(enabled: boolean) {
   const toast = useToast();
   const [items,setItems] = useState<ManagementEvent[]>([]); const [visible,setVisible] = useState(false); const [error,setError] = useState(false); const [busy,setBusy] = useState<string | null>(null);

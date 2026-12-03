@@ -37,9 +37,10 @@ export interface RhDashboardProps {
   /** Badge de rôle (Administrateur, Gestionnaire RH…). */
   roleBadge: string;
   collaborators: number;
-  absencesPending: number;
-  submissionsPending: number;
-  withdrawalsPending: number;
+  /** null : lecture impossible (affiché « — », jamais 0). */
+  absencesPending: number | null;
+  submissionsPending: number | null;
+  withdrawalsPending: number | null;
   disputesOpen: number;
   balances: Array<{ currency: RhCurrency; available: string | null }>;
   pendingWithdrawals: Array<{ id: string; collaborator: string; amountMinor: string; currency: RhCurrency; status: string }>;
@@ -51,7 +52,8 @@ export interface RhDashboardProps {
  * Compteurs « À traiter » : les mêmes 4 indicateurs que l’ancien tableau de bord (aucun droit ajouté ou retiré),
  * chacun cliquable vers son écran. Fonction pure (testée).
  */
-export function adminCounters(props: Pick<RhDashboardProps, 'collaborators' | 'absencesPending' | 'withdrawalsPending' | 'disputesOpen'>) {
+/** Compteurs « À traiter » : chaque lien ouvre l’écran sur son onglet « À traiter » (par défaut sur mobile). */
+export function adminCounters(props: Pick<RhDashboardProps, 'collaborators' | 'absencesPending' | 'withdrawalsPending' | 'disputesOpen'>): Array<{ label: string; value: number | null; href: string; alert: boolean }> {
   return [
     { label: 'Absences', value: props.absencesPending, href: '/rh/conges', alert: true },
     { label: 'Retraits', value: props.withdrawalsPending, href: '/rh/retraits', alert: true },
@@ -112,7 +114,7 @@ export function RhDashboard(props: RhDashboardProps) {
           <div className="grid grid-cols-4 divide-x divide-border/70 text-center">
             {counters.map((item) => (
               <Link key={item.href} href={item.href} className="px-1 py-3">
-                <p className={`font-display text-xl font-bold tabular-nums ${item.value > 0 && item.alert ? 'text-primary' : 'text-foreground'}`}>{item.value}</p>
+                <p className={`font-display text-xl font-bold tabular-nums ${item.value !== null && item.value > 0 && item.alert ? 'text-primary' : 'text-foreground'}`} title={item.value === null ? 'Non disponible' : undefined}>{item.value ?? '—'}</p>
                 <p className="mt-0.5 truncate text-[11px] font-semibold text-muted-foreground">{item.label}</p>
               </Link>
             ))}
@@ -170,7 +172,7 @@ export function RhDashboard(props: RhDashboardProps) {
       <section className="rounded-2xl border border-border bg-card p-3.5 shadow-sm sm:p-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="flex items-center gap-2 text-sm font-bold">Retraits à traiter
-            <span className="rounded-full bg-rose-500/10 px-2 py-0.5 text-[11px] font-bold text-rose-700 dark:text-rose-400">{withdrawalsPending}</span>
+            <span className="rounded-full bg-rose-500/10 px-2 py-0.5 text-[11px] font-bold text-rose-700 dark:text-rose-400">{withdrawalsPending ?? '—'}</span>
           </h2>
           <Link href="/rh/retraits" className="text-xs font-semibold text-primary hover:underline">Tout afficher</Link>
         </div>

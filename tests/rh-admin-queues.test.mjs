@@ -79,3 +79,69 @@ test('5a : Prestations — 3 onglets mobiles, file des déclarations, déclarati
   // Écrans avec bouton fixé en bas : pas de bouton flottant par-dessus.
   for (const path of ['/rh/conges', '/rh/prestations']) assert.equal(rhScreenInfo(path).showFab, false, path);
 });
+
+// ——— Révision 5b ———
+import { withdrawalAnchor } from '../apps/redaction/src/lib/redaction/rh/queues.ts';
+import { managementEventLinks } from '../apps/redaction/src/lib/redaction/rh/management-notifications.ts';
+
+test('5b : file des retraits — finance_read + drapeau, sans coordonnées de paiement', async () => {
+  const [database, route] = await Promise.all([src('lib/redaction/rh/database.ts'), src('app/api/redaction/rh/retraits/route.ts')]);
+  const start = database.indexOf('export async function listWithdrawalsToProcess');
+  assert.ok(start > 0);
+  const body = database.slice(start, database.indexOf('\n}\n', start));
+  assert.match(body, /w\.status IN \('pending','approved'\) AND NOT c\.archived/);
+  assert.match(body, /ORDER BY \(w\.status='pending'\) DESC, w\.created_at ASC/);
+  assert.match(body, /LIMIT \$\{QUEUE_LIMIT\}/);
+  assert.doesNotMatch(body, /payout|destination|account_number/i, 'aucune coordonnée de paiement dans la file');
+  const get = route.slice(route.indexOf('export async function GET'), route.indexOf('export async function PATCH'));
+  assert.ok(get.indexOf("requireRhPermission('finance_read')") < get.indexOf('withdrawalsEnabled'));
+  assert.ok(get.indexOf('withdrawalsEnabled') < get.indexOf('isQueueRequest'));
+  assert.match(get, /adminWithdrawalView\(id, \(await getRhCapabilities\(\)\)\.financeManage\)/, 'destination toujours réservée à finance_manage');
+});
+
+test('5b : Retraits mobile — la carte ouvre le dossier existant positionné sur la demande', async () => {
+  const review = await src('components/redaction/rh/withdrawal-review.tsx');
+  assert.equal(withdrawalAnchor('abc'), 'retrait-abc');
+  assert.match(review, /<RhSegmentedTabs label="Affichage des retraits" className="lg:hidden"/);
+  assert.match(review, /queueUrl\('\/api\/redaction\/rh\/retraits'\)/);
+  assert.match(review, /function openFromQueue[\s\S]*setPerson\(item\.collaboratorId\)[\s\S]*setFocusId\(item\.id\)[\s\S]*setTab\('person'\)/);
+  assert.match(review, /id=\{withdrawalAnchor\(item\.id\)\}/);
+  assert.match(review, /showAmounts \? formatMinorUnits/, 'montants masquables');
+  // Pas de décision ni de paiement depuis la file : ils restent dans le dossier.
+  const queueBlock = review.slice(review.indexOf('Retraits à traiter dans l’équipe'), review.indexOf('</RhQueueState>'));
+  assert.ok(queueBlock.length > 100);
+  assert.doesNotMatch(queueBlock, /decide\(|markPaid|PATCH/);
+});
+
+test('5b : Présence — pastilles, indicateurs cliquables, « Correction directe » fixée', async () => {
+  const attendance = await src('components/redaction/rh/attendance-review.tsx');
+  assert.match(attendance, /<RhFilterChips label="Demandes de correction" className="sm:hidden"/);
+  assert.match(attendance, /\{\.\.\.kpi\('incomplete'\)\}/);
+  assert.match(attendance, /\{\.\.\.kpi\('late'\)\}/);
+  assert.match(attendance, /shownRows\.map/);
+  assert.match(attendance, /<RhStickyAction label="Correction directe" onClick=\{openDirect\}/);
+  const screen = rhScreenInfo('/rh/presence');
+  assert.equal(screen.showBar, true);
+  assert.equal(screen.showFab, false, 'pas de bouton flottant par-dessus l’action');
+  const kit = await src('components/redaction/rh/rh-mobile-kit.tsx');
+  assert.match(kit, /aboveBar[\s\S]*bottom-\[calc\(5\.5rem\+env\(safe-area-inset-bottom\)\)\]/);
+});
+
+test('5b : cloche de gestion — liens vers les écrans réels', async () => {
+  assert.deepEqual(managementEventLinks, { prestation: '/rh/prestations', absence: '/rh/conges', retrait: '/rh/retraits', contestation: '/rh/contestations' });
+  const bell = await src('components/redaction/rh/management-bell.tsx');
+  assert.doesNotMatch(bell, /'\/rh#/);
+});
+
+test('5b : accueil — compteurs par requêtes de file, lecture impossible ≠ zéro', async () => {
+  const [page, dashboard, database] = await Promise.all([src('app/(editor)/rh/page.tsx'), src('components/redaction/rh/rh-dashboard.tsx'), src('lib/redaction/rh/database.ts')]);
+  assert.match(page, /countRhQueues\(flags\.withdrawalsEnabled\)\.catch\(\(\) => null\)/);
+  assert.match(page, /listWithdrawalsToProcess\(\)/);
+  assert.doesNotMatch(page, /listAbsences\(person\.id\)|listSubmissions\(person\.id\)/, 'plus de lecture dossier par dossier');
+  assert.match(page, /absencesPending=\{queueCounts\?\.absences \?\? null\}/);
+  assert.match(dashboard, /\{item\.value \?\? '—'\}/);
+  const count = database.slice(database.indexOf('export async function countRhQueues'), database.indexOf('\n}\n', database.indexOf('export async function countRhQueues')));
+  assert.match(count, /absence_requests[\s\S]*status='pending' AND NOT c\.archived/);
+  assert.match(count, /activity_submissions[\s\S]*status='pending' AND NOT c\.archived/);
+  assert.match(count, /w\.status IN \('pending','approved'\) AND NOT c\.archived/);
+});

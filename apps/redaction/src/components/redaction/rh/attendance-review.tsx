@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { RhFormModal } from './rh-form-modal';
+import { RhFilterChips, RhStickyAction, RhStickySpacer } from './rh-mobile-kit';
 import { CalendarDays, Clock3, UsersRound } from 'lucide-react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import type { Collaborator } from '@/lib/redaction/rh/collaborator';
@@ -145,6 +146,17 @@ export function AttendanceReview({ initialMonth, today }: { initialMonth: string
     afterStart: rows.filter((row) => assessArrival(row.checkIn, isExcused(row), row.workDate) === 'late').length,
   }), [rows]);
 
+  // Révision 5b : les indicateurs « Sorties manquantes » et « Après 07:00 » filtrent la liste (affichage seulement).
+  const [rowFilter, setRowFilter] = useState<'all' | 'incomplete' | 'late'>('all');
+  const shownRows = rowFilter === 'incomplete' ? rows.filter((row) => row.checkIn && !row.checkOut)
+    : rowFilter === 'late' ? rows.filter((row) => assessArrival(row.checkIn, isExcused(row), row.workDate) === 'late') : rows;
+  const openDirect = () => { setDirectPersonId(personId); setDirectDate(today); setDirectIn(''); setDirectOut(''); setDirectReason(''); setError(''); setDirectOpen(true); };
+  const kpi = (value: 'all' | 'incomplete' | 'late') => ({
+    'aria-pressed': rowFilter === value,
+    onClick: () => setRowFilter((current) => (current === value && value !== 'all' ? 'all' : value)),
+    className: `rounded-xl p-3 text-left transition-colors ${rowFilter === value ? 'bg-primary/10 ring-1 ring-primary/40' : 'bg-muted/70 hover:bg-muted'}`,
+  });
+
   return <section className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6">
     <div>
       <h2 className="font-display text-lg font-bold">Pointages de présence</h2>
@@ -166,23 +178,27 @@ export function AttendanceReview({ initialMonth, today }: { initialMonth: string
     {error && <p role="alert" className="rounded-xl bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
     {notice && <p role="status" className="rounded-xl bg-primary/[0.06] p-3 text-sm text-primary">{notice}</p>}
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-      <button type="button" disabled={correctionsUnavailable} onClick={() => { setDirectPersonId(personId); setDirectDate(today); setDirectIn(''); setDirectOut(''); setDirectReason(''); setError(''); setDirectOpen(true); }} className="min-h-11 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50">Ajouter / corriger un pointage</button>
-      <label className="block text-sm font-semibold">Demandes de correction
+      <button type="button" disabled={correctionsUnavailable} onClick={openDirect} className="max-lg:hidden min-h-11 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50">Ajouter / corriger un pointage</button>
+      <RhFilterChips label="Demandes de correction" className="sm:hidden" value={correctionFilter}
+        onChange={(value) => { if (!correctionsUnavailable) setCorrectionFilter(value); }}
+        options={[{ value: 'pending', label: 'En attente' }, { value: 'approved', label: 'Approuvées' }, { value: 'rejected', label: 'Refusées' }, { value: 'all', label: 'Toutes' }]} />
+      <label className="hidden text-sm font-semibold sm:block">Demandes de correction
         <select value={correctionFilter} disabled={correctionsUnavailable} onChange={(event) => setCorrectionFilter(event.target.value as typeof correctionFilter)} className="mt-1.5 block min-h-11 w-full rounded-xl border border-border bg-background px-3 py-2.5 font-normal sm:w-52"><option value="pending">En attente</option><option value="approved">Approuvées</option><option value="rejected">Refusées</option><option value="all">Toutes</option></select>
       </label>
     </div>
     {correctionsUnavailable && <p className="text-xs text-muted-foreground">Les corrections nécessitent l’application de la migration RH de suivi et d’historique.</p>}
 
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
-      <div className="rounded-xl bg-muted/70 p-3"><CalendarDays className="h-4 w-4 text-primary" /><p className="mt-2 text-lg font-bold tabular-nums">{stats.days}</p><p className="text-[10px] leading-4 text-muted-foreground">Jours pointés</p></div>
-      <div className="rounded-xl bg-muted/70 p-3"><UsersRound className="h-4 w-4 text-primary" /><p className="mt-2 text-lg font-bold tabular-nums">{stats.people}</p><p className="text-[10px] leading-4 text-muted-foreground">Collaborateurs</p></div>
-      <div className="rounded-xl bg-muted/70 p-3"><Clock3 className="h-4 w-4 text-primary" /><p className="mt-2 text-lg font-bold tabular-nums">{stats.incomplete}</p><p className="text-[10px] leading-4 text-muted-foreground">Sorties manquantes</p></div>
-      <div className="rounded-xl bg-muted/70 p-3"><Clock3 className="h-4 w-4 text-primary" /><p className="mt-2 text-lg font-bold tabular-nums">{stats.afterStart}</p><p className="text-[10px] leading-4 text-muted-foreground">Après 07:00</p></div>
+      <button type="button" {...kpi('all')}><CalendarDays className="h-4 w-4 text-primary" /><p className="mt-2 text-lg font-bold tabular-nums">{stats.days}</p><p className="text-[10px] leading-4 text-muted-foreground">Jours pointés</p></button>
+      <button type="button" {...kpi('all')}><UsersRound className="h-4 w-4 text-primary" /><p className="mt-2 text-lg font-bold tabular-nums">{stats.people}</p><p className="text-[10px] leading-4 text-muted-foreground">Collaborateurs</p></button>
+      <button type="button" {...kpi('incomplete')}><Clock3 className="h-4 w-4 text-primary" /><p className="mt-2 text-lg font-bold tabular-nums">{stats.incomplete}</p><p className="text-[10px] leading-4 text-muted-foreground">Sorties manquantes</p></button>
+      <button type="button" {...kpi('late')}><Clock3 className="h-4 w-4 text-primary" /><p className="mt-2 text-lg font-bold tabular-nums">{stats.afterStart}</p><p className="text-[10px] leading-4 text-muted-foreground">Après 07:00</p></button>
     </div>
 
-    {loading ? <p className="rounded-xl bg-muted/50 p-4 text-sm text-muted-foreground">Chargement des pointages…</p> : rows.length === 0 ? <p className="rounded-xl bg-muted/50 p-4 text-sm text-muted-foreground">Aucun pointage enregistré pour ce filtre.</p> : <>
+    {rowFilter !== 'all' && <p role="status" className="flex items-center justify-between gap-2 rounded-xl bg-primary/[0.06] px-3 py-2 text-xs text-primary">Filtre : {rowFilter === 'incomplete' ? 'sorties manquantes' : 'arrivées après 07:00'} ({shownRows.length})<button type="button" onClick={() => setRowFilter('all')} className="font-semibold underline">Tout afficher</button></p>}
+    {loading ? <p className="rounded-xl bg-muted/50 p-4 text-sm text-muted-foreground">Chargement des pointages…</p> : shownRows.length === 0 ? <p className="rounded-xl bg-muted/50 p-4 text-sm text-muted-foreground">Aucun pointage enregistré pour ce filtre.</p> : <>
       <div className="space-y-2 sm:hidden">
-        {rows.map((row) => <article key={row.id} className="rounded-xl border border-border bg-background p-3.5">
+        {shownRows.map((row) => <article key={row.id} className="rounded-xl border border-border bg-background p-3.5">
           <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate font-semibold">{row.firstName} {row.lastName}</p><p className="mt-0.5 truncate text-xs text-muted-foreground">{row.jobTitle} · {row.team}</p></div><time dateTime={row.workDate} className="shrink-0 text-right text-xs font-semibold tabular-nums">{row.workDate}</time></div>
           <div className="mt-3 grid grid-cols-2 gap-2"><div className="rounded-lg bg-muted/60 px-3 py-2"><p className="text-[10px] text-muted-foreground">Arrivée · Kinshasa</p><p className="mt-0.5 font-bold tabular-nums">{row.checkIn ?? '—'}</p></div><div className="rounded-lg bg-muted/60 px-3 py-2"><p className="text-[10px] text-muted-foreground">Sortie · Kinshasa</p><p className="mt-0.5 font-bold tabular-nums">{row.checkOut ?? '—'}</p></div></div>
           <div className="mt-2 grid gap-1 text-xs text-muted-foreground"><p>Relevé : {activityLabel(row.activityStatus)}</p><p>Déclaration : {submissionLabel(row.submissionStatus)}</p><p>Absence : {absenceLabel(row.absenceStatuses)}</p></div>
@@ -193,7 +209,7 @@ export function AttendanceReview({ initialMonth, today }: { initialMonth: string
       <div className="hidden overflow-x-auto rounded-xl border border-border sm:block">
         <table className="w-full min-w-[1120px] text-left text-sm">
           <thead className="bg-muted/70 text-xs text-muted-foreground"><tr><th className="px-4 py-3 font-semibold">Date</th><th className="px-4 py-3 font-semibold">Collaborateur</th><th className="px-4 py-3 font-semibold">Fonction / équipe</th><th className="px-4 py-3 font-semibold">Arrivée</th><th className="px-4 py-3 font-semibold">Sortie</th><th className="px-4 py-3 font-semibold">Relevé</th><th className="px-4 py-3 font-semibold">Déclaration</th><th className="px-4 py-3 font-semibold">Absence</th><th className="px-4 py-3 font-semibold">Repère</th></tr></thead>
-          <tbody className="divide-y divide-border">{rows.map((row) => <tr key={row.id}><td className="px-4 py-3 tabular-nums">{row.workDate}</td><td className="px-4 py-3 font-semibold">{row.firstName} {row.lastName}</td><td className="px-4 py-3 text-muted-foreground">{row.jobTitle} · {row.team}</td><td className="px-4 py-3 tabular-nums">{row.checkIn ?? '—'}</td><td className="px-4 py-3 tabular-nums">{row.checkOut ?? '—'}</td><td className="px-4 py-3 text-xs">{activityLabel(row.activityStatus)}</td><td className="px-4 py-3 text-xs">{submissionLabel(row.submissionStatus)}</td><td className="px-4 py-3 text-xs">{absenceLabel(row.absenceStatuses)}</td><td className="px-4 py-3">{assessArrival(row.checkIn, isExcused(row), row.workDate) === 'late' ? <span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300">Après 07:00</span> : row.checkIn && !row.checkOut ? <span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300">Sortie manquante</span> : assessArrival(row.checkIn, isExcused(row), row.workDate) === 'not_scheduled' ? <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">Dimanche · hors horaire</span> : row.checkIn ? <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">Pointé</span> : '—'}</td></tr>)}</tbody>
+          <tbody className="divide-y divide-border">{shownRows.map((row) => <tr key={row.id}><td className="px-4 py-3 tabular-nums">{row.workDate}</td><td className="px-4 py-3 font-semibold">{row.firstName} {row.lastName}</td><td className="px-4 py-3 text-muted-foreground">{row.jobTitle} · {row.team}</td><td className="px-4 py-3 tabular-nums">{row.checkIn ?? '—'}</td><td className="px-4 py-3 tabular-nums">{row.checkOut ?? '—'}</td><td className="px-4 py-3 text-xs">{activityLabel(row.activityStatus)}</td><td className="px-4 py-3 text-xs">{submissionLabel(row.submissionStatus)}</td><td className="px-4 py-3 text-xs">{absenceLabel(row.absenceStatuses)}</td><td className="px-4 py-3">{assessArrival(row.checkIn, isExcused(row), row.workDate) === 'late' ? <span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300">Après 07:00</span> : row.checkIn && !row.checkOut ? <span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300">Sortie manquante</span> : assessArrival(row.checkIn, isExcused(row), row.workDate) === 'not_scheduled' ? <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">Dimanche · hors horaire</span> : row.checkIn ? <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">Pointé</span> : '—'}</td></tr>)}</tbody>
         </table>
       </div>
       {truncated && <p className="text-xs text-muted-foreground">Affichage limité aux 2 000 pointages les plus récents. Réduisez la période ou filtrez par collaborateur.</p>}
@@ -204,6 +220,8 @@ export function AttendanceReview({ initialMonth, today }: { initialMonth: string
       {corrections.map((item) => <article key={item.id} className="rounded-xl border border-border p-3 text-sm"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold">{item.firstName} {item.lastName} · {item.workDate}</p><p className="mt-0.5 text-xs text-muted-foreground">{item.source === 'employee' ? 'Demande collaborateur' : 'Correction directe admin'} · {item.checkIn ? `Arrivée ${item.checkIn}` : ''}{item.checkIn && item.checkOut ? ' · ' : ''}{item.checkOut ? `Sortie ${item.checkOut}` : ''}</p></div><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${item.status === 'pending' ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300' : item.status === 'approved' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-red-500/10 text-red-700 dark:text-red-300'}`}>{item.status === 'pending' ? 'En attente' : item.status === 'approved' ? 'Approuvée' : 'Refusée'}</span></div><p className="mt-2">Motif : {item.reason}</p>{item.decisionNote && <p className="mt-1 text-xs text-muted-foreground">Décision : {item.decisionNote}</p>}{item.history && <p className="mt-1 text-xs text-muted-foreground">Historique : {historyLabel(item.history)}</p>}{item.status === 'pending' && <button type="button" onClick={() => { setReviewing(item); setReviewNote(''); setError(''); }} className="mt-3 min-h-11 w-full rounded-xl border border-primary/25 bg-primary/[0.06] px-4 font-semibold text-primary">Examiner et décider</button>}</article>)}
     </section>
     <p className="rounded-xl border border-amber-500/20 bg-amber-500/[0.06] p-3 text-xs leading-5 text-amber-900 dark:text-amber-200">Un jour sans pointage n’est pas automatiquement une absence. Le repère « après 07:00 » est indicatif et ne déclenche aucune sanction automatique. Les pauses ne sont pas suivies. Les demandes de correction sont tracées ; aucune sortie n’est exigée à 15:00 si les prestations sont terminées.</p>
+    <RhStickySpacer />
+    {!directOpen && <RhStickyAction label="Correction directe" onClick={openDirect} disabled={correctionsUnavailable} />}
     <RhFormModal open={directOpen} busy={directBusy} onClose={() => setDirectOpen(false)} width="max-w-xl">
       <form onSubmit={submitDirectCorrection} className="min-h-0 w-full space-y-4 overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <div className="flex items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wide text-primary">Écriture administrative</p><h3 className="mt-1 font-display text-lg font-bold">Ajouter / corriger un pointage</h3></div><button type="button" disabled={directBusy} aria-label="Fermer" onClick={() => setDirectOpen(false)} className="flex h-10 w-10 items-center justify-center rounded-full bg-muted text-lg">×</button></div>

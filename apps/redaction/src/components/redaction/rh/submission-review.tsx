@@ -6,7 +6,7 @@ import { loadCollaborators } from '@/lib/redaction/rh/collaborators-client';
 import type { Collaborator } from '@/lib/redaction/rh/collaborator';
 import type { YoutubePerformance } from '@/lib/redaction/rh/youtube-performance';
 import { validateSubmissionDecision, type Submission, type SubmissionStatus } from '@/lib/redaction/rh/submissions';
-import { queueUrl, shortDate, type QueueSubmission } from '@/lib/redaction/rh/queues';
+import { QUEUE_LIMIT, queueUrl, shortDate, type QueueSubmission } from '@/lib/redaction/rh/queues';
 import { RhDecisionSheet, RhDetailRow, RhFilterChips, RhFormSheet, RhQueueCard, RhQueueState, RhStickyAction, RhStickySpacer } from './rh-mobile-kit';
 
 const labels: Record<SubmissionStatus, string> = { pending: 'En attente', approved: 'Validée', rejected: 'Refusée', cancelled: 'Annulée' };
@@ -146,7 +146,7 @@ export function SubmissionReview({ today = '', youtubeEnabled = false }: { today
               status={{ label: labels[item.status], tone: 'amber' }} onOpen={() => { setSelected(item); setSheetNote(''); setSheetError(''); }} />;
           })}
         </ul>
-        {queue.length === 100 && <p className="mt-2 text-xs text-muted-foreground">Les 100 déclarations les plus anciennes sont affichées.</p>}
+        {queue.length >= QUEUE_LIMIT && <p className="mt-2 text-xs text-muted-foreground">Les {QUEUE_LIMIT} déclarations les plus anciennes sont affichées.</p>}
       </RhQueueState>
     </div>
     <div className={view === 'person' ? 'space-y-4' : 'space-y-4 max-lg:hidden'}>

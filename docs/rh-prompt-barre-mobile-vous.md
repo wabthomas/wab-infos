@@ -464,3 +464,11 @@ Aucune décision automatique ; validation humaine ; motif obligatoire pour un re
 2. Retraits : la carte ouvre le dossier existant (décision et paiement inchangés) : oui.
 3. Prestations en 3 onglets mobiles « À valider » | « Relevés » | « YouTube » : oui.
 4. Découpage : **5a** (communs + files + Congés + Prestations) puis **5b** (Retraits + Présence + correctifs).
+
+## Révision 5b — livrée
+
+- **Retraits** : onglets mobiles « À traiter » | « Par collaborateur ». La file de toute l’équipe est lue via `GET /api/redaction/rh/retraits?file=a-traiter`, avec le même droit `finance_read` et le même drapeau ; elle ne contient aucune coordonnée de paiement. Une carte ouvre le dossier existant, défile jusqu’à la demande et la met en surbrillance. Décision, paiement et reçu ne changent pas. Les montants peuvent être masqués (bouton œil).
+- **Présence** : filtres des corrections sous forme de pastilles sur mobile. Les indicateurs « Sorties manquantes » et « Après 07:00 » filtrent la liste (affichage seulement, aucune sanction). « Correction directe » est fixé au-dessus de la barre basse ; pas de bouton flottant sur cet écran.
+- **Cloche de gestion** : chaque alerte ouvre son écran (`/rh/prestations`, `/rh/conges`, `/rh/retraits`, `/rh/contestations`) au lieu des anciennes ancres `/rh#…`.
+- **Accueil** : compteurs exacts par requête d’équipe (`countRhQueues`) et retraits à traiter via `listWithdrawalsToProcess`. Si la lecture échoue, on affiche « — », jamais 0.
+- Ordinateur, droits et journal d’audit inchangés.

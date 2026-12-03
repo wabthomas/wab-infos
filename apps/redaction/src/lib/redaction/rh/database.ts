@@ -315,6 +315,30 @@ export async function listPendingSubmissions(): Promise<import('./queues').Queue
   return result.rows;
 }
 
+/**
+ * File « À traiter » (révision 5b) : retraits en attente puis approuvés de toute l’équipe, plus anciens d’abord.
+ * Aucune coordonnée de paiement n’est lue ici.
+ */
+export async function listWithdrawalsToProcess(): Promise<import('./queues').QueueWithdrawal[]> {
+  const result = await db().query(`SELECT w.id, w.currency, w.amount_minor::text AS "amountMinor", w.method, w.status, w.created_at AS "createdAt", ${queuePersonColumns}
+    FROM redaction_rh.withdrawals w JOIN redaction_rh.collaborators c ON c.id=w.collaborator_id
+    WHERE w.status IN ('pending','approved') AND NOT c.archived ORDER BY (w.status='pending') DESC, w.created_at ASC, w.id LIMIT ${QUEUE_LIMIT}`);
+  return result.rows;
+}
+
+/**
+ * Compteurs exacts de l’accueil Gestion RH (révision 5b), mêmes critères que les files « À traiter »
+ * (statut + dossier non archivé) mais sans plafond de 100.
+ */
+export async function countRhQueues(withdrawals: boolean): Promise<{ absences: number; submissions: number; withdrawals: number }> {
+  const result = await db().query(`SELECT
+    (SELECT count(*) FROM redaction_rh.absence_requests a JOIN redaction_rh.collaborators c ON c.id=a.collaborator_id WHERE a.status='pending' AND NOT c.archived)::int AS absences,
+    (SELECT count(*) FROM redaction_rh.activity_submissions s JOIN redaction_rh.collaborators c ON c.id=s.collaborator_id WHERE s.status='pending' AND NOT c.archived)::int AS submissions,
+    CASE WHEN $1::boolean THEN (SELECT count(*) FROM redaction_rh.withdrawals w JOIN redaction_rh.collaborators c ON c.id=w.collaborator_id WHERE w.status IN ('pending','approved') AND NOT c.archived)::int ELSE 0 END AS withdrawals`, [withdrawals]);
+  const row = result.rows[0] ?? {};
+  return { absences: row.absences ?? 0, submissions: row.submissions ?? 0, withdrawals: row.withdrawals ?? 0 };
+}
+
 export async function listSubmissions(collaboratorId: string): Promise<import('./submissions').Submission[]> {
   const result = await db().query(`SELECT ${submissionColumns} FROM redaction_rh.activity_submissions WHERE collaborator_id=$1 ORDER BY created_at DESC, id LIMIT 500`, [collaboratorId]);
   return result.rows;
