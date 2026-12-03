@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { PREFERENCES_GROUP_TITLE, adminRoleBadge, buildAdminAccountGroups, buildMyAccountGroups, buildPreferencesGroup } from '../apps/redaction/src/lib/redaction/rh/account-menu.ts';
+import { PREFERENCES_GROUP_TITLE, SPACE_GROUP_TITLE, adminRoleBadge, buildAdminAccountGroups, buildMyAccountGroups, buildPreferencesGroup } from '../apps/redaction/src/lib/redaction/rh/account-menu.ts';
 
 const ON = Object.fromEntries(['rhEnabled', 'financeEnabled', 'withdrawalsEnabled', 'documentsEnabled', 'contractsEnabled', 'disputesEnabled',
   'notificationsEnabled', 'rolesEnabled', 'serviceCardsEnabled', 'chatEnabled', 'paymentSheetsVisible', 'rhScreenshotsAllowed'].map((key) => [key, true]));
@@ -12,7 +12,7 @@ const hrefs = (groups) => groups.flatMap((group) => group.items.map((item) => it
 
 test('onglet Vous (espace personnel) : groupes de la capture et filtrage par drapeaux', () => {
   const all = buildMyAccountGroups({ flags: ON, rhOnly: false });
-  assert.deepEqual(all.map((group) => group.title), ['Mon profil', PREFERENCES_GROUP_TITLE, 'Mon travail', 'Finances', 'Documents et suivi']);
+  assert.deepEqual(all.map((group) => group.title), [SPACE_GROUP_TITLE, 'Mon profil', PREFERENCES_GROUP_TITLE, 'Mon travail', 'Finances', 'Documents et suivi']);
   for (const href of ['/mon-rh/fiche?edit=1', '/mon-rh/fiche', '/mon-rh/carte-service', '/profil', '/mon-rh/chat', '/mon-rh/retraits', '/mon-rh/contrats'])
     assert.ok(hrefs(all).includes(href), href);
 
@@ -50,14 +50,14 @@ test('barre basse RH : onglet « Vous » à la place de « Plus », capsule flot
   assert.match(shell, /aria-current=\{active \? 'page' : undefined\}/);
 });
 
-test('révision 2 : groupe « Notifications et préférences » en 2e position dans les deux espaces, sans doublon', () => {
+test('révision 2 : groupe « Notifications et préférences » sous « Changer d’espace » et le profil (3e groupe depuis la révision 4), sans doublon', () => {
   const spaces = {
     personnel: buildMyAccountGroups({ flags: ON, rhOnly: false, hasPerson: true }),
     gestion: buildAdminAccountGroups({ flags: ON, capabilities: ADMIN, rhOnly: false, hasPerson: true }),
     gestionSansFiche: buildAdminAccountGroups({ flags: ON, capabilities: ADMIN, rhOnly: false, hasPerson: false }),
   };
   for (const [name, groups] of Object.entries(spaces)) {
-    assert.equal(groups[1].title, PREFERENCES_GROUP_TITLE, name);
+    assert.equal(groups[2].title, PREFERENCES_GROUP_TITLE, name);
     const labels = groups.flatMap((group) => group.items.map((item) => item.label));
     for (const label of ['Notifications push', 'Apparence', 'Préférences du compte']) assert.equal(labels.filter((value) => value === label).length, 1, `${name} : ${label}`);
     assert.ok(!labels.includes('Préférences') && !labels.includes('Mes notifications'), `${name} : anciens doublons retirés`);

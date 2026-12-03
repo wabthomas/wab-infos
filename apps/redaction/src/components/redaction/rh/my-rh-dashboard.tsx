@@ -19,6 +19,8 @@ import {
   MessageSquare,
   WalletCards,
 } from 'lucide-react';
+import { RhGreeting } from '@/components/redaction/rh/rh-greeting';
+import { RH_GRADIENT_HERO } from '@/lib/redaction/rh/brand';
 import { formatMinorUnits, type RhCurrency } from '@/lib/redaction/rh/money';
 import type { YoutubePerformance } from '@/lib/redaction/rh/youtube-performance';
 import type { Balance, Withdrawal } from '@/lib/redaction/rh/withdrawals';
@@ -87,7 +89,7 @@ export function MyRhDashboard({
 
   return (
     <div className="space-y-5 rounded-3xl bg-muted/40 p-2 sm:p-4">
-      <div className="relative overflow-hidden rounded-b-[2rem] rounded-t-2xl bg-gradient-to-br from-[#c41e3a] via-[#9e172e] to-[#1d3557] px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-20 text-white shadow-lg">
+      <div className={`relative overflow-hidden rounded-b-[2rem] rounded-t-2xl ${RH_GRADIENT_HERO} px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-20 text-white shadow-lg`}>
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-white/80">WAB Infos · Mon RH</p>
@@ -101,16 +103,11 @@ export function MyRhDashboard({
       </div>
 
       <section className="relative z-10 -mt-14 mx-1 rounded-2xl border border-border/80 bg-card p-4 shadow-md sm:mx-2 sm:p-5">
-        <div className="flex items-center gap-3">
-          <span className="relative grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-full bg-primary/10 text-lg font-bold text-primary ring-2 ring-primary/15">
-            {person.firstName.charAt(0).toUpperCase()}{person.lastName.charAt(0).toUpperCase()}
-            {person.hasPhoto ? <img src="/api/redaction/rh/mon-espace/fiche/photo" alt="" onError={(event) => { event.currentTarget.style.display = 'none'; }} className="absolute inset-0 h-full w-full object-cover" /> : null}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-display text-lg font-bold">{person.firstName} {person.lastName}</p>
-            <p className="truncate text-xs font-semibold text-muted-foreground">{[person.jobTitle, person.team].filter(Boolean).join(' · ') || 'Collaborateur'}</p>
-            <Link href="/mon-rh/fiche?edit=1" className="mt-1 inline-block text-xs font-bold text-primary hover:underline">Gérer mon profil</Link>
-          </div>
+        {/* Révision 4, C : salutation selon l’heure à la place de la grande photo (déjà en haut et dans la barre). */}
+        <div className="min-w-0">
+          <RhGreeting firstName={person.firstName} className="truncate font-display text-2xl font-bold tracking-tight" />
+          <p className="mt-0.5 truncate text-sm font-semibold text-muted-foreground">{[person.jobTitle, person.team].filter(Boolean).join(' · ') || 'Collaborateur'}</p>
+          <Link href="/mon-rh/fiche?edit=1" className="mt-1 inline-block text-xs font-bold text-primary hover:underline">Gérer mon profil</Link>
         </div>
 
         <div className="mt-4 flex items-center border-y border-border/70">

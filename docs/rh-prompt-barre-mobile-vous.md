@@ -310,3 +310,85 @@ Tu es développeur front-end senior sur l'application de rédaction Wab-infos (`
    - (b) les traiter comme « Vous » : flèche **et** barre.
 
    (*proposition : b, pour que la barre ne disparaisse pas quand on touche un de ses propres onglets*)
+
+---
+
+# Révision 4 — En-têtes en dégradé, « Mon compte », salutation, mobile admin, bascule rédaction
+
+> Statut : **proposition à valider** (aucun code modifié).
+
+## Demande (reformulée)
+1. La barre de titre des écrans RH (mobile) reprend le **dégradé rouge → bleu** déjà utilisé sur l’accueil RH.
+2. L’écran « Vous » s’appelle **« Mon compte »** et **n’a pas de flèche retour**.
+3. Accueil RH collaborateur : **3 photos de profil** visibles (menu profil en haut, grande carte, onglet « Vous » de la barre). On **retire la grande photo** et on la remplace par une **salutation selon l’heure** : « Bonjour Thomas », « Bon après-midi Thomas », « Bonsoir Thomas ».
+4. Le mobile **admin (Gestion RH)** est en retard sur le mobile collaborateur : l’aligner.
+5. Ajouter dans « Mon compte » (collaborateur) une **bascule vers la Rédaction**.
+
+## Constat dans le code
+- Dégradé de l’accueil : `bg-gradient-to-br from-[#c41e3a] via-[#9e172e] to-[#1d3557]` (`my-rh-dashboard.tsx`). La barre de titre des autres écrans (`rh-mobile-header.tsx`) est un aplat `bg-primary`.
+- « Vous » : titre `Vous` dans `rh-screens.ts` (`/mon-rh/plus`, `/rh/plus`), avec flèche (car ce n’est pas l’accueil).
+- Accueil collaborateur : avatar 64 px dans la carte (`my-rh-dashboard.tsx`), + avatar du menu profil dans le bandeau, + avatar de l’onglet « Vous ».
+- Accueil admin (`rh-dashboard.tsx`) sur mobile : en-tête blanc générique « Espace RH / nom », puis une grille de 4 KPI, deux cartes (Soldes, Retraits à traiter) et des « Accès rapides » en grosses tuiles. Pas de bandeau, pas de carte d’accueil, pas de masquage des soldes, pas de grille d’icônes comme côté collaborateur.
+- « Mon compte » collaborateur : seulement « Profil rédaction » (`/profil`) ; **aucun lien vers la Rédaction** ni vers la Gestion RH (alors que l’admin a « Retour à la rédaction » et « Mon espace RH »).
+
+## Proposition
+
+### A. Barre de titre en dégradé (tous les écrans RH avec titre)
+- `RhMobileHeader` : `bg-primary` → `bg-gradient-to-r from-[#c41e3a] via-[#9e172e] to-[#1d3557]`, texte blanc (inchangé). Constante partagée `RH_BRAND_GRADIENT` réutilisée par l’accueil collaborateur et l’accueil admin pour ne pas dupliquer les couleurs.
+- Le Chat RH garde son en-tête vert (style messagerie) — inchangé.
+
+### B. « Mon compte » sans flèche
+- `/mon-rh/plus` et `/rh/plus` : titre **« Mon compte »** (aussi dans le menu latéral ordinateur et l’onglet de la barre reste « Vous »).
+- Nouvelle propriété `showBack: false` pour ces deux écrans : en-tête dégradé avec le titre centré, cloche à droite, **pas de flèche** ; la barre basse reste visible.
+- Bouton retour du téléphone sur « Mon compte » : écran précédent s’il existe, sinon l’accueil de l’espace (comportement d’un onglet de la barre).
+
+### C. Accueil collaborateur : salutation au lieu de la grande photo
+- La carte garde le nom complet, poste · équipe et « Gérer mon profil », mais **sans avatar**. En tête de carte (ou dans le bandeau) : **« Bonjour Thomas 👋 »** en grand.
+- Règle selon l’heure **de l’appareil** : 5 h – 11 h 59 → « Bonjour » ; 12 h – 17 h 59 → « Bon après-midi » ; 18 h – 4 h 59 → « Bonsoir ». Prénom de la fiche RH.
+- Calcul côté appareil après affichage (pas de décalage serveur/fuseau) ; mise à jour si l’application reste ouverte au changement de tranche.
+- Les deux autres photos (menu profil du bandeau, onglet « Vous ») restent.
+
+### D. Mobile admin aligné sur le collaborateur (ordinateur inchangé)
+**Phase 1 (cette révision)** :
+1. **Accueil `/rh`** sur mobile, même construction que l’accueil collaborateur :
+   - bandeau en dégradé « WAB Infos · Gestion RH » avec thème, cloche, menu profil (l’en-tête blanc générique disparaît sur cet écran) ;
+   - carte d’accueil superposée : salutation selon l’heure + badge de rôle (Administrateur / Gestionnaire RH…), sans grande photo ;
+   - compteurs « À traiter » cliquables : Absences · Retraits · Contestations (chacun mène à son écran) + « Collaborateurs actifs » ;
+   - deux boutons principaux : « Valider les présences » et « Traiter les retraits » (selon les droits) ;
+   - « Soldes disponibles » avec le bouton œil Masquer / Afficher comme côté collaborateur ;
+   - « Actions rapides » en grille d’icônes 4 colonnes (mêmes rubriques et mêmes droits qu’aujourd’hui) ;
+   - « Retraits à traiter » : liste en cartes (5 derniers), lien « Tout afficher ».
+2. **« Mon compte » admin** : même rendu que le collaborateur (déjà commun), + groupe « Changer d’espace » (point E).
+3. **Collaborateurs (`/rh/equipe`)** : liste en cartes mobiles (photo/initiales, nom, poste · équipe, état du compte) avec recherche en haut — si la liste actuelle n’est pas déjà adaptée, sans changer les données affichées ni les droits.
+
+**Phase 2 (révision suivante, sur votre accord)** : Présence, Retraits, Congés, Prestations admin (tableaux → cartes, filtres en puces, actions en bas d’écran).
+
+Règles inchangées : aucun montant inventé, « Non établi » quand il n’y a pas de donnée (jamais 0), mêmes droits et drapeaux qu’aujourd’hui, aucune action automatique.
+
+### E. Bascule d’espace dans « Mon compte »
+- Nouveau groupe en tête (sous la carte profil), dans les **deux** « Mon compte » : **« Changer d’espace »** avec seulement les espaces autorisés :
+  - **Rédaction** (`/`) — « Articles, commentaires et statistiques » — masqué pour les comptes RH uniquement ;
+  - **Mon espace RH** (`/mon-rh`) — si une fiche RH est liée ;
+  - **Gestion RH** (`/rh`) — si l’utilisateur a des droits de gestion RH.
+- L’espace courant n’apparaît pas (ou marqué « Vous êtes ici »).
+- Côté admin, la ligne existante « Retour à la rédaction » et « Mon espace RH » passent dans ce groupe (pas de doublon).
+
+## Tests prévus
+- Titres « Mon compte », `showBack` faux pour les deux écrans, barre visible.
+- Fonction pure `greetingFor(heure)` : 4 h 59 → Bonsoir, 5 h → Bonjour, 12 h → Bon après-midi, 18 h → Bonsoir.
+- Groupe « Changer d’espace » : visibilité selon `rhOnly`, fiche liée, droits ; pas de doublon admin.
+- En-tête : classe du dégradé partagée ; plus d’avatar dans la carte d’accueil.
+- Accueil admin : compteurs liés aux bons écrans, « Non établi » conservé.
+
+## Points à valider
+1. Salutation : **dans la carte** (sous le bandeau) ou **dans le bandeau** en blanc ? (proposition : dans la carte, plus lisible).
+2. Tranches horaires : 5 h / 12 h / 18 h, OK ?
+3. Admin : **phase 1** (accueil + Mon compte + Collaborateurs) maintenant, phase 2 ensuite — OK ?
+4. « Changer d’espace » : groupe en tête de « Mon compte » dans les deux espaces — OK ?
+
+## Décisions (validées)
+1. Salutation **sous le bandeau**, dans la carte d’accueil.
+2. Tranches 5 h / 12 h / 18 h : oui.
+3. Admin : phase 1 maintenant, phase 2 ensuite : oui.
+4. « Changer d’espace » en tête de « Mon compte », dans les deux espaces : oui.
+5. **Ajout** : le **Chat RH** prend aussi la charte graphique (dégradé rouge → bleu, rouge `#c41e3a`, bleu `#1d3557`) à la place du vert messagerie, **y compris le bouton/icône flottant du chat**.

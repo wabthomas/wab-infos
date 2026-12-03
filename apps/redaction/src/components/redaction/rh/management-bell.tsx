@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useBackLayer } from '@/lib/redaction/rh/back-navigation';
 import Link from 'next/link';
 import { useToast } from '@/components/ui/toast';
@@ -19,6 +19,13 @@ export function useManagementNotifications(enabled: boolean) {
   useEffect(()=>{if(!enabled)return;void load();const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void load();},30000);const onVisible=()=>{if(document.visibilityState==='visible')void load();};document.addEventListener('visibilitychange',onVisible);return()=>{window.clearInterval(timer);document.removeEventListener('visibilitychange',onVisible);};},[enabled,load]);
   const markRead=useCallback(async(id:string)=>{setBusy(id);try{const r=await fetchRedaction(endpoint,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});if(!r.ok)throw new Error();await load();toast.success('Notification marquée comme lue.');}catch{setError(true);toast.error('Impossible de marquer cette notification comme lue.');}finally{setBusy(null);}},[load,toast]);
   return {items,visible,error,busy,markRead,load};
+}
+/** État partagé par le shell : un seul chargement, réutilisé par le bandeau de l’accueil Gestion RH. */
+export const ManagementNotificationsContext = createContext<ReturnType<typeof useManagementNotifications> | null>(null);
+/** Cloche gestion lue depuis le contexte du shell (rien hors shell). */
+export function SharedManagementBell({ tone = 'default' }: { tone?: 'default' | 'inverse' }) {
+  const state = useContext(ManagementNotificationsContext);
+  return state ? <ManagementBell state={state} tone={tone} /> : null;
 }
 export function ManagementBell({state,tone='default'}:{state:ReturnType<typeof useManagementNotifications>;tone?:'default'|'inverse'}) {
   const [open,setOpen]=useState(false);const root=useRef<HTMLDivElement>(null);useBackLayer(open,()=>setOpen(false));const unread=state.items.filter(i=>!i.readAt).length;

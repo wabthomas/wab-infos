@@ -34,9 +34,29 @@ export function buildPreferencesGroup({ flags, hasPerson }: { flags: RhFlags; ha
   ] };
 }
 
+export const SPACE_GROUP_TITLE = 'Changer d’espace';
+
+/** Accès à la Gestion RH : même règle que la mise en page /rh (au moins un droit RH). */
+export function canOpenRhManagement(capabilities: RhCapabilities | null | undefined): boolean {
+  return !!capabilities && (capabilities.teamRead || capabilities.financeRead || capabilities.hrManage || capabilities.financeManage || capabilities.accessManage);
+}
+
+/**
+ * Bascule d’espace (révision 4, E), en tête de « Mon compte » : uniquement les espaces autorisés,
+ * jamais l’espace courant. Rédaction masquée pour les comptes RH uniquement.
+ */
+export function buildSpaceGroup({ current, rhOnly, hasPerson, canManage }: { current: 'rh' | 'mon-rh'; rhOnly: boolean; hasPerson: boolean; canManage: boolean }): AccountGroup {
+  return { title: SPACE_GROUP_TITLE, items: [
+    ...when(!rhOnly, { href: '/', label: 'Rédaction', text: 'Articles, commentaires et statistiques', icon: 'news', tone: 'rose' }),
+    ...when(current !== 'mon-rh' && hasPerson, { href: '/mon-rh', label: 'Mon espace RH', text: 'Présence, congés, fiche et paiements', icon: 'user', tone: 'violet' }),
+    ...when(current !== 'rh' && canManage, { href: '/rh', label: 'Gestion RH', text: 'Équipe, validations et finances', icon: 'dashboard', tone: 'blue' }),
+  ] };
+}
+
 /** Espace RH personnel (/mon-rh/plus). */
-export function buildMyAccountGroups({ flags, rhOnly, hasPerson = true }: { flags: RhFlags; rhOnly: boolean; hasPerson?: boolean }): AccountGroup[] {
+export function buildMyAccountGroups({ flags, rhOnly, hasPerson = true, canManage = false }: { flags: RhFlags; rhOnly: boolean; hasPerson?: boolean; canManage?: boolean }): AccountGroup[] {
   return [
+    buildSpaceGroup({ current: 'mon-rh', rhOnly, hasPerson, canManage }),
     { title: 'Mon profil', items: [
       { href: '/mon-rh/fiche?edit=1', label: 'Photo et informations', text: 'Changer la photo, téléphone, adresse', icon: 'camera', tone: 'blue' },
       { href: '/mon-rh/fiche', label: 'Ma fiche', text: 'Fiche d’identification', icon: 'user', tone: 'violet' },
@@ -48,7 +68,7 @@ export function buildMyAccountGroups({ flags, rhOnly, hasPerson = true }: { flag
       { href: '/mon-rh/presence', label: 'Ma présence', text: 'Signer l’arrivée et la sortie', icon: 'check', tone: 'green' },
       { href: '/mon-rh/prestations', label: 'Mes prestations', text: 'Déclarer une journée', icon: 'clipboard', tone: 'blue' },
       { href: '/mon-rh/conges', label: 'Mes congés', text: 'Demander une absence', icon: 'calendar', tone: 'amber' },
-      ...when(flags.chatEnabled, { href: '/mon-rh/chat', label: 'Chat RH', text: 'Groupe et discussions privées', icon: 'chat', tone: 'teal' }),
+      ...when(flags.chatEnabled, { href: '/mon-rh/chat', label: 'Chat RH', text: 'Groupe et discussions privées', icon: 'chat', tone: 'rose' }),
     ] },
     { title: 'Finances', items: [
       ...when(flags.financeEnabled, { href: '/mon-rh/remunerations', label: 'Mes rémunérations', text: 'Montants validés', icon: 'wallet', tone: 'green' }),
@@ -70,11 +90,11 @@ export function buildAdminAccountGroups({ flags, capabilities, rhOnly, hasPerson
   const admin = capabilities.accessManage;
 
   return [
+    // « Mon espace RH » et « Retour à la rédaction » sont dans « Changer d’espace » (pas de doublon).
+    buildSpaceGroup({ current: 'rh', rhOnly, hasPerson, canManage: true }),
     { title: 'Mon compte', items: [
-      ...when(hasPerson, { href: '/mon-rh', label: 'Mon espace RH', text: 'Présence, congés, fiche et paiements', icon: 'user', tone: 'violet' }),
       // Sans fiche RH, /profil est déjà la ligne « Préférences du compte » : pas de doublon.
       ...when(!rhOnly && hasPerson, { href: '/profil', label: 'Profil rédaction', text: 'Nom, e-mail et photo d’auteur', icon: 'pen', tone: 'blue' }),
-      ...when(!rhOnly, { href: '/', label: 'Retour à la rédaction', text: 'Articles, commentaires et statistiques', icon: 'news', tone: 'slate' }),
     ] },
     buildPreferencesGroup({ flags, hasPerson }),
     { title: 'Équipe et suivi', items: [

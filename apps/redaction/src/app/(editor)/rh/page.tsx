@@ -1,6 +1,10 @@
 import { redirect } from 'next/navigation';
 import { RhDashboard } from '@/components/redaction/rh/rh-dashboard';
 import { getRhCapabilities } from '@/lib/redaction/rh/authorization';
+import { adminRoleBadge } from '@/lib/redaction/rh/account-menu';
+import { getMyCollaborator } from '@/lib/redaction/rh/database';
+import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
+import { requireRedactionUser } from '@/lib/redaction/strapi-editor';
 import {
   adminWithdrawalView,
   listAbsences,
@@ -81,8 +85,18 @@ export default async function RhPage() {
 
   pendingWithdrawals.sort((a, b) => (a.status === b.status ? 0 : a.status === 'pending' ? -1 : 1));
 
+  // Salutation : prénom de la fiche RH liée, sinon identifiant du compte (jamais inventé).
+  const [person, user] = await Promise.all([
+    requireRhPrincipal().then((principal) => getMyCollaborator(principal)).catch(() => null),
+    requireRedactionUser().catch(() => null),
+  ]);
+  const account = user?.username?.trim();
+  const firstName = person?.firstName ?? (account ? account.charAt(0).toLocaleUpperCase('fr') + account.slice(1) : null);
+
   return (
     <RhDashboard
+      firstName={firstName}
+      roleBadge={adminRoleBadge(capabilities)}
       capabilities={capabilities}
       youtubeEnabled={youtubePerformanceEnabled()}
       collaborators={collaborators.length}

@@ -24,7 +24,7 @@ export const RH_SCREENS: Record<string, RhScreen> = {
   '/rh/audit': { eyebrow: 'TRAÇABILITÉ', title: 'Journal' },
   '/rh/acces': { eyebrow: 'ADMINISTRATION', title: 'Accès RH' },
   '/rh/parametres': { eyebrow: 'ADMINISTRATION', title: 'Paramètres RH' },
-  '/rh/plus': { eyebrow: 'MON COMPTE', title: 'Vous' },
+  '/rh/plus': { eyebrow: 'MON COMPTE', title: 'Mon compte' },
   '/mon-rh': { eyebrow: 'MON ESPACE', title: 'Mon espace RH' },
   '/mon-rh/conges': { eyebrow: 'TEMPS & DISPONIBILITÉ', title: 'Mes congés' },
   '/mon-rh/prestations': { eyebrow: 'SUIVI QUOTIDIEN', title: 'Mes prestations' },
@@ -40,7 +40,7 @@ export const RH_SCREENS: Record<string, RhScreen> = {
   '/mon-rh/contestations': { eyebrow: 'ÉCOUTE & RECOURS', title: 'Mes contestations' },
   '/mon-rh/notifications': { eyebrow: 'SUIVI', title: 'Mes notifications' },
   '/mon-rh/parametres': { eyebrow: 'MON COMPTE', title: 'Préférences' },
-  '/mon-rh/plus': { eyebrow: 'MON COMPTE', title: 'Vous' },
+  '/mon-rh/plus': { eyebrow: 'MON COMPTE', title: 'Mon compte' },
 };
 
 /** Écrans à identifiant : titre propre et parent logique. */
@@ -60,6 +60,9 @@ export const RH_BAR_SCREENS: readonly string[] = [
   '/rh', '/rh/equipe', '/rh/presence', '/rh/retraits', '/rh/plus',
   '/mon-rh', '/mon-rh/presence', '/mon-rh/prestations', '/mon-rh/retraits', '/mon-rh/plus',
 ];
+
+/** Écrans titrés sans flèche (révision 4, B) : « Mon compte ». Le retour du téléphone reste actif (parent = accueil). */
+export const RH_NO_BACK_SCREENS: readonly string[] = ['/rh/plus', '/mon-rh/plus'];
 
 /** Écrans avec leur propre bouton d’action fixé en bas : pas de bouton flottant par-dessus. */
 export const RH_NO_FAB_SCREENS: readonly string[] = ['/mon-rh/parametres'];
@@ -110,7 +113,7 @@ export function rhScreenInfo(pathname: string): RhScreenInfo | null {
     eyebrow: screen.eyebrow,
     home,
     parent,
-    showBack: !home,
+    showBack: !home && !RH_NO_BACK_SCREENS.includes(path),
     showBar: RH_BAR_SCREENS.includes(path),
     showFab: !RH_NO_FAB_SCREENS.includes(path),
   };
