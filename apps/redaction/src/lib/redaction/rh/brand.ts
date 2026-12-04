@@ -26,5 +26,5 @@ export function greetingFor(hour: number): Greeting {
 /** « Bonjour Thomas » ; sans prénom connu : « Bonjour ». */
 export function greetingText(hour: number, firstName?: string | null): string {
   const name = firstName?.trim();
-  return name ? `${greetingFor(hour)} ${name}` : greetingFor(hour);
+  return name ? `${greetingFor(hour)}, ${name}` : greetingFor(hour);
 }

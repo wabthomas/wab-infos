@@ -272,6 +272,76 @@ export async function getMyDashboardStats(principal: import('./principal').RhPri
   return { presences: Number(result.rows[0]?.presences ?? 0), prestations: Number(result.rows[0]?.prestations ?? 0) };
 }
 
+/** Tâches du jour (Africa/Kinshasa) : pointage signé et déclaration de prestation soumise. */
+export async function getMyDailyTasks(principal: import('./principal').RhPrincipal, today: string): Promise<{ presence: boolean; prestation: boolean }> {
+  const result = await db().query(`SELECT
+    EXISTS(SELECT 1 FROM redaction_rh.attendance a WHERE a.collaborator_id=c.id AND a.work_date=$3::date AND a.check_in IS NOT NULL) AS presence,
+    EXISTS(SELECT 1 FROM redaction_rh.activity_submissions s WHERE s.collaborator_id=c.id AND s.activity_date=$3::date AND s.status<>'cancelled') AS prestation
+    FROM redaction_rh.collaborators c JOIN redaction_rh.account_links l ON l.collaborator_id=c.id
+    WHERE l.account_id=$1 AND l.account_email=$2 AND NOT c.archived`, [principal.id, principal.email, today]);
+  const row = result.rows[0] as { presence?: boolean; prestation?: boolean } | undefined;
+  return { presence: !!row?.presence, prestation: !!row?.prestation };
+}
+
+export interface MyPrestationMonthStats { total: number; approved: number; pending: number; byType: Array<{ type: string; total: number }> }
+
+/** Statistiques mensuelles des déclarations (hors annulées), par type d'émission et par statut. */
+export async function getMyPrestationMonthStats(principal: import('./principal').RhPrincipal, month: string): Promise<MyPrestationMonthStats> {
+  if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)) throw new RangeError('Mois invalide');
+  const last = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+  const result = await db().query(`SELECT s.type_emission AS type, s.status, count(*)::int AS count
+    FROM redaction_rh.activity_submissions s
+    JOIN redaction_rh.account_links l ON l.collaborator_id=s.collaborator_id
+    JOIN redaction_rh.collaborators c ON c.id=s.collaborator_id
+    WHERE l.account_id=$1 AND l.account_email=$2 AND NOT c.archived
+      AND s.activity_date BETWEEN $3::date AND $4::date AND s.status <> 'cancelled'
+    GROUP BY s.type_emission, s.status`, [principal.id, principal.email, `${month}-01`, `${month}-${String(last).padStart(2, '0')}`]);
+  const stats: MyPrestationMonthStats = { total: 0, approved: 0, pending: 0, byType: [] };
+  const byType = new Map<string, number>();
+  for (const row of result.rows as Array<{ type: string | null; status: string; count: number }>) {
+    stats.total += row.count;
+    if (row.status === 'approved') stats.approved += row.count;
+    else if (row.status === 'pending') stats.pending += row.count;
+    const key = row.type ?? 'non_precise';
+    byType.set(key, (byType.get(key) ?? 0) + row.count);
+  }
+  stats.byType = [...byType.entries()].map(([type, total]) => ({ type, total })).sort((a, b) => b.total - a.total || a.type.localeCompare(b.type));
+  return stats;
+}
+
+export interface MyPresenceMonthStats { days: number; complete: number; incomplete: number; weeks: Array<{ week: string; days: number }> }
+
+function weekStartOf(date: string): string {
+  const day = new Date(`${date}T00:00:00Z`);
+  const weekday = day.getUTCDay();
+  day.setUTCDate(day.getUTCDate() - (weekday === 0 ? 6 : weekday - 1));
+  return day.toISOString().slice(0, 10);
+}
+
+/** Statistiques mensuelles du pointage : jours signés, pointages complets/incomplets et jours par semaine. */
+export async function getMyPresenceMonthStats(principal: import('./principal').RhPrincipal, month: string): Promise<MyPresenceMonthStats> {
+  if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)) throw new RangeError('Mois invalide');
+  const last = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+  const result = await db().query(`SELECT to_char(a.work_date, 'YYYY-MM-DD') AS date,
+      (a.check_in IS NOT NULL) AS signed, (a.check_in IS NOT NULL AND a.check_out IS NOT NULL) AS complete
+    FROM redaction_rh.attendance a
+    JOIN redaction_rh.account_links l ON l.collaborator_id=a.collaborator_id
+    JOIN redaction_rh.collaborators c ON c.id=a.collaborator_id
+    WHERE l.account_id=$1 AND l.account_email=$2 AND NOT c.archived AND a.work_date BETWEEN $3::date AND $4::date`,
+  [principal.id, principal.email, `${month}-01`, `${month}-${String(last).padStart(2, '0')}`]);
+  const stats: MyPresenceMonthStats = { days: 0, complete: 0, incomplete: 0, weeks: [] };
+  const weeks = new Map<string, number>();
+  for (const row of result.rows as Array<{ date: string; signed: boolean; complete: boolean }>) {
+    if (!row.signed) continue;
+    stats.days += 1;
+    if (row.complete) stats.complete += 1; else stats.incomplete += 1;
+    const week = weekStartOf(row.date);
+    weeks.set(week, (weeks.get(week) ?? 0) + 1);
+  }
+  stats.weeks = [...weeks.entries()].map(([week, days]) => ({ week, days })).sort((a, b) => a.week.localeCompare(b.week));
+  return stats;
+}
+
 /** Une seule requête réévalue l'appartenance au dossier pour toute lecture. */
 export async function listMyAbsences(principal: import('./principal').RhPrincipal): Promise<import('./absences').Absence[]> {
   const result = await db().query(`SELECT a.id, a.collaborator_id AS "collaboratorId", to_char(a.start_date, 'YYYY-MM-DD') AS "startDate", to_char(a.end_date, 'YYYY-MM-DD') AS "endDate", a.category, a.status, a.decision_note AS "decisionNote", a.version FROM redaction_rh.absence_requests a JOIN redaction_rh.collaborators c ON c.id=a.collaborator_id JOIN redaction_rh.account_links l ON l.collaborator_id=c.id WHERE l.account_id=$1 AND l.account_email=$2 AND NOT c.archived ORDER BY a.start_date DESC, a.id LIMIT 500`, [principal.id, principal.email]);

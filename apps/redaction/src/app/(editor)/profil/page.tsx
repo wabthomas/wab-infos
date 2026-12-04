@@ -34,7 +34,7 @@ type Tone = keyof typeof TONES;
 function AccountSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section aria-label={title}>
-      <h2 className="mb-2 px-2 text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">{title}</h2>
+      <h2 className="mb-2 px-2 text-[13px] font-bold text-muted-foreground">{title}</h2>
       <ul className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">{children}</ul>
     </section>
   );
