@@ -99,12 +99,14 @@ export function CvWorkspace(props: {
     try {
       if (!id) { setWorkspace(null); return; }
       const response = await fetch(`/api/redaction/rh/cv/${id}`);
-      const data = await response.json() as { workspace?: CvWorkspaceData; error?: string };
-      if (!response.ok || !data.workspace) { setError(data.error ?? 'Chargement impossible.'); setWorkspace(null); return; }
+      const raw = await response.text();
+      let data: { workspace?: CvWorkspaceData; error?: string } = {};
+      try { data = JSON.parse(raw) as typeof data; } catch { setError(`Chargement impossible (${response.status}).`); setWorkspace(null); return; }
+      if (!response.ok || !data.workspace) { setError(data.error ?? `Chargement impossible (${response.status}).`); setWorkspace(null); return; }
       setWorkspace(data.workspace);
       contentRef.current = { content: data.workspace.document.content, settings: data.workspace.document.settings, version: data.workspace.document.version };
       setSaveState('idle');
-    } catch { setError('Chargement impossible.'); setWorkspace(null); }
+    } catch (cause) { setError(cause instanceof Error ? `Chargement impossible (${cause.message.slice(0, 160)}).` : 'Chargement impossible (réseau).'); setWorkspace(null); }
     finally { setLoading(false); }
   }, []);
 

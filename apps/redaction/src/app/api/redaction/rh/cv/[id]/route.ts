@@ -16,7 +16,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const workspace = await getCvWorkspace(principal, id);
     if (!workspace) return json({ error: 'CV introuvable.' }, 404);
     return json(workspace);
-  } catch (error) { return handleError(error); }
+  } catch (error) { console.error('[cv] GET workspace', error); return handleError(error); }
 }
 
 /** Enregistrement automatique du brouillon, avec contrôle de version optimiste. */
