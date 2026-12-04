@@ -101,8 +101,8 @@ export function CvWorkspace(props: {
       const response = await fetch(`/api/redaction/rh/cv/${id}`);
       const raw = await response.text();
       let data: { workspace?: CvWorkspaceData; error?: string } = {};
-      try { data = JSON.parse(raw) as typeof data; } catch { setError(`Chargement impossible (${response.status}).`); setWorkspace(null); return; }
-      if (!response.ok || !data.workspace) { setError(data.error ?? `Chargement impossible (${response.status}).`); setWorkspace(null); return; }
+      try { data = JSON.parse(raw) as typeof data; } catch { setError(`Chargement impossible (${response.status}, ${response.headers.get('content-type') || 'sans type'}, ${raw.length} octets : ${raw.slice(0, 120)}).`); setWorkspace(null); return; }
+      if (!response.ok || !data.workspace) { setError(`${data.error ?? 'Réponse sans espace de travail'} (${response.status}, ${raw.length} octets : ${raw.slice(0, 120)})`); setWorkspace(null); return; }
       setWorkspace(data.workspace);
       contentRef.current = { content: data.workspace.document.content, settings: data.workspace.document.settings, version: data.workspace.document.version };
       setSaveState('idle');
