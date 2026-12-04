@@ -596,7 +596,7 @@ function DesktopTopbar({
     ? { title: 'Espace RH', eyebrow: 'Ressources humaines' }
     : getDesktopPageTitle(pathname);
   return (
-    <header className="redaction-desktop-topbar hidden h-16 shrink-0 items-center gap-4 border-b border-border bg-card/80 px-6 backdrop-blur supports-[backdrop-filter]:bg-card/70 lg:flex">
+    <header className="redaction-desktop-topbar relative z-40 hidden h-16 shrink-0 items-center gap-4 border-b border-border bg-card/80 px-6 backdrop-blur supports-[backdrop-filter]:bg-card/70 lg:flex">
       {!rhOnly && <button
         type="button"
         onClick={onToggleSidebar}
