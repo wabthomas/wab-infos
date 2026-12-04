@@ -53,6 +53,13 @@ export const ORGANIZATION_ASSETS = {
   orangeMoney: { key: 'payout-logo-orange', label: 'Logo Orange Money', hint: 'Icône affichée sur les moyens de retrait.' },
   africellMoney: { key: 'payout-logo-africell', label: 'Logo Africell Money', hint: 'Icône affichée sur les moyens de retrait.' },
   otherMoney: { key: 'payout-logo-autre', label: 'Logo Mobile Money (autre)', hint: 'Icône affichée sur les moyens de retrait.' },
+  rawbankLogo: { key: 'payout-logo-bank-rawbank', label: 'Logo Rawbank', hint: 'Icône affichée sur les moyens de retrait.' },
+  equityLogo: { key: 'payout-logo-bank-equity', label: 'Logo Equity BCDC', hint: 'Icône affichée sur les moyens de retrait.' },
+  tmbLogo: { key: 'payout-logo-bank-tmb', label: 'Logo TMB', hint: 'Icône affichée sur les moyens de retrait.' },
+  fbnLogo: { key: 'payout-logo-bank-fbn', label: 'Logo FBNBank', hint: 'Icône affichée sur les moyens de retrait.' },
+  accessLogo: { key: 'payout-logo-bank-access', label: 'Logo Access Bank', hint: 'Icône affichée sur les moyens de retrait.' },
+  standardLogo: { key: 'payout-logo-bank-standard', label: 'Logo Standard Bank', hint: 'Icône affichée sur les moyens de retrait.' },
+  otherBankLogo: { key: 'payout-logo-bank-autre', label: 'Logo Banque (autre)', hint: 'Icône affichée sur les moyens de retrait.' },
 } as const;
 
 export type OrganizationAssetKey = typeof ORGANIZATION_ASSETS[keyof typeof ORGANIZATION_ASSETS]['key'];

@@ -2,7 +2,6 @@
 import { useRhNotice } from './use-rh-notice';
 
 import { useEffect, useState } from 'react';
-import { MOBILE_MONEY_PROVIDERS as logoProviders } from '@/lib/redaction/rh/payouts';
 import { Landmark, PlusCircle, WalletCards, X, Loader2 } from 'lucide-react';
 import { RhFormModal } from './rh-form-modal';
 import { fetchRedaction } from '@/lib/redaction/public-path';
@@ -38,12 +37,16 @@ export function PayoutMethods() {
   const [logos, setLogos] = useState<Record<string, string>>({});
   useEffect(() => {
     let active = true;
-    void Promise.all(logoProviders.map(async (entry) => {
-      const res = await fetchRedaction(`/api/redaction/rh/organisation/assets/payout-logo-${entry.value}`, { cache: 'no-store' });
-      if (!res.ok) return null;
-      const data = await res.json();
-      return data.asset ? [entry.value, data.asset] as const : null;
-    })).then((entries) => { if (active) setLogos(Object.fromEntries(entries.filter((entry): entry is readonly [string, string] => entry !== null))); }).catch(() => undefined);
+    const logoKey = (kind: PayoutKind, provider: string) => kind === 'bank' ? `payout-logo-bank-${provider}` : `payout-logo-${provider}`;
+    const entries = [...MOBILE_MONEY_PROVIDERS.map((entry) => ({ key: `mobile_money:${entry.value}`, asset: logoKey('mobile_money', entry.value) })), ...BANK_PROVIDERS.map((entry) => ({ key: `bank:${entry.value}`, asset: logoKey('bank', entry.value) }))];
+    void Promise.all(entries.map(async (entry) => {
+      try {
+        const res = await fetchRedaction(`/api/redaction/rh/organisation/assets/${entry.asset}`, { cache: 'no-store' });
+        if (!res.ok) return null;
+        const data = await res.json().catch(() => null);
+        return data?.asset ? [entry.key, data.asset] as const : null;
+      } catch { return null; }
+    })).then((loaded) => { if (active) setLogos(Object.fromEntries(loaded.filter((entry): entry is readonly [string, string] => entry !== null))); }).catch(() => undefined);
     return () => { active = false; };
   }, []);
 
@@ -180,10 +183,10 @@ export function PayoutMethods() {
               >
                 <div className="flex items-center gap-3">
                   <span
-                    className="flex h-9 w-9 items-center justify-center rounded-lg text-[10px] font-bold text-white"
+                    className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-lg text-[10px] font-bold text-white"
                     style={{ backgroundColor: providerColor(method.kind, method.provider) }}
                   >
-                    {method.kind === 'mobile_money' && logos[method.provider] ? <img src={logos[method.provider]} alt="" className="h-full w-full rounded-lg object-contain" /> : providerShort(method.kind, method.provider)}
+                    {logos[`${method.kind}:${method.provider}`] ? <img src={logos[`${method.kind}:${method.provider}`]} alt="" className="h-full w-full rounded-lg object-contain" /> : providerShort(method.kind, method.provider)}
                   </span>
                   <div>
                     <p className="text-sm font-semibold">
@@ -232,17 +235,20 @@ export function PayoutMethods() {
           </label>
           <label className="text-sm">
             Opérateur / banque
-            <select
-              value={provider}
-              onChange={(event) => setProvider(event.target.value)}
-              className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2"
-            >
-              {providersFor(kind).map((entry) => (
-                <option key={entry.value} value={entry.value}>
-                  {entry.label}
-                </option>
-              ))}
-            </select>
+            <span className="mt-1 flex items-center gap-2">
+              <select
+                value={provider}
+                onChange={(event) => setProvider(event.target.value)}
+                className="block w-full rounded-lg border border-border bg-background px-3 py-2"
+              >
+                {providersFor(kind).map((entry) => (
+                  <option key={entry.value} value={entry.value}>
+                    {entry.label}
+                  </option>
+                ))}
+              </select>
+              {logos[`${kind}:${provider}`] && <img src={logos[`${kind}:${provider}`]} alt="" className="h-9 w-9 shrink-0 rounded-lg border border-border bg-white object-contain p-0.5" />}
+            </span>
           </label>
           <label className="text-sm">
             Nom du titulaire

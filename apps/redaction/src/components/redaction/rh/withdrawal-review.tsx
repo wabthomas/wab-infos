@@ -304,7 +304,7 @@ export function WithdrawalReview({
           <ul className="space-y-2">
             {queue.map((item) => <RhQueueCard key={item.id} person={item}
               title={showAmounts ? formatMinorUnits(BigInt(item.amountMinor), item.currency) : `•••••• ${item.currency}`}
-              detail={`${methods[item.method]} · demandé le ${new Date(item.createdAt).toLocaleDateString('fr-FR', { timeZone: 'Africa/Kinshasa' })}`}
+              detail={`${methods[item.method]}${item.payoutLabel ? ` · ${repairLegacyMojibake(item.payoutLabel)}` : ''} · demandé le ${new Date(item.createdAt).toLocaleDateString('fr-FR', { timeZone: 'Africa/Kinshasa' })}`}
               status={{ label: labels[item.status], tone: item.status === 'pending' ? 'amber' : 'green' }} onOpen={() => openFromQueue(item)} />)}
           </ul>
           {queue.length >= QUEUE_LIMIT && <p className="mt-2 text-xs text-muted-foreground">Les {QUEUE_LIMIT} retraits les plus anciens sont affichés.</p>}

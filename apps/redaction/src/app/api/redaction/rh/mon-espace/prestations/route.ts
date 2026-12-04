@@ -1,9 +1,10 @@
 import { parseHistoryQuery } from '@/lib/redaction/rh/personal-history';
 import { offlineRecordedAt } from '@/lib/redaction/rh/offline-time';
 import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
-import { getMyCollaborator, listMySubmissions, createMySubmission, cancelMySubmission } from '@/lib/redaction/rh/database';
+import { getMyCollaborator, listMySubmissions, createMySubmission, cancelMySubmission, updateMySubmissionType } from '@/lib/redaction/rh/database';
 import { isUuid, kinshasaToday } from '@/lib/redaction/rh/activities';
 import { validateSubmission } from '@/lib/redaction/rh/submissions';
+import { parseEmissionType } from '@/lib/redaction/rh/emission-types';
 import { json, handleError, readBody, validOrigin } from '@/lib/redaction/rh/api';
 export const dynamic = 'force-dynamic';
 
@@ -40,7 +41,14 @@ export async function PATCH(request: Request) {
     let body: unknown; try { body = await readBody(request); } catch { return json({ error: 'Requête invalide.' }, 400); }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'Requête invalide.' }, 400);
     const data = body as Record<string, unknown>;
-    if (data.action !== 'cancel' || !isUuid(data.id) || !Number.isSafeInteger(data.version) || Number(data.version) < 1) return json({ error: 'Requête invalide.' }, 400);
+    if (!isUuid(data.id) || !Number.isSafeInteger(data.version) || Number(data.version) < 1) return json({ error: 'Requête invalide.' }, 400);
+    if (data.action === 'set_type') {
+      const typeEmission = parseEmissionType(data.typeEmission);
+      if (typeEmission === undefined) return json({ error: 'Type d’émission inconnu.' }, 400);
+      if (!(await updateMySubmissionType(principal, data.id, Number(data.version), typeEmission))) return json({ error: 'Déclaration introuvable, modifiée ou déjà validée. Actualisez la page.' }, 409);
+      return json({ ok: true });
+    }
+    if (data.action !== 'cancel') return json({ error: 'Requête invalide.' }, 400);
     if (!(await cancelMySubmission(principal, data.id, Number(data.version)))) return json({ error: 'Déclaration introuvable, modifiée ou non annulable. Actualisez la page.' }, 409);
     return json({ ok: true });
   } catch (error) { return handleError(error); }

@@ -33,12 +33,16 @@ export function OrganizationSettings() {
   const [notice, setNotice] = useRhNotice('success');
   const [libraryFor, setLibraryFor] = useState<OrganizationAssetKey | null>(null);
 
+  async function readJson(response: Response): Promise<Record<string, unknown> | null> {
+    try { return await response.json() as Record<string, unknown>; } catch { return null; }
+  }
+
   async function loadAsset(key: string) {
     try {
       const response = await fetchRedaction(`/api/redaction/rh/organisation/assets/${key}`, { cache: 'no-store' });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Lecture impossible.');
-      setAssets((current) => ({ ...current, [key]: { data: data.asset ?? null, busy: false, error: '' } }));
+      const data = await readJson(response);
+      if (!response.ok || !data) throw new Error(typeof data?.error === 'string' ? data.error : response.ok ? 'Lecture impossible.' : `Lecture impossible (réponse du serveur invalide, HTTP ${response.status}).`);
+      setAssets((current) => ({ ...current, [key]: { data: (data.asset as string | null) ?? null, busy: false, error: '' } }));
     } catch (cause) {
       setAssets((current) => ({ ...current, [key]: { data: current[key]?.data ?? null, busy: false, error: cause instanceof Error ? cause.message : 'Lecture impossible.' } }));
     }
@@ -48,9 +52,9 @@ export function OrganizationSettings() {
     let active = true;
     fetchRedaction('/api/redaction/rh/organisation', { cache: 'no-store' })
       .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'Paramètres indisponibles.');
-        if (active) setSettings({ ...DEFAULT_ORGANIZATION_SETTINGS, ...data.settings });
+        const data = await readJson(response);
+        if (!response.ok || !data) throw new Error(typeof data?.error === 'string' ? data.error : 'Paramètres indisponibles (réponse du serveur invalide).');
+        if (active) setSettings({ ...DEFAULT_ORGANIZATION_SETTINGS, ...(data.settings as object) });
       })
       .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : 'Paramètres indisponibles.'); })
       .finally(() => { if (active) setLoading(false); });
@@ -70,8 +74,8 @@ export function OrganizationSettings() {
       const response = await fetchRedaction('/api/redaction/rh/organisation', {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Enregistrement impossible.');
+      const data = await readJson(response);
+      if (!response.ok || !data) throw new Error(typeof data?.error === 'string' ? data.error : 'Enregistrement impossible (réponse du serveur invalide).');
       setNotice('Les paramètres de l’entreprise ont été enregistrés.');
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Enregistrement impossible.'); }
     finally { setSaving(false); }
@@ -89,8 +93,8 @@ export function OrganizationSettings() {
     const form = new FormData(); form.set('file', file);
     try {
       const response = await fetchRedaction(`/api/redaction/rh/organisation/assets/${key}`, { method: 'POST', body: form });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Téléversement impossible.');
+      const data = await readJson(response);
+      if (!response.ok || !data) throw new Error(typeof data?.error === 'string' ? data.error : 'Téléversement impossible (réponse du serveur invalide).');
       await loadAsset(key); setNotice('Élément visuel enregistré.');
     } catch (cause) {
       setAssets((current) => ({ ...current, [key]: { data: current[key]?.data ?? null, busy: false, error: cause instanceof Error ? cause.message : 'Téléversement impossible.' } }));
@@ -126,8 +130,8 @@ export function OrganizationSettings() {
     setAssets((current) => ({ ...current, [key]: { data: current[key]?.data ?? null, busy: true, error: '' } }));
     try {
       const response = await fetchRedaction(`/api/redaction/rh/organisation/assets/${key}`, { method: 'DELETE' });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Suppression impossible.');
+      const data = await readJson(response);
+      if (!response.ok || !data) throw new Error(typeof data?.error === 'string' ? data.error : 'Suppression impossible (réponse du serveur invalide).');
       setAssets((current) => ({ ...current, [key]: { data: null, busy: false, error: '' } }));
       toast.success('Visuel retiré.');
     } catch (cause) {

@@ -27,9 +27,11 @@ export type QueueSubmission = Submission & QueuePerson;
 /**
  * Retrait à traiter (en attente ou approuvé, pas encore payé). Volontairement **sans** coordonnées
  * de paiement : elles restent dans le dossier du collaborateur, réservées au droit finance_manage.
+ * Seul le libellé masqué du moyen choisi (« Airtel Money · •••• 0001 ») est projeté.
  */
 export interface QueueWithdrawal extends QueuePerson {
   id: string; currency: 'USD' | 'CDF'; amountMinor: string; method: 'mobile_money' | 'virement' | 'especes' | 'autre';
+  payoutLabel: string | null;
   status: 'pending' | 'approved'; createdAt: string;
 }
 /** Ancre d’une demande de retrait dans le dossier du collaborateur (ouverture depuis la file). */

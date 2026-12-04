@@ -120,7 +120,7 @@ export function MySubmissions({ today, owner = '', youtubeEnabled = false }: { t
       if (!response.ok) { if (method === 'POST' && [502, 503, 504].includes(response.status)) throw new TypeError('Server unavailable'); throw new Error(data.error || 'Opération impossible.'); }
       if (method === 'POST') voice.speak('submission');
       if (method === 'POST') { setDate(''); setDescription(''); setTypeEmission(''); setVideoRole(''); setVideoUrl(''); setFormOpen(false); }
-      setMessage(method === 'POST' ? 'Déclaration transmise à l’administrateur.' : 'Déclaration annulée.'); setPage(1); setReload((n) => n + 1);
+      setMessage(method === 'POST' ? 'Déclaration transmise à l’administrateur.' : (body as { action?: string }).action === 'set_type' ? 'Type d’émission enregistré.' : 'Déclaration annulée.'); setPage(1); setReload((n) => n + 1);
     } catch (e) { if (method === 'POST' && e instanceof TypeError) await saveOffline(offlinePayload as SubmissionInput & { clientId: string; recordedAt: string }); else setError(e instanceof Error ? e.message : 'Opération impossible.'); }
     finally { setBusy(false); }
   }
@@ -204,7 +204,16 @@ export function MySubmissions({ today, owner = '', youtubeEnabled = false }: { t
       {items.length === 0 && !error && <p className="text-sm text-muted-foreground">Aucune prestation pour cette période.</p>}
       {items.map((item) => <article key={item.id} className="rounded-xl border border-border bg-background p-3.5 text-sm shadow-sm sm:p-4">
         <div className="flex items-start justify-between gap-2"><time dateTime={item.date} className="inline-flex items-center gap-1.5 font-semibold tabular-nums">{item.status === 'approved' ? <CircleCheck aria-label="Prestation validée" className="h-4 w-4 text-emerald-600" /> : <CircleHelp aria-label="Prestation non validée" className={`h-4 w-4 ${item.status === 'rejected' ? 'text-rose-600' : 'text-amber-600'}`} />}{new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${item.date}T12:00:00Z`))}</time><span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${statusStyles[item.status]}`}>{labels[item.status]}</span></div>
-        {item.typeEmission && <p className="mt-1.5"><span className="inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">{emissionTypeLabel(item.typeEmission) || item.typeEmission}</span></p>}
+        {item.status === 'pending' ? (
+          <p className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">Type d’émission
+            <select aria-label={`Type d’émission de la prestation du ${item.date}`} defaultValue={item.typeEmission ?? ''} disabled={busy}
+              onChange={(event) => void send('PATCH', { action: 'set_type', id: item.id, version: item.version, typeEmission: event.target.value || null })}
+              className="rounded-lg border border-border bg-background px-2 py-1 text-xs font-semibold text-foreground">
+              <option value="">Non précisé</option>
+              {EMISSION_TYPES.map((type) => <option key={type} value={type}>{EMISSION_TYPE_LABELS[type]}</option>)}
+            </select>
+          </p>
+        ) : item.typeEmission && <p className="mt-1.5"><span className="inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">{emissionTypeLabel(item.typeEmission) || item.typeEmission}</span></p>}
         <p className="mt-2 whitespace-pre-wrap text-muted-foreground">{item.description || 'Aucune description.'}</p>
         {item.source === 'admin' && <p className="mt-1 inline-flex rounded-full bg-slate-500/10 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:text-slate-300">Saisie par l’administration</p>}
         {item.decisionNote && <p className="mt-1">Motif : {item.decisionNote}</p>}

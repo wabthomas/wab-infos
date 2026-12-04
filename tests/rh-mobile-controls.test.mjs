@@ -2,15 +2,19 @@ import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFile } from 'node:fs/promises';
 import { ORGANIZATION_ASSET_KEYS } from '../apps/redaction/src/lib/redaction/rh/organization.ts';
-import { MOBILE_MONEY_PROVIDERS } from '../apps/redaction/src/lib/redaction/rh/payouts.ts';
+import { BANK_PROVIDERS, MOBILE_MONEY_PROVIDERS } from '../apps/redaction/src/lib/redaction/rh/payouts.ts';
 
 async function source(path) {
   return readFile(new URL(`../apps/redaction/src/${path}`, import.meta.url), 'utf8');
 }
 
-test('logos Mobile Money : uniquement les opérateurs connus dans la liste blanche', () => {
+test('logos des moyens de paiement : opérateurs et banques connus dans la liste blanche', () => {
   const logoKeys = ORGANIZATION_ASSET_KEYS.filter((key) => key.startsWith('payout-logo-'));
-  assert.deepEqual(logoKeys.sort(), MOBILE_MONEY_PROVIDERS.map((item) => `payout-logo-${item.value}`).sort());
+  const expected = [
+    ...MOBILE_MONEY_PROVIDERS.map((item) => `payout-logo-${item.value}`),
+    ...BANK_PROVIDERS.map((item) => `payout-logo-bank-${item.value}`),
+  ];
+  assert.deepEqual(logoKeys.sort(), expected.sort());
   assert.ok(logoKeys.every((key) => key.length <= 40));
 });
 
