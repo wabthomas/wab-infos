@@ -389,10 +389,10 @@ export async function listPendingSubmissions(): Promise<import('./queues').Queue
 
 /**
  * File « À traiter » (révision 5b) : retraits en attente puis approuvés de toute l’équipe, plus anciens d’abord.
- * Aucune coordonnée de paiement n’est lue ici.
+ * Aucune coordonnée de paiement n’est lue ici : seul le libellé masqué du moyen choisi est projeté.
  */
 export async function listWithdrawalsToProcess(): Promise<import('./queues').QueueWithdrawal[]> {
-  const result = await db().query(`SELECT w.id, w.currency, w.amount_minor::text AS "amountMinor", w.method, w.status, w.created_at AS "createdAt", ${queuePersonColumns}
+  const result = await db().query(`SELECT w.id, w.currency, w.amount_minor::text AS "amountMinor", w.method, w.payout_label AS "payoutLabel", w.status, w.created_at AS "createdAt", ${queuePersonColumns}
     FROM redaction_rh.withdrawals w JOIN redaction_rh.collaborators c ON c.id=w.collaborator_id
     WHERE w.status IN ('pending','approved') AND NOT c.archived ORDER BY (w.status='pending') DESC, w.created_at ASC, w.id LIMIT ${QUEUE_LIMIT}`);
   return result.rows;
@@ -450,6 +450,7 @@ export async function createMySubmission(principal: import('./principal').RhPrin
     await client.query('INSERT INTO redaction_rh.audit_log (actor_email,action,collaborator_id,submission_id) VALUES ($1,$2,$3,$4)', [principal.email, 'submission_create', id, created.rows[0].id]);
     await queueManagementEvent(client, 'prestation', created.rows[0].id);
     await client.query('COMMIT');
+    void pushRhManagers('prestation');
     return created.rows[0];
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
@@ -488,6 +489,25 @@ export async function cancelMySubmission(principal: import('./principal').RhPrin
     const result = await client.query(`UPDATE redaction_rh.activity_submissions SET status='cancelled',version=version+1,updated_at=now() WHERE id=$1 AND collaborator_id=$2 AND version=$3 AND status='pending' RETURNING id`, [submissionId, id, version]);
     if (!result.rowCount) { await client.query('ROLLBACK'); return false; }
     await client.query('INSERT INTO redaction_rh.audit_log (actor_email,action,collaborator_id,submission_id) VALUES ($1,$2,$3,$4)', [principal.email, 'submission_cancel', id, submissionId]);
+    await client.query('COMMIT');
+    return true;
+  } catch (error) { await client.query('ROLLBACK'); throw error; }
+  finally { client.release(); }
+}
+
+/** Le collaborateur ajoute ou corrige le type d'émission d'une prestation encore en attente. */
+export async function updateMySubmissionType(principal: import('./principal').RhPrincipal, submissionId: string, version: number, typeEmission: import('./emission-types').EmissionType | null): Promise<boolean> {
+  const client = await db().connect();
+  try {
+    await client.query('BEGIN');
+    const person = await client.query(`SELECT c.id FROM redaction_rh.collaborators c JOIN redaction_rh.account_links l ON l.collaborator_id=c.id WHERE l.account_id=$1 AND l.account_email=$2 AND NOT c.archived FOR UPDATE OF c`, [principal.id, principal.email]);
+    if (!person.rowCount) { await client.query('ROLLBACK'); return false; }
+    const id = person.rows[0].id;
+    const linked = await client.query('SELECT 1 FROM redaction_rh.account_links WHERE collaborator_id=$1 AND account_id=$2 AND account_email=$3', [id, principal.id, principal.email]);
+    if (!linked.rowCount) { await client.query('ROLLBACK'); return false; }
+    const result = await client.query(`UPDATE redaction_rh.activity_submissions SET type_emission=$4,version=version+1,updated_at=now() WHERE id=$1 AND collaborator_id=$2 AND version=$3 AND status='pending' RETURNING id`, [submissionId, id, version, typeEmission]);
+    if (!result.rowCount) { await client.query('ROLLBACK'); return false; }
+    await client.query('INSERT INTO redaction_rh.audit_log (actor_email,action,collaborator_id,submission_id) VALUES ($1,$2,$3,$4)', [principal.email, 'submission_type_update', id, submissionId]);
     await client.query('COMMIT');
     return true;
   } catch (error) { await client.query('ROLLBACK'); throw error; }

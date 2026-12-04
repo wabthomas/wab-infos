@@ -93,7 +93,8 @@ test('5b : file des retraits — finance_read + drapeau, sans coordonnées de pa
   assert.match(body, /w\.status IN \('pending','approved'\) AND NOT c\.archived/);
   assert.match(body, /ORDER BY \(w\.status='pending'\) DESC, w\.created_at ASC/);
   assert.match(body, /LIMIT \$\{QUEUE_LIMIT\}/);
-  assert.doesNotMatch(body, /payout|destination|account_number/i, 'aucune coordonnée de paiement dans la file');
+  assert.match(body, /w\.payout_label AS "payoutLabel"/, 'le moyen choisi est visible via son libellé masqué');
+  assert.doesNotMatch(body, /account_number|account_name|adminPayoutDestinationSql|p\.kind|p\.provider/i, 'aucune coordonnée de paiement dans la file');
   const get = route.slice(route.indexOf('export async function GET'), route.indexOf('export async function PATCH'));
   assert.ok(get.indexOf("requireRhPermission('finance_read')") < get.indexOf('withdrawalsEnabled'));
   assert.ok(get.indexOf('withdrawalsEnabled') < get.indexOf('isQueueRequest'));

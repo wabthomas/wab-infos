@@ -17,7 +17,7 @@ import {
   type Withdrawal,
   type WithdrawalMethod,
 } from '@/lib/redaction/rh/withdrawals';
-import type { PayoutMethod } from '@/lib/redaction/rh/payouts';
+import { BANK_PROVIDERS, MOBILE_MONEY_PROVIDERS, type PayoutMethod } from '@/lib/redaction/rh/payouts';
 
 const endpoint = '/api/redaction/rh/mon-espace/retraits';
 const statuses = {
@@ -64,6 +64,7 @@ export function MyWithdrawals({
   const [balances, setBalances] = useState<Balance[]>([]);
   const [items, setItems] = useState<Withdrawal[]>([]);
   const [methods, setMethods] = useState<PayoutMethod[]>([]);
+  const [logos, setLogos] = useState<Record<string, string>>({});
   const [payoutMethodId, setPayoutMethodId] = useState('');
   const [currency, setCurrency] = useState<RhCurrency>(initialCurrency ?? 'USD');
   const [amount, setAmount] = useState('');
@@ -169,6 +170,23 @@ export function MyWithdrawals({
       .then(async response => { if (response.ok) setMethods((await response.json()).methods ?? []); }).catch(() => undefined); };
     window.addEventListener('rh-payouts-changed', refresh);
     return () => window.removeEventListener('rh-payouts-changed', refresh);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const entries = [
+      ...MOBILE_MONEY_PROVIDERS.map((entry) => ({ key: `mobile_money:${entry.value}`, asset: `payout-logo-${entry.value}` })),
+      ...BANK_PROVIDERS.map((entry) => ({ key: `bank:${entry.value}`, asset: `payout-logo-bank-${entry.value}` })),
+    ];
+    void Promise.all(entries.map(async (entry) => {
+      try {
+        const res = await fetchRedaction(`/api/redaction/rh/organisation/assets/${entry.asset}`, { cache: 'no-store' });
+        if (!res.ok) return null;
+        const data = await res.json().catch(() => null);
+        return data?.asset ? [entry.key, data.asset] as const : null;
+      } catch { return null; }
+    })).then((loaded) => { if (active) setLogos(Object.fromEntries(loaded.filter((entry): entry is readonly [string, string] => entry !== null))); }).catch(() => undefined);
+    return () => { active = false; };
   }, []);
 
   async function send(methodName: 'POST' | 'PATCH', body: unknown) {
@@ -474,12 +492,15 @@ export function MyWithdrawals({
                 </div>
               </fieldset>
               {payoutKindForWithdrawal(method) && <label className="min-w-0 text-sm font-semibold sm:col-span-2">Destination
-                <select disabled={busy} value={payoutMethodId} onChange={event => { setPayoutMethodId(event.target.value); key.current = null; }}
-                  className="mt-2 block min-h-12 w-full rounded-xl border border-border bg-background px-3 text-base font-normal outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                  <option value="">Non précisée</option>
-                  {methods.filter(entry => entry.active && entry.currency === currency && entry.kind === payoutKindForWithdrawal(method)).map(entry =>
-                    <option key={entry.id} value={entry.id}>{repairLegacyMojibake(entry.provider)} · {repairLegacyMojibake(entry.accountName)} · {entry.accountNumber.slice(-4).padStart(4, '•')}</option>)}
-                </select>
+                <span className="mt-2 flex items-center gap-2">
+                  <select disabled={busy} value={payoutMethodId} onChange={event => { setPayoutMethodId(event.target.value); key.current = null; }}
+                    className="block min-h-12 w-full rounded-xl border border-border bg-background px-3 text-base font-normal outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                    <option value="">Non précisée</option>
+                    {methods.filter(entry => entry.active && entry.currency === currency && entry.kind === payoutKindForWithdrawal(method)).map(entry =>
+                      <option key={entry.id} value={entry.id}>{repairLegacyMojibake(entry.provider)} · {repairLegacyMojibake(entry.accountName)} · {entry.accountNumber.slice(-4).padStart(4, '•')}</option>)}
+                  </select>
+                  {(() => { const selected = methods.find(entry => entry.id === payoutMethodId); const logo = selected ? logos[`${selected.kind}:${selected.provider}`] : undefined; return logo ? <img src={logo} alt="" className="h-10 w-10 shrink-0 rounded-xl border border-border bg-white object-contain p-0.5" /> : null; })()}
+                </span>
               </label>}
             </div>
           </div>

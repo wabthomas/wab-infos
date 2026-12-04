@@ -3,7 +3,6 @@ import { requireRedactionUser, isRedactionSuperAdmin } from '@/lib/redaction/str
 import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
 import { db } from '@/lib/redaction/rh/database';
 import { ORGANIZATION_ASSET_KEYS, type OrganizationAssetKey } from '@/lib/redaction/rh/organization';
-import sharp from 'sharp';
 import { getActiveSignatory } from '@/lib/redaction/rh/signatories';
 import { handleError, json, validOrigin } from '@/lib/redaction/rh/api';
 
@@ -35,6 +34,9 @@ async function decodeAsset(bytes: Buffer, mimeType: string): Promise<{ data: str
   let output = bytes;
   let type = mimeType;
   try {
+    // Import dynamique : si le module natif sharp est indisponible sur l'hébergement,
+    // la route continue de servir l'image d'origine au lieu de tomber en erreur 500.
+    const { default: sharp } = await import('sharp');
     const image = sharp(bytes, { limitInputPixels: 80_000_000 });
     const meta = await image.metadata();
     if (bytes.length > 300_000 || (meta.width ?? 0) > 1400) {
@@ -43,7 +45,7 @@ async function decodeAsset(bytes: Buffer, mimeType: string): Promise<{ data: str
         .toFormat(png ? 'png' : 'jpeg', { quality: 86 }).toBuffer();
       type = png ? 'image/png' : 'image/jpeg';
     }
-  } catch { /* format inattendu : servir l'original */ }
+  } catch { /* format inattendu ou sharp indisponible : servir l'original */ }
   return { data: `data:${type};base64,${output.toString('base64')}`, mimeType: type };
 }
 
