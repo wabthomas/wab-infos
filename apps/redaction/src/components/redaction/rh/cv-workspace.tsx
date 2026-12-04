@@ -253,6 +253,16 @@ export function CvWorkspace(props: {
     updateContent({ sections: content.sections.map((section) => section.id !== sectionId ? section : ({ ...section, entries: section.entries.filter((entry) => entry.id !== entryId) })) });
   }
 
+  function moveSection(sectionId: string, direction: -1 | 1) {
+    if (!content) return;
+    const index = content.sections.findIndex((section) => section.id === sectionId);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= content.sections.length) return;
+    const sections = [...content.sections];
+    [sections[index], sections[target]] = [sections[target], sections[index]];
+    updateContent({ sections });
+  }
+
   function addCustomSection() {
     if (!content || !newSectionKind) return;
     const title = DEFAULT_TITLES[newSectionKind] ?? 'Section';
@@ -292,7 +302,7 @@ export function CvWorkspace(props: {
     setSubmitting(false);
     const response = await fetch('/api/redaction/rh/cv/signature', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode, png, text }),
+      body: JSON.stringify({ mode, image: png, text }),
     });
     if (response.ok) window.location.reload();
     else setError('Signature non enregistrée.');
@@ -348,9 +358,14 @@ export function CvWorkspace(props: {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           version,
-          signatureMode: overview.signature?.mode ?? 'texte',
-          signaturePlace: signaturePlace || '',
-          declarationAccepted,
+          certify: declarationAccepted,
+          place: signaturePlace || workspace?.identity.city || 'Kinshasa',
+          date: kinshasaToday(),
+          signature: {
+            mode: overview.signature?.mode ?? 'texte',
+            image: overview.signature?.dataUrl ?? null,
+            text: overview.signature?.text ?? null,
+          },
         }),
       });
       const data = await response.json() as { versionId?: string; error?: string };
@@ -476,7 +491,7 @@ export function CvWorkspace(props: {
                 <ul className="mt-1 list-inside list-disc space-y-0.5">{coherence.map((note, index) => <li key={index}>{note.message}</li>)}</ul>
               </div>}
 
-              {content.sections.map((section) => {
+              {content.sections.map((section, sectionIndex) => {
                 const isCollapsed = collapsed[section.id] ?? true;
                 const sectionTitle = section.title || DEFAULT_TITLES[section.kind] || 'Section';
                 return (
@@ -492,6 +507,14 @@ export function CvWorkspace(props: {
                         {section.visible === false && <span className="text-[11px] text-muted-foreground">(masquée)</span>}
                       </button>
                       {!readOnly && <div className="flex gap-1">
+                        <button type="button" aria-label="Monter la section" title="Monter la section" disabled={sectionIndex === 0}
+                          onClick={() => moveSection(section.id, -1)} className="rounded-lg border border-border p-1.5 text-muted-foreground disabled:opacity-30">
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </button>
+                        <button type="button" aria-label="Descendre la section" title="Descendre la section" disabled={sectionIndex === content.sections.length - 1}
+                          onClick={() => moveSection(section.id, 1)} className="rounded-lg border border-border p-1.5 text-muted-foreground disabled:opacity-30">
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </button>
                         <button type="button" aria-label={section.visible === false ? 'Afficher la section' : 'Masquer la section'} title={section.visible === false ? 'Afficher' : 'Masquer'}
                           onClick={() => patchSection(section.id, { visible: !section.visible })} className="rounded-lg border border-border p-1.5 text-muted-foreground">
                           {section.visible === false ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}

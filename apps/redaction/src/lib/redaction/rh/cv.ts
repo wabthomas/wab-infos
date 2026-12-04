@@ -104,7 +104,7 @@ export const CV_SECTION_SHAPES: Record<CvSectionKind, SectionShape> = {
   benevolat: { title: 'role', subtitle: true, dates: true, text: true, entries: true },
   interets: { title: 'interet', text: true, entries: true },
   liens: { title: 'libelle', link: 'url', entries: true },
-  declaration: { entries: false },
+  declaration: { text: true, entries: true },
   personnalisee: { title: 'libre', subtitle: true, dates: true, location: true, link: 'url', text: true, entries: true },
 };
 
@@ -349,7 +349,7 @@ export function defaultCvContent(newId: () => string, language: 'fr' | 'en' = 'f
   return {
     sections: DEFAULT_CV_SECTION_ORDER.map((kind) => ({
       id: newId(), kind, title: '', visible: true,
-      entries: kind === 'declaration' ? [] : [emptyEntry(newId())],
+      entries: [emptyEntry(newId())],
     })),
   };
 }
