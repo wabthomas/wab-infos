@@ -49,6 +49,7 @@ export function CvWorkspace(props: {
   const [submitting, setSubmitting] = useState(false);
   const [tab, setTab] = useState<Tab>('contenu');
   const [showPreview, setShowPreview] = useState(true);
+  const [signature, setSignature] = useState(overview.signature);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [dragging, setDragging] = useState<string | null>(null);
   const [aiEnabled, setAiEnabled] = useState(false);
@@ -85,11 +86,11 @@ export function CvWorkspace(props: {
       content, settings,
       language: document.language,
       kind: document.kind,
-      signature: overview.signature ? { mode: overview.signature.mode, image: overview.signature.dataUrl, text: overview.signature.text, place: signaturePlace || 'Kinshasa', date: kinshasaToday() } : null,
+      signature: signature ? { mode: signature.mode, image: signature.dataUrl, text: signature.text, place: signaturePlace || 'Kinshasa', date: kinshasaToday() } : null,
       footer: { kind: document.kind, status: document.status === 'soumis' ? 'soumis' : 'brouillon', reference: null, validatedLabel: null, qr: null },
       organization,
     });
-  }, [content, document, settings, workspace?.identity, overview.signature, signaturePlace, organization]);
+  }, [content, document, settings, workspace?.identity, signature, signaturePlace, organization]);
 
   const coherence = useMemo(() => (content ? cvCoherenceNotes(content) : []), [content]);
   const completeness = workspace?.completeness ?? null;
@@ -298,14 +299,20 @@ export function CvWorkspace(props: {
 
   // ------------------------------------------------------------------ Signature
   async function saveSignature(mode: 'dessin' | 'import' | 'texte', png: string | null, text: string) {
-    setSignatureDraft(null);
     setSubmitting(false);
-    const response = await fetch('/api/redaction/rh/cv/signature', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode, image: png, text }),
-    });
-    if (response.ok) window.location.reload();
-    else setError('Signature non enregistrée.');
+    try {
+      const response = await fetch('/api/redaction/rh/cv/signature', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode, image: png, text }),
+      });
+      const data = await response.json() as { signature?: typeof signature; error?: string };
+      if (!response.ok) { setError(data.error ?? 'Signature non enregistrée.'); return; }
+      setSignature(data.signature ?? null);
+      setSignatureDraft(null);
+      setError(null);
+    } catch {
+      setError('Signature non enregistrée.');
+    }
   }
 
   // ------------------------------------------------------------------ Pièces justificatives
@@ -362,9 +369,9 @@ export function CvWorkspace(props: {
           place: signaturePlace || workspace?.identity.city || 'Kinshasa',
           date: kinshasaToday(),
           signature: {
-            mode: overview.signature?.mode ?? 'texte',
-            image: overview.signature?.dataUrl ?? null,
-            text: overview.signature?.text ?? null,
+            mode: signature?.mode ?? 'texte',
+            image: signature?.dataUrl ?? null,
+            text: signature?.text ?? null,
           },
         }),
       });
@@ -379,7 +386,7 @@ export function CvWorkspace(props: {
 
   // ------------------------------------------------------------------ Rendu
   const activeAdmin = document?.kind === 'administratif';
-  const canSubmit = Boolean(document && overview.signature && activeAdmin && !readOnly);
+  const canSubmit = Boolean(document && signature && activeAdmin && !readOnly);
   const isDirty = saveState === 'stale';
 
   return (
@@ -640,21 +647,21 @@ export function CvWorkspace(props: {
               <h3 className="text-sm font-bold">Signature manuscrite</h3>
               {readOnly ? (
                 <p className="text-sm text-muted-foreground">Signature du document : mode « {workspace.signature?.mode ?? '—'} », enregistrée le {workspace.signature?.updatedAt ?? '—'}.</p>
-              ) : overview.signature ? (
+              ) : signature ? (
                 <div className="flex flex-wrap items-center gap-3">
-                  {overview.signature.dataUrl
+                  {signature.dataUrl
                     // eslint-disable-next-line @next/next/no-img-element
-                    ? <img src={overview.signature.dataUrl} alt="Ma signature enregistrée" className="max-h-24 rounded-xl border border-border bg-white object-contain p-2" />
-                    : <p className="rounded-xl border border-border bg-white px-4 py-3 font-serif italic">{overview.signature.text}</p>}
+                    ? <img src={signature.dataUrl} alt="Ma signature enregistrée" className="max-h-24 rounded-xl border border-border bg-white object-contain p-2" />
+                    : <p className="rounded-xl border border-border bg-white px-4 py-3 font-serif italic">{signature.text}</p>}
                   <div className="text-xs text-muted-foreground">
-                    <p>Mode : {overview.signature.mode === 'dessin' ? 'dessin' : overview.signature.mode === 'import' ? 'photo importée' : 'nom dactylographié'}</p>
+                    <p>Mode : {signature.mode === 'dessin' ? 'dessin' : signature.mode === 'import' ? 'photo importée' : 'nom dactylographié'}</p>
                     <p className="mt-1">Réutilisée dans tous vos CV. Jamais appliquée automatiquement à vos contrats.</p>
                   </div>
                 </div>
               ) : <p className="text-sm text-muted-foreground">Aucune signature enregistrée. Dessinez, importez une photo (détourage automatique sur nos serveurs) ou dactylographiez votre nom en écriture manuscrite.</p>}
               {!readOnly && !signatureOpen && <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => setSignatureDraft({ mode: 'dessin', png: null, text: '' })} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold">
-                  <PenLine className="h-4 w-4" /> {overview.signature ? 'Remplacer' : 'Dessiner'}</button>
+                  <PenLine className="h-4 w-4" /> {signature ? 'Remplacer' : 'Dessiner'}</button>
                 <button type="button" onClick={() => setSignatureDraft({ mode: 'import', png: null, text: '' })} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold">
                   <ImageIcon className="h-4 w-4" /> Importer une photo</button>
                 <button type="button" onClick={() => setSignatureDraft({ mode: 'texte', png: null, text: '' })} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold">
@@ -739,10 +746,10 @@ export function CvWorkspace(props: {
                   </p>
                   <label className="block text-xs">
                     <span className="font-semibold text-muted-foreground">Signature</span>
-                    <span className="mt-1 block">{overview.signature?.dataUrl
+                    <span className="mt-1 block">{signature?.dataUrl
                       // eslint-disable-next-line @next/next/no-img-element
-                      ? <img src={overview.signature.dataUrl} alt="Signature" className="max-h-16 rounded-lg border border-border bg-white object-contain p-1" />
-                      : overview.signature ? <span className="font-serif italic">{overview.signature.text}</span>
+                      ? <img src={signature.dataUrl} alt="Signature" className="max-h-16 rounded-lg border border-border bg-white object-contain p-1" />
+                      : signature ? <span className="font-serif italic">{signature.text}</span>
                       : <em className="text-red-700">Aucune signature enregistrée — enregistrez-en une avant de soumettre.</em>}</span>
                   </label>
                   <label className="block text-xs">
@@ -760,7 +767,7 @@ export function CvWorkspace(props: {
                       {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Soumettre signée</button>
                     <button type="button" onClick={() => setShowSubmit(false)} className="rounded-xl border border-border px-3 py-2 text-sm">Annuler</button>
                   </div>
-                  {!overview.signature && <p className="text-xs text-muted-foreground">Enregistrez d&apos;abord une signature (onglet Signature).</p>}
+                  {!signature && <p className="text-xs text-muted-foreground">Enregistrez d&apos;abord une signature (onglet Signature).</p>}
                 </div>
               ) : (
                 <button type="button" disabled={!canSubmit} onClick={() => setShowSubmit(true)}
