@@ -48,6 +48,7 @@ export function CvWorkspace(props: {
   const [saveState, setSaveState] = useState<'idle' | 'saved' | 'stale' | 'error'>('idle');
   const [submitting, setSubmitting] = useState(false);
   const [tab, setTab] = useState<Tab>('contenu');
+  const [showPreview, setShowPreview] = useState(true);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [dragging, setDragging] = useState<string | null>(null);
   const [aiEnabled, setAiEnabled] = useState(false);
@@ -435,14 +436,21 @@ export function CvWorkspace(props: {
       )}
 
       {workspace && document && model && (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className={`grid gap-4 ${showPreview ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]' : ''}`}>
           {/* Colonne édition */}
           <div className="space-y-3">
-            <div role="tablist" aria-label="Étapes du CV" className="flex flex-wrap gap-1">
-              {([['contenu', 'Contenu'], ['apparence', 'Apparence'], ['signature', 'Signature'], ['pieces', 'Pièces'], ['versions', 'Versions']] as [Tab, string][]).map(([value, label]) => (
-                <button key={value} role="tab" aria-selected={tab === value} type="button" onClick={() => setTab(value)}
-                  className={`rounded-xl px-3 py-1.5 text-sm font-semibold ${tab === value ? 'bg-primary text-primary-foreground' : 'border border-border'}`}>{label}</button>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div role="tablist" aria-label="Étapes du CV" className="flex flex-wrap gap-1">
+                {([['contenu', 'Contenu'], ['apparence', 'Apparence'], ['signature', 'Signature'], ['pieces', 'Pièces'], ['versions', 'Versions']] as [Tab, string][]).map(([value, label]) => (
+                  <button key={value} role="tab" aria-selected={tab === value} type="button" onClick={() => setTab(value)}
+                    className={`rounded-xl px-3 py-1.5 text-sm font-semibold ${tab === value ? 'bg-primary text-primary-foreground' : 'border border-border'}`}>{label}</button>
+                ))}
+              </div>
+              <button type="button" onClick={() => setShowPreview((value) => !value)} aria-pressed={showPreview}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground">
+                {showPreview ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                {showPreview ? 'Masquer l’aperçu' : 'Afficher l’aperçu'}
+              </button>
             </div>
 
             {tab === 'contenu' && content && <div className="space-y-3">
@@ -452,7 +460,7 @@ export function CvWorkspace(props: {
               </div>}
 
               {content.sections.map((section) => {
-                const isCollapsed = collapsed[section.id] ?? false;
+                const isCollapsed = collapsed[section.id] ?? true;
                 const sectionTitle = section.title || DEFAULT_TITLES[section.kind] || 'Section';
                 return (
                   <section key={section.id} className={`rounded-2xl border bg-card ${section.visible ? 'border-border' : 'border-dashed opacity-70'}`}>
@@ -728,7 +736,7 @@ export function CvWorkspace(props: {
           </div>
 
           {/* Colonne aperçu */}
-          <div className="lg:sticky lg:top-4 lg:self-start">
+          {showPreview && <div className="lg:sticky lg:top-4 lg:self-start">
             <CvPreview
               model={model}
               fileNameBase={cvFileNameBase({ identity: { firstName: model.identity.firstName, lastName: model.identity.lastName }, kind: document.kind })}
@@ -736,7 +744,7 @@ export function CvWorkspace(props: {
               statusBadge={document.status === 'soumis' ? { label: 'Soumis — en validation', tone: 'sky' } : { label: labels.brouillon, tone: 'amber' }}
             />
             {readOnly && <p className="mt-2 text-xs text-muted-foreground">Consultation RH : le contenu n&apos;est pas modifiable. Les exports ci-dessus sont journalisés.</p>}
-          </div>
+          </div>}
         </div>
       )}
 

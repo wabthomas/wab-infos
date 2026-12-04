@@ -4,6 +4,7 @@
  * Module CV — champs d'une entrée de section (dates, titre, lieu, lien, niveau) + éditeur TipTap limité.
  * Aucun fait inventé par l'application ou l'IA : l'utilisateur écrit, l'IA ne propose qu'à la demande.
  */
+import { useEffect } from 'react';
 import { Link2, Trash2, X } from 'lucide-react';
 import { BubbleMenu, EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -18,7 +19,7 @@ export function CvField({ label, value, onChange, type = 'text', maxLength, plac
   return (
     <label className="block text-xs">
       <span className="font-semibold text-muted-foreground">{label}</span>
-      <input type={type} value={value} maxLength={maxLength} placeholder={placeholder} disabled={type === 'date'}
+      <input type={type} value={value} maxLength={maxLength} placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
         className="mt-0.5 block w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-sm" />
     </label>
@@ -45,7 +46,15 @@ export function CvRichTextEditor({ value, onChange, placeholder, disabled }: {
         'aria-label': placeholder ?? 'Texte de la section',
       },
     },
-  }, [value === undefined ? '' : value]);
+  }, []);
+
+  useEffect(() => {
+    if (!editor) return;
+    editor.setEditable(!disabled);
+    const next = value || '';
+    if (!next && editor.isEmpty) return;
+    if (next !== editor.getHTML()) editor.commands.setContent(next, false);
+  }, [editor, value, disabled]);
 
   if (!editor) return <div className="min-h-[3.5rem] rounded-xl border border-border bg-muted/40" />;
 
