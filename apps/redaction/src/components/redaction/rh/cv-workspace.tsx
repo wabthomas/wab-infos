@@ -148,6 +148,12 @@ export function CvWorkspace(props: {
   function scheduleSave(nextContent: CvContent, nextSettings: CvSettings) {
     if (readOnly) return;
     if (contentRef.current) { contentRef.current.content = nextContent; contentRef.current.settings = nextSettings; }
+    // Le document contrôlé doit être mis à jour immédiatement, sinon les champs
+    // restent sur leur ancienne valeur et la saisie semble impossible.
+    setWorkspace((previous) => previous ? {
+      ...previous,
+      document: { ...previous.document, content: nextContent, settings: nextSettings },
+    } : previous);
     setSaveState('idle');
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => { void save(nextContent, nextSettings); }, 1200);
