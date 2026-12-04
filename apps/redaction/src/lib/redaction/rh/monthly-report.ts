@@ -8,8 +8,11 @@
  * - aucune retenue, aucun prorata, aucune conversion de devise ;
  * - l’IA ne peut pas se prévaloir d’une validation humaine.
  *
- * Le module n’importe aucune valeur (seulement des types) afin d’être testé par `node --test`.
+ * Le module n’importe que des constantes pures (types d’émission), jamais la base ni le réseau,
+ * afin d’être testé par `node --test`.
  */
+
+import { EMISSION_TYPES, EMISSION_TYPE_LABELS, type EmissionType } from './emission-types';
 
 export type ScoreKey = 'youtube' | 'quality' | 'production' | 'interviews';
 export type ScoreMaxima = Readonly<Record<ScoreKey, number>>;
@@ -114,7 +117,7 @@ export interface MonthlyReportInput {
   grille: { source: string; composantes: Array<{ cle: ScoreKey; libelle: string; pointsMax: number }>; bareme: BaremeRow[]; regles: string | null };
   calendrier: { joursAttendus: string[]; exceptions: Array<{ date: string; motif: string }>; source: string };
   activites: Array<{ date: string; statut: 'effectuee' | 'absence_signalee' | 'absence_justifiee'; description: string }> | null;
-  declarations: Array<{ date: string; description: string; statut: 'pending' | 'approved' | 'rejected' | 'cancelled'; noteDecision: string }> | null;
+  declarations: Array<{ date: string; description: string; type: EmissionType | null; statut: 'pending' | 'approved' | 'rejected' | 'cancelled'; noteDecision: string }> | null;
   pointages: Array<{ date: string; arrivee: string | null; depart: string | null; note: string }> | null;
   correctionsPointage: Array<{ date: string; arrivee: string | null; depart: string | null; motif: string; statut: 'pending' | 'approved' | 'rejected' }> | null;
   absences: Array<{ debut: string; fin: string; categorie: string; statut: 'pending' | 'approved' | 'rejected' | 'cancelled'; noteDecision: string }> | null;
@@ -192,6 +195,10 @@ export interface MonthlyFacts {
   declarationsValidees: number | null;
   declarationsEnAttente: number | null;
   declarationsRefusees: number | null;
+  /** Répartition des déclarations par type d'émission (hors annulées et refusées) ; null si aucune déclaration. */
+  declarationsParType: Array<{ type: string; label: string; total: number; validees: number }> | null;
+  /** Débats : constatés (fait calculé) ; attendus = indication « une semaine couverte = un débat », à confirmer par la Direction. */
+  debats: { constates: number; validees: number; attendusIndicatifs: number; semainesCouvertes: number } | null;
   pointagesComplets: number | null;
   pointagesIncomplets: number | null;
   correctionsApprouvees: number | null;
@@ -218,6 +225,13 @@ function sumMetric(values: Array<string | null>): string | null {
   if (!values.length || values.some((value) => value === null || !/^\d+$/.test(value))) return null;
   return values.reduce((total, value) => total + BigInt(value as string), BigInt(0)).toString();
 }
+/** Lundi de la semaine ISO de la date (AAAA-MM-JJ) : sert à compter les semaines couvertes. */
+function isoWeekStart(date: string): string {
+  const day = new Date(`${date}T00:00:00Z`);
+  const weekday = day.getUTCDay();
+  day.setUTCDate(day.getUTCDate() - (weekday === 0 ? 6 : weekday - 1));
+  return day.toISOString().slice(0, 10);
+}
 
 export function computeMonthlyFacts(input: MonthlyReportInput): MonthlyFacts {
   const expected = input.calendrier.joursAttendus;
@@ -234,6 +248,26 @@ export function computeMonthlyFacts(input: MonthlyReportInput): MonthlyFacts {
 
   const eligible = (input.videos ?? []).filter((video) => video.statutContribution === 'approved' && video.statutPrestation === 'approved');
   const measurable = eligible.filter((video) => !video.indisponible);
+  // Types d'émission : même périmètre que les jours couverts (hors annulées et refusées) ;
+  // une donnée manquante (type null) reste « non précisée », jamais un type supposé.
+  const declared = input.declarations === null ? null : input.declarations.filter((row) => row.statut !== 'cancelled' && row.statut !== 'rejected');
+  const declarationsParType = declared === null ? null : [
+    ...EMISSION_TYPES.map((type) => {
+      const rows = declared.filter((row) => row.type === type);
+      return { type, label: EMISSION_TYPE_LABELS[type], total: rows.length, validees: rows.filter((row) => row.statut === 'approved').length };
+    }),
+    (() => {
+      const rows = declared.filter((row) => row.type === null || row.type === undefined);
+      return { type: 'non_precise', label: 'Non précisé', total: rows.length, validees: rows.filter((row) => row.statut === 'approved').length };
+    })(),
+  ].filter((item) => item.total > 0);
+  const semainesCouvertes = new Set(input.calendrier.joursAttendus.map((date) => isoWeekStart(date))).size;
+  const debats = declared === null ? null : {
+    constates: declared.filter((row) => row.type === 'debat').length,
+    validees: declared.filter((row) => row.type === 'debat' && row.statut === 'approved').length,
+    attendusIndicatifs: semainesCouvertes,
+    semainesCouvertes,
+  };
   return {
     joursAttendus: expected.length,
     joursSansReleve,
@@ -243,6 +277,8 @@ export function computeMonthlyFacts(input: MonthlyReportInput): MonthlyFacts {
     declarationsValidees: count(input.declarations, (row) => row.statut === 'approved'),
     declarationsEnAttente: count(input.declarations, (row) => row.statut === 'pending'),
     declarationsRefusees: count(input.declarations, (row) => row.statut === 'rejected'),
+    declarationsParType,
+    debats,
     pointagesComplets: count(input.pointages, (row) => !!row.arrivee && !!row.depart),
     pointagesIncomplets: count(input.pointages, (row) => !row.arrivee || !row.depart),
     correctionsApprouvees: count(input.correctionsPointage, (row) => row.statut === 'approved'),

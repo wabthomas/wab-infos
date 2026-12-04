@@ -24,9 +24,9 @@ function baseInput(overrides = {}) {
       { date: '2026-11-03', statut: 'absence_signalee', description: '' },
     ],
     declarations: [
-      { date: '2026-11-04', description: 'Reportage', statut: 'approved', noteDecision: '' },
-      { date: '2026-11-05', description: 'Montage', statut: 'pending', noteDecision: '' },
-      { date: '2026-11-06', description: 'Doublon', statut: 'rejected', noteDecision: '' },
+      { date: '2026-11-04', description: 'Reportage', type: 'reportage', statut: 'approved', noteDecision: '' },
+      { date: '2026-11-05', description: 'Montage', type: null, statut: 'pending', noteDecision: '' },
+      { date: '2026-11-06', description: 'Doublon', type: null, statut: 'rejected', noteDecision: '' },
     ],
     pointages: [{ date: '2026-11-02', arrivee: '08:00', depart: '17:00', note: '' }, { date: '2026-11-04', arrivee: '08:10', depart: null, note: '' }],
     correctionsPointage: null,
@@ -106,6 +106,29 @@ test('faits calculés : une donnée manquante reste null, jamais 0', () => {
   assert.deepEqual(empty.joursSansReleve, []);
   assert.equal(empty.youtube.disponible, false);
   assert.equal(empty.youtube.vues, null);
+  assert.equal(empty.declarationsParType, null); // aucune source : « non communiqué », jamais 0
+  assert.equal(empty.debats, null);
+});
+
+test("faits : répartition par type d'émission et débats constatés vs attendus indicatifs", () => {
+  const facts = computeMonthlyFacts(baseInput({ declarations: [
+    { date: '2026-11-02', description: 'Débat finances publiques', type: 'debat', statut: 'approved', noteDecision: '' },
+    { date: '2026-11-03', description: 'Décryptage', type: 'decryptage', statut: 'pending', noteDecision: '' },
+    { date: '2026-11-04', description: 'Débat en attente de validation', type: 'debat', statut: 'pending', noteDecision: '' },
+    { date: '2026-11-05', description: 'Reportage', type: 'reportage', statut: 'approved', noteDecision: '' },
+    { date: '2026-11-06', description: 'Sans type précisé', type: null, statut: 'approved', noteDecision: '' },
+    { date: '2026-11-09', description: 'Débat refusé', type: 'debat', statut: 'rejected', noteDecision: '' },
+    { date: '2026-11-10', description: 'Débat annulé', type: 'debat', statut: 'cancelled', noteDecision: '' },
+  ] }));
+  // Refusées et annulées exclues ; les types sans déclaration sont omis.
+  const parType = Object.fromEntries(facts.declarationsParType.map((item) => [item.type, item]));
+  assert.deepEqual([parType.debat.total, parType.debat.validees], [2, 1]); // 1 approuvée + 1 en attente ; refusée et annulée exclues
+  assert.equal(parType.decryptage.total, 1);
+  assert.equal(parType.reportage.total, 1);
+  assert.equal(parType.non_precise.total, 1);
+  assert.equal(parType.actualite, undefined);
+  // Novembre 2026 : 5 semaines couvertes (lundis 2, 9, 16, 23, 30) → 5 débats attendus à titre indicatif.
+  assert.deepEqual(facts.debats, { constates: 2, validees: 1, attendusIndicatifs: 5, semainesCouvertes: 5 });
 });
 
 test('réponse IA : total et montant recalculés, faits du serveur, statuts corrigés', () => {
@@ -208,5 +231,24 @@ test('schéma : un seul rapport actif par mois, validation et envoi traçables',
     await insert('44444444-4444-4444-8444-444444444444'); // un rapport annulé libère le mois
     await db.query("INSERT INTO redaction_rh.monthly_report_events(report_id,actor_email,action) VALUES($1,'dir@example.test','reopen')", [first]);
     await assert.rejects(() => db.query("INSERT INTO redaction_rh.monthly_report_events(report_id,actor_email,action) VALUES($1,'dir@example.test','delete')", [first]));
+  } finally { await db.close(); }
+});
+
+test("schéma : type d'émission facultatif, borné à la liste, migration rejouable", async () => {
+  const db = new PGlite();
+  const person = '0d3c8f2e-5b1a-4c7d-9e8f-1a2b3c4d5e6f';
+  try {
+    await db.exec("CREATE SCHEMA redaction_rh; CREATE TABLE redaction_rh.collaborators(id uuid PRIMARY KEY); CREATE TABLE redaction_rh.activity_submissions(id uuid PRIMARY KEY, collaborator_id uuid NOT NULL REFERENCES redaction_rh.collaborators(id), activity_date date NOT NULL, description varchar(500) NOT NULL, status varchar(20) NOT NULL DEFAULT 'pending', created_at timestamptz NOT NULL DEFAULT now());");
+    await db.query('INSERT INTO redaction_rh.collaborators(id) VALUES($1)', [person]);
+    const sql = await readFile(new URL('../docs/sql/rh-declaration-type-emission.sql', import.meta.url), 'utf8');
+    await db.exec(sql);
+    await db.exec(sql); // idempotente : rejouée sans erreur
+    const insert = (id, type) => db.query('INSERT INTO redaction_rh.activity_submissions(id,collaborator_id,activity_date,description,type_emission) VALUES($1,$2,$3,$4,$5)', [id, person, '2026-11-02', 'Prestation', type]);
+    await insert('11111111-1111-4111-8111-111111111111', 'debat');
+    await insert('22222222-2222-4222-8222-222222222222', null);
+    await assert.rejects(() => insert('33333333-3333-4333-8333-333333333333', 'interview_star'));
+    await assert.rejects(() => insert('44444444-4444-4444-8444-444444444444', 'Débat')); // accentuée ≠ clé
+    const rows = await db.query('SELECT type_emission FROM redaction_rh.activity_submissions ORDER BY type_emission NULLS FIRST');
+    assert.deepEqual(rows.rows.map((row) => row.type_emission), [null, 'debat']);
   } finally { await db.close(); }
 });

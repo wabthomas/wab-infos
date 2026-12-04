@@ -1,5 +1,5 @@
 
-export type OfflineOperation = { id: string; owner: string; kind: 'in' | 'out' | 'prestation' | 'absence'; startDate?: string; endDate?: string; category?: string; recordedAt: string; date?: string; description?: string };
+export type OfflineOperation = { id: string; owner: string; kind: 'in' | 'out' | 'prestation' | 'absence'; startDate?: string; endDate?: string; category?: string; recordedAt: string; date?: string; description?: string; typeEmission?: string };
 const DB = 'redaction-rh-offline-v1';
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {

@@ -297,7 +297,7 @@ export async function cancelMyAbsence(principal: import('./principal').RhPrincip
   finally { client.release(); }
 }
 
-const submissionColumns = `id, to_char(activity_date, 'YYYY-MM-DD') AS date, description, status, decision_note AS "decisionNote", version, source, created_by_email AS "createdByEmail"`;
+const submissionColumns = `id, to_char(activity_date, 'YYYY-MM-DD') AS date, description, type_emission AS "typeEmission", status, decision_note AS "decisionNote", version, source, created_by_email AS "createdByEmail"`;
 
 const queuePersonColumns = `c.id AS "collaboratorId", c.first_name AS "firstName", c.last_name AS "lastName", c.team, EXISTS(SELECT 1 FROM redaction_rh.employee_profiles p WHERE p.collaborator_id=c.id AND p.photo_bytes IS NOT NULL) AS "hasPhoto"`;
 
@@ -311,7 +311,7 @@ export async function listPendingAbsences(): Promise<import('./queues').QueueAbs
 
 /** File « À traiter » (révision 5) : déclarations en attente de toute l’équipe, dossiers actifs, plus anciennes d’abord. */
 export async function listPendingSubmissions(): Promise<import('./queues').QueueSubmission[]> {
-  const result = await db().query(`SELECT s.id, to_char(s.activity_date, 'YYYY-MM-DD') AS date, s.description, s.status, s.decision_note AS "decisionNote", s.version, s.source, s.created_by_email AS "createdByEmail", ${queuePersonColumns}
+  const result = await db().query(`SELECT s.id, to_char(s.activity_date, 'YYYY-MM-DD') AS date, s.description, s.type_emission AS "typeEmission", s.status, s.decision_note AS "decisionNote", s.version, s.source, s.created_by_email AS "createdByEmail", ${queuePersonColumns}
     FROM redaction_rh.activity_submissions s JOIN redaction_rh.collaborators c ON c.id=s.collaborator_id
     WHERE s.status='pending' AND NOT c.archived ORDER BY s.activity_date ASC, s.created_at ASC, s.id LIMIT ${QUEUE_LIMIT}`);
   return result.rows;
@@ -346,7 +346,7 @@ export async function listSubmissions(collaboratorId: string): Promise<import('.
   return result.rows;
 }
 export async function listMySubmissions(principal: import('./principal').RhPrincipal, query: HistoryQuery): Promise<{ submissions: import('./submissions').Submission[]; hasMore: boolean }> {
-  const result = await db().query(`SELECT s.id, to_char(s.activity_date, 'YYYY-MM-DD') AS date, s.description, s.status, s.decision_note AS "decisionNote", s.version
+  const result = await db().query(`SELECT s.id, to_char(s.activity_date, 'YYYY-MM-DD') AS date, s.description, s.type_emission AS "typeEmission", s.status, s.decision_note AS "decisionNote", s.version
     FROM redaction_rh.activity_submissions s JOIN redaction_rh.collaborators c ON c.id=s.collaborator_id JOIN redaction_rh.account_links l ON l.collaborator_id=c.id
     WHERE l.account_id=$1 AND l.account_email=$2 AND NOT c.archived
     AND ($3::date IS NULL OR s.activity_date >= $3::date)
@@ -375,7 +375,7 @@ export async function createMySubmission(principal: import('./principal').RhPrin
     }
     const existing = await client.query('SELECT 1 FROM redaction_rh.daily_activities WHERE collaborator_id=$1 AND activity_date=$2', [id, input.date]);
     if (existing.rowCount) { await client.query('ROLLBACK'); return null; }
-    const created = await client.query(`INSERT INTO redaction_rh.activity_submissions (id, collaborator_id, activity_date, description, created_at) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (collaborator_id, activity_date) WHERE status='pending' DO NOTHING RETURNING ${submissionColumns}`, [offline?.id ?? randomUUID(), id, input.date, input.description, offline?.recordedAt.toISOString() ?? new Date().toISOString()]);
+    const created = await client.query(`INSERT INTO redaction_rh.activity_submissions (id, collaborator_id, activity_date, description, type_emission, created_at) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (collaborator_id, activity_date) WHERE status='pending' DO NOTHING RETURNING ${submissionColumns}`, [offline?.id ?? randomUUID(), id, input.date, input.description, input.typeEmission, offline?.recordedAt.toISOString() ?? new Date().toISOString()]);
     if (!created.rowCount) { await client.query('ROLLBACK'); return null; }
     await client.query('INSERT INTO redaction_rh.audit_log (actor_email,action,collaborator_id,submission_id) VALUES ($1,$2,$3,$4)', [principal.email, 'submission_create', id, created.rows[0].id]);
     await queueManagementEvent(client, 'prestation', created.rows[0].id);
@@ -394,8 +394,8 @@ export async function createAdminSubmission(actor: string, input: import('./subm
     const existing = await client.query("SELECT 1 FROM redaction_rh.activity_submissions WHERE collaborator_id=$1 AND activity_date=$2 AND status<>'cancelled'", [input.collaboratorId, input.date]);
     if (existing.rowCount) { await client.query('ROLLBACK'); return null; }
     const created = await client.query(
-      "INSERT INTO redaction_rh.activity_submissions (id, collaborator_id, activity_date, description, status, decision_note, source, created_by_email) VALUES ($1,$2,$3,$4,'approved',$5,'admin',$6) RETURNING " + submissionColumns,
-      [randomUUID(), input.collaboratorId, input.date, input.description, 'Saisie par l’administration', actor],
+      "INSERT INTO redaction_rh.activity_submissions (id, collaborator_id, activity_date, description, type_emission, status, decision_note, source, created_by_email) VALUES ($1,$2,$3,$4,$5,'approved',$6,'admin',$7) RETURNING " + submissionColumns,
+      [randomUUID(), input.collaboratorId, input.date, input.description, input.typeEmission, 'Saisie par l’administration', actor],
     );
     await client.query("INSERT INTO redaction_rh.daily_activities (id,collaborator_id,activity_date,status,description) VALUES ($1,$2,$3,'effectuee',$4) ON CONFLICT (collaborator_id,activity_date) DO NOTHING", [randomUUID(), input.collaboratorId, input.date, input.description]);
     await client.query('INSERT INTO redaction_rh.audit_log (actor_email,action,collaborator_id,submission_id) VALUES ($1,$2,$3,$4)', [actor, 'submission_admin_create', input.collaboratorId, created.rows[0].id]);

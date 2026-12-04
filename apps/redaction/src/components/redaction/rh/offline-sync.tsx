@@ -21,7 +21,7 @@ export function RhOfflineSync({ owner }: { owner: string }) {
           const endpoint = op.kind === 'prestation' ? '/api/redaction/rh/mon-espace/prestations' : op.kind === 'absence' ? '/api/redaction/rh/mon-espace' : '/api/redaction/rh/mon-espace/presence';
           let response: Response;
           try {
-            response = await fetchRedaction(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(op.kind === 'prestation' ? { date: op.date, description: op.description, clientId: op.id, recordedAt: op.recordedAt } : op.kind === 'absence' ? { startDate: op.startDate, endDate: op.endDate, category: op.category, clientId: op.id, recordedAt: op.recordedAt } : { action: op.kind, recordedAt: op.recordedAt }) });
+            response = await fetchRedaction(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(op.kind === 'prestation' ? { date: op.date, description: op.description, typeEmission: op.typeEmission, clientId: op.id, recordedAt: op.recordedAt } : op.kind === 'absence' ? { startDate: op.startDate, endDate: op.endDate, category: op.category, clientId: op.id, recordedAt: op.recordedAt } : { action: op.kind, recordedAt: op.recordedAt }) });
           } catch { break; }
           if (response.status === 409) {
             await remove(op.id);

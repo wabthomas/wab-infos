@@ -6,6 +6,7 @@ import { loadCollaborators } from '@/lib/redaction/rh/collaborators-client';
 import type { Collaborator } from '@/lib/redaction/rh/collaborator';
 import type { YoutubePerformance } from '@/lib/redaction/rh/youtube-performance';
 import { validateSubmissionDecision, type Submission, type SubmissionStatus } from '@/lib/redaction/rh/submissions';
+import { EMISSION_TYPES, EMISSION_TYPE_LABELS, emissionTypeLabel } from '@/lib/redaction/rh/emission-types';
 import { QUEUE_LIMIT, queueUrl, shortDate, type QueueSubmission } from '@/lib/redaction/rh/queues';
 import { RhDecisionSheet, RhDetailRow, RhFilterChips, RhFormSheet, RhQueueCard, RhQueueState, RhStickyAction, RhStickySpacer } from './rh-mobile-kit';
 
@@ -19,7 +20,7 @@ export function SubmissionReview({ today = '', youtubeEnabled = false }: { today
   const [videoBusy, setVideoBusy] = useState(false), [videoError, setVideoError] = useState('');
   const [items, setItems] = useState<Submission[]>([]); const [notes, setNotes] = useState<Record<string, string>>({});
   const [error, setError] = useRhNotice('error'); const [message, setMessage] = useRhNotice('success');
-  const [adminDate, setAdminDate] = useState(today), [adminDescription, setAdminDescription] = useState(''), [adminBusy, setAdminBusy] = useState(false), [adminOpen, setAdminOpen] = useState(false);
+  const [adminDate, setAdminDate] = useState(today), [adminDescription, setAdminDescription] = useState(''), [adminType, setAdminType] = useState(''), [adminBusy, setAdminBusy] = useState(false), [adminOpen, setAdminOpen] = useState(false);
   const [loading, setLoading] = useState(false); const [failed, setFailed] = useState(false); const [busy, setBusy] = useState(false); const [reload, setReload] = useState(0);
   // Révision 5 (mobile) : déclarations en attente de toute l’équipe par défaut ; vue par collaborateur inchangée.
   const [view, setView] = useState<'queue' | 'person'>('queue');
@@ -94,11 +95,11 @@ export function SubmissionReview({ today = '', youtubeEnabled = false }: { today
     try {
       const response = await fetchRedaction('/api/redaction/rh/declarations', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ collaboratorId: personId, date: adminDate, description: adminDescription }),
+        body: JSON.stringify({ collaboratorId: personId, date: adminDate, description: adminDescription, typeEmission: adminType || undefined }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Déclaration impossible.');
-      setAdminDescription(''); setAdminOpen(false); setDeclareOpen(false);
+      setAdminDescription(''); setAdminType(''); setAdminOpen(false); setDeclareOpen(false);
       setMessage('Prestation déclarée par l’administration et validée d’office.');
       setReload(n => n + 1); window.dispatchEvent(new Event('rh-submissions-changed'));
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Déclaration impossible.'); }
@@ -142,7 +143,7 @@ export function SubmissionReview({ today = '', youtubeEnabled = false }: { today
           {queue.map((item) => {
             const linked = videos.find(video => video.submissionId === item.id);
             return <RhQueueCard key={item.id} person={item} title={`Journée du ${shortDate(item.date)}`} detail={item.description}
-              meta={linked ? <span className="mt-1 inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">Vidéo associée</span> : undefined}
+              meta={<>{item.typeEmission && <span className="mt-1 mr-1 inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">{emissionTypeLabel(item.typeEmission) || item.typeEmission}</span>}{linked && <span className="mt-1 inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">Vidéo associée</span>}</>}
               status={{ label: labels[item.status], tone: 'amber' }} onOpen={() => { setSelected(item); setSheetNote(''); setSheetError(''); }} />;
           })}
         </ul>
@@ -153,8 +154,9 @@ export function SubmissionReview({ today = '', youtubeEnabled = false }: { today
     <label className="block text-sm font-medium">Collaborateur<select disabled={busy || videoBusy} value={personId} onChange={(e) => { setPersonId(e.target.value); setMessage(''); }} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2"><option value="">Sélectionner…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.firstName} {p.lastName} — {p.team}</option>)}</select></label>
     {personId && <div className="hidden rounded-lg border border-dashed border-primary/40 bg-primary/[0.03] p-3 lg:block">
       <button type="button" onClick={() => setAdminOpen(open => !open)} aria-expanded={adminOpen} className="text-sm font-semibold text-primary">+ Déclarer une prestation pour ce collaborateur (oubli)</button>
-      {adminOpen && <form onSubmit={declareForCollaborator} className="mt-3 grid gap-2 sm:grid-cols-[160px_1fr_auto]">
+      {adminOpen && <form onSubmit={declareForCollaborator} className="mt-3 grid gap-2 sm:grid-cols-[150px_180px_1fr_auto]">
         <label className="block text-sm font-medium">Date<input type="date" required max={today || undefined} value={adminDate} onChange={event => setAdminDate(event.target.value)} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2" /></label>
+        <label className="block text-sm font-medium">Type d’émission<select value={adminType} onChange={event => setAdminType(event.target.value)} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2"><option value="">Non précisé</option>{EMISSION_TYPES.map((type) => <option key={type} value={type}>{EMISSION_TYPE_LABELS[type]}</option>)}</select></label>
         <label className="block text-sm font-medium">Activités réalisées<input required maxLength={500} value={adminDescription} onChange={event => setAdminDescription(event.target.value)} placeholder="Décrivez la prestation constatée" className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2" /></label>
         <button type="submit" disabled={adminBusy} className="self-end rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">{adminBusy ? 'Enregistrement…' : 'Déclarer et valider'}</button>
       </form>}
@@ -165,7 +167,7 @@ export function SubmissionReview({ today = '', youtubeEnabled = false }: { today
       {items.map((item) => {
         const linked = videos.find(video => video.submissionId === item.id);
         return <article key={item.id} className="rounded-lg border border-border p-3 text-sm">
-        <p className="flex flex-wrap items-center gap-2 font-semibold">{item.date} · {labels[item.status]}{item.source === 'admin' && <span className="rounded-full bg-slate-500/10 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:text-slate-300">Saisie administration</span>}</p><p className="mt-1 text-muted-foreground">{item.description}</p>
+        <p className="flex flex-wrap items-center gap-2 font-semibold">{item.date} · {labels[item.status]}{item.typeEmission && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">{emissionTypeLabel(item.typeEmission) || item.typeEmission}</span>}{item.source === 'admin' && <span className="rounded-full bg-slate-500/10 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:text-slate-300">Saisie administration</span>}</p><p className="mt-1 text-muted-foreground">{item.description}</p>
         {item.decisionNote && <p className="mt-1">Motif : {item.decisionNote}</p>}
         {!youtubeEnabled && (item.status === 'pending' || item.status === 'approved') && <button type="button" disabled title="Activer d’abord le module YouTube RH" className="mt-3 rounded-lg border border-border px-3 py-2 font-semibold opacity-50">+ Ajouter le lien vidéo manquant · Non activé</button>}
         {youtubeEnabled && videosReady && (linked ? <div className="mt-3 rounded-lg border border-border bg-muted/30 p-3">
@@ -195,6 +197,7 @@ export function SubmissionReview({ today = '', youtubeEnabled = false }: { today
       <form onSubmit={declareForCollaborator} className="space-y-3">
         <label className="block text-sm font-medium">Collaborateur<select required disabled={adminBusy} value={personId} onChange={(e) => setPersonId(e.target.value)} className="mt-1 block min-h-11 w-full rounded-xl border border-border bg-background px-3 py-2"><option value="">Sélectionner…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.firstName} {p.lastName} — {p.team}</option>)}</select></label>
         <label className="block text-sm font-medium">Date<input type="date" required max={today || undefined} value={adminDate} onChange={event => setAdminDate(event.target.value)} className="mt-1 block min-h-11 w-full rounded-xl border border-border bg-background px-3 py-2" /></label>
+        <label className="block text-sm font-medium">Type d’émission <span className="font-normal text-muted-foreground">(facultatif)</span><select value={adminType} onChange={event => setAdminType(event.target.value)} className="mt-1 block min-h-11 w-full rounded-xl border border-border bg-background px-3 py-2"><option value="">Non précisé</option>{EMISSION_TYPES.map((type) => <option key={type} value={type}>{EMISSION_TYPE_LABELS[type]}</option>)}</select></label>
         <label className="block text-sm font-medium">Activités réalisées<textarea required rows={3} maxLength={500} value={adminDescription} onChange={event => setAdminDescription(event.target.value)} placeholder="Décrivez la prestation constatée" className="mt-1 block w-full rounded-xl border border-border bg-background px-3 py-2 text-base" /></label>
         <p className="text-xs text-muted-foreground">La déclaration portera la mention « Saisie par l’administration » et sera validée d’office dans l’historique du collaborateur.</p>
         {error && declareOpen && <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
@@ -206,6 +209,7 @@ export function SubmissionReview({ today = '', youtubeEnabled = false }: { today
       onApprove={() => void decideFromSheet('approve')} onReject={() => void decideFromSheet('reject')}>
       {selected && <div>
         <RhDetailRow label="Journée" value={shortDate(selected.date)} />
+        <RhDetailRow label="Type d’émission" value={selected.typeEmission ? (emissionTypeLabel(selected.typeEmission) || selected.typeEmission) : 'Non précisé'} />
         <RhDetailRow label="Équipe" value={selected.team} />
         <p className="mt-3 whitespace-pre-line rounded-xl bg-muted/50 p-3 text-sm">{selected.description}</p>
         {youtubeEnabled && selectedVideo && <div className="mt-3 rounded-xl border border-border p-3 text-sm">
