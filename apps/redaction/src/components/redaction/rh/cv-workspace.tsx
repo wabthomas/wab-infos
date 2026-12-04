@@ -166,6 +166,12 @@ export function CvWorkspace(props: {
     scheduleSave(next, merged.settings);
   }
 
+  async function saveDraftNow() {
+    if (!contentRef.current || readOnly || saving) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    await save(contentRef.current.content, contentRef.current.settings);
+  }
+
   function updateSettings(patch: Partial<CvSettings>) {
     if (!contentRef.current) return;
     const merged = { ...contentRef.current.settings, ...patch };
@@ -457,6 +463,11 @@ export function CvWorkspace(props: {
                 {showPreview ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                 {showPreview ? 'Masquer l’aperçu' : 'Afficher l’aperçu'}
               </button>
+              {!readOnly && <button type="button" onClick={() => void saveDraftNow()} disabled={saving || !workspace}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground disabled:opacity-50">
+                {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                Enregistrer le brouillon
+              </button>}
             </div>
 
             {tab === 'contenu' && content && <div className="space-y-3">

@@ -74,7 +74,7 @@ export const MAX_CV_SIGNATURE_BYTES = 400_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Champs affichés par rubrique : évite d'imposer des champs inutiles et borne la validation. */
-interface SectionShape {
+export interface SectionShape {
   title?: 'poste' | 'diplome' | 'langue' | 'competence' | 'nom' | 'certificat' | 'realisation' | 'projet' | 'role' | 'interet' | 'libelle' | 'libre';
   subtitle?: boolean;
   dates?: boolean;
@@ -91,14 +91,14 @@ export const CV_SECTION_KINDS: readonly CvSectionKind[] = [
   'realisations', 'projets', 'benevolat', 'interets', 'liens', 'declaration', 'personnalisee',
 ];
 
-const SHAPES: Record<CvSectionKind, SectionShape> = {
+export const CV_SECTION_SHAPES: Record<CvSectionKind, SectionShape> = {
   profil: { text: true, entries: true },
   experience: { title: 'poste', subtitle: true, dates: true, current: true, location: true, text: true, entries: true },
-  formation: { title: 'diplome', subtitle: true, dates: true, current: true, location: true, text: true, entries: true },
+  formation: { title: 'diplome', subtitle: true, dates: true, current: true, location: true, level: true, text: true, entries: true },
   langues: { title: 'langue', level: true, entries: true },
   competences: { title: 'competence', level: true, entries: true },
   references: { title: 'nom', subtitle: true, link: 'contact', text: true, entries: true },
-  certificats: { title: 'certificat', subtitle: true, dates: true, location: true, text: true, entries: true },
+  certificats: { title: 'certificat', subtitle: true, dates: true, text: true, entries: true },
   realisations: { title: 'realisation', subtitle: true, dates: true, link: 'url', text: true, entries: true },
   projets: { title: 'projet', subtitle: true, dates: true, link: 'url', text: true, entries: true },
   benevolat: { title: 'role', subtitle: true, dates: true, text: true, entries: true },
@@ -281,7 +281,7 @@ function validateSection(raw: unknown, seenIds: Set<string>, seenEntryIds: Set<s
   if (typeof v.id !== 'string' || !UUID.test(v.id) || seenIds.has(v.id)) return null;
   if (typeof v.kind !== 'string' || !CV_SECTION_KINDS.includes(v.kind as CvSectionKind)) return null;
   const kind = v.kind as CvSectionKind;
-  const shape = SHAPES[kind];
+  const shape = CV_SECTION_SHAPES[kind];
   if (typeof v.visible !== 'boolean') return null;
   const title = shortText(v.title, 120);
   if (title === null) return null;
