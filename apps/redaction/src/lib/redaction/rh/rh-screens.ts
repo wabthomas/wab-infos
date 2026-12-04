@@ -41,6 +41,7 @@ export const RH_SCREENS: Record<string, RhScreen> = {
   '/mon-rh/documents': { eyebrow: 'ESPACE CONFIDENTIEL', title: 'Mes documents' },
   '/mon-rh/contestations': { eyebrow: 'ÉCOUTE & RECOURS', title: 'Mes contestations' },
   '/mon-rh/notifications': { eyebrow: 'SUIVI', title: 'Mes notifications' },
+  '/mon-rh/youtube': { eyebrow: 'PERFORMANCES NUMÉRIQUES', title: 'Mes vidéos YouTube' },
   '/mon-rh/parametres': { eyebrow: 'MON COMPTE', title: 'Préférences' },
   '/mon-rh/plus': { eyebrow: 'MON COMPTE', title: 'Mon compte' },
 };

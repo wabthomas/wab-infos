@@ -48,7 +48,7 @@ export async function collectMonthlyReportInput(collaboratorId: string, month: s
       ORDER BY (status='accepted') DESC, start_date DESC, updated_at DESC LIMIT 1`, params)),
     optionalRows<NonNullable<MonthlyReportInput['activites']>[number]>(pool.query(`SELECT to_char(activity_date,'YYYY-MM-DD') AS date, status AS statut, left(description,300) AS description
       FROM redaction_rh.daily_activities WHERE collaborator_id=$1 AND activity_date BETWEEN $2::date AND $3::date ORDER BY activity_date LIMIT 62`, params)),
-    optionalRows<NonNullable<MonthlyReportInput['declarations']>[number]>(pool.query(`SELECT to_char(activity_date,'YYYY-MM-DD') AS date, left(description,300) AS description, status AS statut, left(decision_note,200) AS "noteDecision"
+    optionalRows<NonNullable<MonthlyReportInput['declarations']>[number]>(pool.query(`SELECT to_char(activity_date,'YYYY-MM-DD') AS date, left(description,300) AS description, type_emission AS "type", status AS statut, left(decision_note,200) AS "noteDecision"
       FROM redaction_rh.activity_submissions WHERE collaborator_id=$1 AND activity_date BETWEEN $2::date AND $3::date AND status <> 'cancelled'
       ORDER BY activity_date, created_at LIMIT 120`, params)),
     optionalRows<NonNullable<MonthlyReportInput['pointages']>[number]>(pool.query(`SELECT to_char(work_date,'YYYY-MM-DD') AS date,

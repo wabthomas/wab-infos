@@ -2,11 +2,13 @@ import { redirect } from 'next/navigation';
 import { MyRhDashboard } from '@/components/redaction/rh/my-rh-dashboard';
 import {
   getMyCollaborator,
+  getMyDailyTasks,
   getMyDashboardStats,
   listMyDocuments,
   listMyNotifications,
   myWithdrawalView,
 } from '@/lib/redaction/rh/database';
+import { kinshasaToday } from '@/lib/redaction/rh/activities';
 import { youtubePerformanceEnabled } from '@/lib/redaction/rh/youtube-performance-server';
 import { myYoutubePerformances } from '@/lib/redaction/rh/youtube-performance-db';
 import { getRhFlags } from '@/lib/redaction/rh/flags';
@@ -40,6 +42,7 @@ export default async function MyRhPage() {
       documentsCount={documents.length}
       youtubeEnabled={youtubePerformanceEnabled()}
       performances={performances.filter(item => item.status === 'approved' && item.submissionStatus === 'approved')}
+      dailyTasks={await getMyDailyTasks(principal, kinshasaToday()).catch(() => null)}
       flags={flags}
     />
   );

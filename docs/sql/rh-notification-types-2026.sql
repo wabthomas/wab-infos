@@ -8,6 +8,7 @@ ALTER TABLE redaction_rh.notifications ADD CONSTRAINT notifications_event_type_c
     'prestation','prestation_approved','prestation_rejected',
     'remuneration','retrait','service_card',
     'attendance_correction','attendance_correction_requested',
-    'dispute','dispute_created','historical','document_available'
+    'dispute','dispute_created','historical','document_available',
+    'cv_demande','cv_valide','cv_a_corriger','cv_relance'
   ));
 COMMIT;

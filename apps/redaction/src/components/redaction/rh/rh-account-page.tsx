@@ -136,7 +136,7 @@ export function RhAccountPage({ name, email, badge, profileHref, photoEnabled, p
 
       {groups.filter((group) => group.items.length > 0).map((group) => (
         <section key={group.title} aria-label={group.title}>
-          <h2 className="mb-2 px-2 text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">{group.title}</h2>
+          <h2 className="mb-2 px-2 text-[13px] font-bold text-muted-foreground">{group.title}</h2>
           <ul className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
             {group.items.map(({ href, label, text, icon, tone, counter, control }) => {
               const Icon = ICONS[icon];

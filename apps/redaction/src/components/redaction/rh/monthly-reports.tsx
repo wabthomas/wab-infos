@@ -221,6 +221,8 @@ export function MonthlyReports({ today }: { today: string }) {
           <p className="text-[11px] text-muted-foreground">{label}</p><p className="mt-0.5 text-base font-semibold">{shown(value)}</p></div>)}
       </div>
       {facts.joursSansReleve.length > 0 && <p className="text-xs text-muted-foreground">Jours sans relevé ni déclaration (à vérifier, ce ne sont pas des absences) : {facts.joursSansReleve.join(', ')}</p>}
+      {facts.debats && <p className="text-xs text-muted-foreground">Débats du mois : {facts.debats.constates} constaté(s), {facts.debats.validees} validée(s) · {facts.debats.attendusIndicatifs} attendu(s) à titre indicatif ({facts.debats.semainesCouvertes} semaine(s) couverte(s) ; clause « une émission débat par semaine » à confirmer par la Direction).</p>}
+      {facts.declarationsParType && facts.declarationsParType.length > 0 && <div className="flex flex-wrap gap-2">{facts.declarationsParType.map((item) => <span key={item.type} className="rounded-full border border-border px-2.5 py-1 text-xs">{item.label} : {item.total}{item.validees < item.total ? ` · ${item.validees} validée(s)` : ''}</span>)}</div>}
 
       {(analysis.activites.synthese || analysis.activites.repartition.length > 0) && <div className="space-y-2">
         <h4 className="text-sm font-semibold">Activités</h4>

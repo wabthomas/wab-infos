@@ -12,7 +12,7 @@ const fields = `p.id, p.video_id AS "videoId", 'https://www.youtube.com/watch?v=
   p.collaborator_id AS "collaboratorId", c.first_name || ' ' || c.last_name AS "collaboratorName",
   p.submission_id AS "submissionId", to_char(s.activity_date, 'YYYY-MM-DD') AS "submissionDate",
   s.status AS "submissionStatus", s.version AS "submissionVersion", p.contribution_role AS role, p.status, p.decision_note AS note,
-  p.bonus_minor::text AS "bonusMinor", p.bonus_currency AS "bonusCurrency", p.bonus_note AS "bonusNote", p.version`;
+  p.bonus_minor::text AS "bonusMinor", p.bonus_currency AS "bonusCurrency", p.bonus_note AS "bonusNote", p.bonus_visible AS "bonusVisible", p.version`;
 const joins = `FROM redaction_rh.youtube_contributions p
   JOIN redaction_rh.youtube_videos v ON v.video_id=p.video_id
   JOIN redaction_rh.collaborators c ON c.id=p.collaborator_id
@@ -23,9 +23,11 @@ export async function myYoutubePerformances(principal: RhPrincipal): Promise<You
     JOIN redaction_rh.account_links l ON l.collaborator_id=c.id
     WHERE l.account_id=$1 AND l.account_email=$2 AND NOT c.archived
     ORDER BY s.activity_date DESC,p.id DESC LIMIT 500`, [principal.id, principal.email]);
-  return r.rows.map((row: YoutubePerformance) => row.status === 'approved' && row.submissionStatus === 'approved'
-    ? row.unavailableAt ? { ...row, views: null, likes: null, comments: null } : row
-    : { ...row, views: null, likes: null, comments: null, bonusMinor: '0', bonusNote: '', checkedAt: null });
+  return r.rows.map((row: YoutubePerformance) => {
+    if (row.status !== 'approved' || row.submissionStatus !== 'approved') return { ...row, views: null, likes: null, comments: null, bonusMinor: '0', bonusNote: '', checkedAt: null };
+    const visible = row.unavailableAt ? { ...row, views: null, likes: null, comments: null } : row;
+    return row.bonusVisible ? visible : { ...visible, bonusMinor: '0', bonusNote: '' };
+  });
 }
 export async function adminYoutubePerformances(): Promise<YoutubePerformance[]> {
   return (await db().query(`SELECT ${fields} ${joins} ORDER BY p.created_at DESC,p.id DESC LIMIT 500`)).rows;
@@ -113,6 +115,22 @@ export async function reviewYoutubePerformance(id: string, version: number, acti
     }
     await client.query(`UPDATE redaction_rh.youtube_contributions SET status=$1,decision_note=$2,decided_by=$3,decided_at=now(),version=version+1 WHERE id=$4`, [action === 'approve' ? 'approved' : 'rejected', note, actor, id]);
     await client.query(`INSERT INTO redaction_rh.youtube_contribution_events (contribution_id,actor_email,action,note) VALUES ($1,$2,$3,$4)`, [id, actor, action, note]);
+    await client.query('COMMIT'); return true;
+  } catch (error) { await client.query('ROLLBACK'); throw error; }
+  finally { client.release(); }
+}
+
+/** L'administrateur choisit si la prime évaluée reste affichée chez le collaborateur. */
+export async function setYoutubeBonusVisibility(id: string, version: number, visible: boolean, actor: string): Promise<boolean> {
+  const client = await db().connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query(`SELECT bonus_visible FROM redaction_rh.youtube_contributions WHERE id=$1::uuid AND version=$2::integer AND status='approved' FOR UPDATE`, [id, version]);
+    if (!current.rowCount) { await client.query('ROLLBACK'); return false; }
+    if (current.rows[0].bonus_visible === visible) { await client.query('ROLLBACK'); return true; }
+    await client.query(`UPDATE redaction_rh.youtube_contributions SET bonus_visible=$1::boolean,version=version+1 WHERE id=$2::uuid`, [visible, id]);
+    await client.query(`INSERT INTO redaction_rh.youtube_contribution_events (contribution_id,actor_email,action,note) VALUES ($1::uuid,$2::varchar,$3::varchar,$4::varchar)`,
+      [id, actor, 'bonus_visibility', visible ? 'Prime rendue visible au collaborateur' : 'Prime masquée au collaborateur']);
     await client.query('COMMIT'); return true;
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }

@@ -1,6 +1,6 @@
 import { youtubePerformanceEnabled } from '@/lib/redaction/rh/youtube-performance-server';
 import { requireRhPermission } from '@/lib/redaction/rh/authorization';
-import { adminClaimYoutubePerformance, adminYoutubePerformances, mayAdminClaimYoutubePerformance, reviewYoutubePerformance, setYoutubeBonus } from '@/lib/redaction/rh/youtube-performance-db';
+import { adminClaimYoutubePerformance, adminYoutubePerformances, mayAdminClaimYoutubePerformance, reviewYoutubePerformance, setYoutubeBonus, setYoutubeBonusVisibility } from '@/lib/redaction/rh/youtube-performance-db';
 import { fetchOfficialVideos } from '@/lib/redaction/rh/youtube-performance-server';
 import { contributionRole, youtubeVideoId } from '@/lib/redaction/rh/youtube-performance';
 import { isUuid } from '@/lib/redaction/rh/activities';
@@ -48,6 +48,9 @@ export async function PATCH(request: Request) {
       const decision = bonusDecision(input);
       if (!decision) return json({ error: 'Montant en unités minimales et justification obligatoires.' }, 400);
       ok = await setYoutubeBonus(input.id, Number(input.version), decision.amount, decision.currency, decision.note, actor.email);
+    } else if (input.action === 'visibility') {
+      if (input.visible !== 'show' && input.visible !== 'hide') return json({ error: 'Données invalides.' }, 400);
+      ok = await setYoutubeBonusVisibility(input.id, Number(input.version), input.visible === 'show', actor.email);
     } else return json({ error: 'Action invalide.' }, 400);
     if (!ok) return json({ error: 'Prestation non validée, statistiques périmées ou décision modifiée. Actualisez.' }, 409);
     return json({ ok: true });

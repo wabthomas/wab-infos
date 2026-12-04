@@ -55,7 +55,7 @@ test('C : salutation selon l’heure de l’appareil', async () => {
   assert.equal(greetingFor(18), 'Bonsoir');
   assert.equal(greetingFor(23), 'Bonsoir');
   assert.equal(greetingFor(0), 'Bonsoir');
-  assert.equal(greetingText(9, 'Thomas'), 'Bonjour Thomas');
+  assert.equal(greetingText(9, 'Thomas'), 'Bonjour, Thomas');
   assert.equal(greetingText(20, '  '), 'Bonsoir');
   const [myHome, greeting] = await Promise.all([src('components/redaction/rh/my-rh-dashboard.tsx'), src('components/redaction/rh/rh-greeting.tsx')]);
   assert.match(myHome, /<RhGreeting firstName=\{person\.firstName\}/);

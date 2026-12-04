@@ -22,7 +22,7 @@ export async function POST(request: Request) {
     if (!validOrigin(request)) return json({ error: 'Origine non autorisée.' }, 403);
     let body: unknown; try { body = await readBody(request); } catch { return json({ error: 'Requête invalide.' }, 400); }
     const input = validateSubmission(body, kinshasaToday());
-    if (!input) return json({ error: 'Vérifiez la date et la description.' }, 400);
+    if (!input) return json({ error: 'Vérifiez la date, la description et le type d’émission.' }, 400);
     const data = body as Record<string, unknown>;
     const offline = data.recordedAt === undefined && data.clientId === undefined ? undefined :
       typeof data.clientId === 'string' && isUuid(data.clientId) && offlineRecordedAt(data.recordedAt)

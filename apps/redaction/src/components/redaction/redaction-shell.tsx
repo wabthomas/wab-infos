@@ -781,7 +781,7 @@ export function RedactionShell({
                 <Link href="/mon-rh" aria-label="Retour à mon espace RH" className="-ml-2 grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-white/15"><ArrowLeft className="h-5 w-5" /></Link>
                 <span className="truncate font-display text-lg font-bold">Chat RH</span>
               </div> : <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
+                <p className="text-xs font-bold tracking-[0.04em] text-primary">
                   {inRh || inMyRh ? 'Espace RH' : 'Rédaction'}
                 </p>
                 <p className="truncate font-display text-sm font-bold">{authorName ?? 'Wab-infos'}</p>

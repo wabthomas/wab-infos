@@ -5,7 +5,7 @@ export interface YoutubePerformance extends YoutubeCounts {
   collaboratorId: string; collaboratorName?: string; submissionId: string; submissionDate: string;
   submissionStatus: string; submissionVersion: number; status: 'pending' | 'approved' | 'rejected';
   note: string; checkedAt: string | null; unavailableAt: string | null; bonusMinor: string; bonusCurrency: 'USD' | 'CDF';
-  bonusNote: string; version: number;
+  bonusNote: string; bonusVisible?: boolean; version: number;
 }
 
 export function youtubeVideoId(link: unknown): string | null {

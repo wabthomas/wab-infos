@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     if (!validOrigin(request)) return json({ error: 'Origine non autorisée.' }, 403);
     let body: unknown; try { body = await readBody(request); } catch { return json({ error: 'Requête invalide.' }, 400); }
     const input = validateAdminSubmission(body, kinshasaToday());
-    if (!input) return json({ error: 'Vérifiez le collaborateur, la date et la description (500 caractères maximum).' }, 400);
+    if (!input) return json({ error: 'Vérifiez le collaborateur, la date, la description (500 caractères maximum) et le type d’émission.' }, 400);
     const submission = await createAdminSubmission(user.email, input);
     if (!submission) return json({ error: 'Une déclaration existe déjà pour cette journée, ou le collaborateur est archivé.' }, 409);
     return json({ submission }, 201);
