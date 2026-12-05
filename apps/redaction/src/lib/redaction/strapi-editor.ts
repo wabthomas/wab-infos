@@ -89,7 +89,7 @@ async function strapiFetch<T>(
 
 export async function getRedactionJwt(): Promise<string | null> {
   const jar = await cookies();
-  return jar.get(REDACTION_COOKIE)?.value ?? null;
+  return jar.get(REDACTION_COOKIE)?.value ?? jar.get(`__Host-${REDACTION_COOKIE}`)?.value ?? null;
 }
 
 async function verifyUsersPermissionsUser(jwt: string): Promise<RedactionUser | null> {

@@ -23,7 +23,7 @@ function originFromRequest(request: Request): string {
 /** Origin public rédaction (évite les redirects localhost en prod derrière proxy). */
 export function resolveRedactionPublicOrigin(request: Request): string {
   const fromRequest = originFromRequest(request);
-  if (fromRequest && isAllowedRedactionOrigin(fromRequest)) return fromRequest;
+  if (fromRequest && isAllowedRedactionOrigin(fromRequest, process.env.NODE_ENV !== 'production')) return fromRequest;
 
   const configured =
     process.env.REDACTION_APP_URL?.trim() ||
@@ -55,7 +55,7 @@ export function getGoogleOAuthClientSecret(): string {
 /** redirect_uri enregistré dans Google Cloud (doit matcher exactement). */
 export function getGoogleOAuthRedirectUri(requestOrigin?: string): string {
   const origin = (requestOrigin || '').replace(/\/$/, '');
-  if (origin && isAllowedRedactionOrigin(origin)) {
+  if (origin && isAllowedRedactionOrigin(origin, process.env.NODE_ENV !== 'production')) {
     return `${origin}/api/redaction/auth/google/oauth-callback`;
   }
 

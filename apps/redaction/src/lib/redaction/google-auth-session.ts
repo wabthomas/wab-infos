@@ -1,11 +1,9 @@
 import { cookies } from 'next/headers';
 import {
-  REDACTION_COOKIE,
   REDACTION_COOKIE_MAX_AGE,
   REDACTION_COOKIE_MAX_AGE_SESSION,
-  REDACTION_REMEMBER_COOKIE,
 } from '@/lib/redaction/config';
-import { redactionCookieOptions } from '@/lib/redaction/cookie-options';
+import { sessionCookies } from '@/lib/redaction/session-cookie';
 import { loginRedactionUserWithGoogleAccessToken } from '@/lib/redaction/strapi-editor';
 
 export async function createRedactionGoogleSession(
@@ -17,13 +15,10 @@ export async function createRedactionGoogleSession(
   const jar = await cookies();
   const maxAge = remember ? REDACTION_COOKIE_MAX_AGE : REDACTION_COOKIE_MAX_AGE_SESSION;
   const proto = request.headers.get('x-forwarded-proto');
-  const cookieOptions = redactionCookieOptions(maxAge, proto);
+  const session = sessionCookies(jwt, remember, maxAge, proto, request.url);
 
-  jar.set(REDACTION_COOKIE, jwt, cookieOptions);
-  jar.set(REDACTION_REMEMBER_COOKIE, remember ? '1' : '0', {
-    ...cookieOptions,
-    httpOnly: true,
-  });
+  jar.set(session.token.name, session.token.value, session.token.options);
+  jar.set(session.remember.name, session.remember.value, session.remember.options);
 
   return { jwt, user };
 }

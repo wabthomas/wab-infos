@@ -14,7 +14,7 @@ import { RedactionAuthError } from '@/lib/redaction/strapi-editor';
  */
 export async function POST(request: Request) {
   const origin = (request.headers.get('origin') || '').replace(/\/$/, '');
-  if (origin && !isAllowedRedactionOrigin(origin)) {
+  if (origin && !isAllowedRedactionOrigin(origin, process.env.NODE_ENV !== 'production')) {
     return NextResponse.json({ error: 'Origine non autorisée' }, { status: 403 });
   }
 

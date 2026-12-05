@@ -181,6 +181,16 @@ Côté CMS (`apps/cms/.env`) : `SOCIAL_SEND_ON_PUBLISH=true` et `NEXT_PUBLIC_SIT
 
 Chaque plateforme enregistre `facebookPostedAt` / `xPostedAt` sur l’article pour éviter les doublons.
 
+## Sécurité
+
+**En-têtes HTTP** (`apps/redaction/next.config.ts`, appliqués à toutes les routes) : `Content-Security-Policy` restrictive (`frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `upgrade-insecure-requests`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` (caméra, micro, géolocalisation, paiement, USB coupés), `Strict-Transport-Security` et `poweredByHeader: false`. Les réponses `/api/*` sont marquées `Cache-Control: private, no-store`.
+
+**Connexion** : limitation de tentatives en mémoire, 8 essais par compte et 40 par adresse sur 10 minutes (`lib/redaction/security/rate-limit.ts`), avec `Retry-After` et `X-RateLimit-*`. Le compteur du compte est remis à zéro après une connexion réussie. Cette limite est locale au processus : derrière plusieurs instances, elle se comporte comme une limite par instance.
+
+**Cookies de session** : `HttpOnly`, `Path` limité au préfixe de déploiement (`/redaction` en sous-chemin), `SameSite=strict` en production (`lax` en développement pour la navigation locale) et, lorsque l’application est servie à la racine en HTTPS, préfixe `__Host-` (`__Host-redaction_jwt`). Les routes de lecture et de déconnexion acceptent aussi l’ancien nom, la migration se fait donc sans déconnexion.
+
+**Origines** : la connexion Google et les mutations RH n’acceptent que les origines configurées ; `localhost` n’est toléré qu’en développement (`isAllowedRedactionOrigin(origin, development)`).
+
 ## Notifications push (Firebase Cloud Messaging)
 
 1. Créer un projet sur [Firebase Console](https://console.firebase.google.com/)
