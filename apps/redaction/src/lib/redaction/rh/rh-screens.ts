@@ -15,6 +15,7 @@ export const RH_SCREENS: Record<string, RhScreen> = {
   '/rh/remunerations': { eyebrow: 'SUIVI FINANCIER', title: 'Rémunérations' },
   '/rh/paiements-anciens': { eyebrow: 'RECONSTITUTION', title: 'Paiements historiques' },
   '/rh/retraits': { eyebrow: 'SUIVI FINANCIER', title: 'Retraits' },
+  '/rh/releves': { eyebrow: 'SUIVI FINANCIER', title: 'Relevés de compte' },
   '/rh/documents': { eyebrow: 'ESPACE CONFIDENTIEL', title: 'Documents' },
   '/rh/medias': { eyebrow: 'VISUELS PARTAGÉS', title: 'Bibliothèque des médias' },
   '/rh/contrats': { eyebrow: 'GESTION CONTRACTUELLE', title: 'Contrats CDD / CDI' },
@@ -55,6 +56,7 @@ const DYNAMIC: Array<{ pattern: RegExp; screen: RhScreen; parent: string }> = [
   { pattern: /^\/mon-rh\/cv\/version\/[^/]+$/, screen: { eyebrow: 'IDENTIFICATION', title: 'Version du CV' }, parent: '/mon-rh/cv' },
   { pattern: /^\/mon-rh\/cv\/[^/]+$/, screen: { eyebrow: 'IDENTIFICATION', title: 'Mon CV' }, parent: '/mon-rh/cv' },
   { pattern: /^\/mon-rh\/recu\/[^/]+$/, screen: { eyebrow: 'SUIVI FINANCIER', title: 'Reçu de paiement' }, parent: '/mon-rh/remunerations' },
+  { pattern: /^\/mon-rh\/releve$/, screen: { eyebrow: 'SUIVI FINANCIER', title: 'Relevé de compte' }, parent: '/mon-rh/remunerations' },
 ];
 
 /** Parents explicites (sinon : accueil de l’espace). */
@@ -64,8 +66,8 @@ const PARENTS: Record<string, string> = {
 
 /** Destinations de la barre basse : elles gardent la barre en plus de la flèche (décision n° 6). */
 export const RH_BAR_SCREENS: readonly string[] = [
-  '/rh', '/rh/equipe', '/rh/presence', '/rh/retraits', '/rh/plus',
-  '/mon-rh', '/mon-rh/presence', '/mon-rh/prestations', '/mon-rh/retraits', '/mon-rh/plus',
+  '/rh', '/rh/equipe', '/rh/presence', '/rh/remunerations', '/rh/plus',
+  '/mon-rh', '/mon-rh/presence', '/mon-rh/prestations', '/mon-rh/remunerations', '/mon-rh/plus',
 ];
 
 /** Écrans titrés sans flèche (révision 4, B) : « Mon compte ». Le retour du téléphone reste actif (parent = accueil). */

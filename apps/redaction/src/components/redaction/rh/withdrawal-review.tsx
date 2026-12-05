@@ -11,6 +11,8 @@ import { validateOpeningBalance } from '@/lib/redaction/rh/opening-balances';
 import { validateWithdrawalDecision, type AdminWithdrawal, type Balance, type Withdrawal } from '@/lib/redaction/rh/withdrawals';
 import type { Collaborator } from '@/lib/redaction/rh/collaborator';
 import { PaymentReceipt } from './payment-receipt';
+import { BalanceHero } from './balance-hero';
+import { ReleveButton } from './releve-button';
 import { providerLabel } from '@/lib/redaction/rh/payouts';
 import { repairLegacyMojibake } from '@/lib/redaction/rh/repair-text';
 
@@ -349,75 +351,30 @@ export function WithdrawalReview({
 
       {person && (
         <>
-          <section className="relative overflow-hidden rounded-2xl bg-[#191923] p-5 text-white shadow-sm sm:p-6">
-            <div aria-hidden className="pointer-events-none absolute -right-8 -top-20 h-52 w-52 rounded-full border border-white/[0.07] bg-white/[0.03]" />
-            <div className="relative flex flex-wrap items-start justify-between gap-4">
-              <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-rose-300">Solde disponible</p>
-                <p className="mt-1 text-3xl font-bold tabular-nums sm:text-4xl">
-                  {loading ? <Loader2 className="h-7 w-7 animate-spin text-zinc-400" /> : available ?? 'Non établi'}
-                </p>
-                <p className="mt-1 text-xs text-zinc-400">
-                  {selected ? `${selected.firstName} ${selected.lastName}` : 'Collaborateur'} · {displayCurrency}
-                </p>
-              </div>
-              <div className="flex flex-col items-end gap-3">
-                <div className="flex rounded-full border border-white/10 bg-white/[0.06] p-1">
-                  {(['USD', 'CDF'] as const).map((code) => (
-                    <button
-                      key={code}
-                      type="button"
-                      onClick={() => setDisplayCurrency(code)}
-                      className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors ${
-                        displayCurrency === code ? 'bg-white text-[#191923]' : 'text-zinc-300 hover:text-white'
-                      }`}
-                      aria-pressed={displayCurrency === code}
-                    >
-                      {code}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex gap-2 text-[11px]">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-2.5 py-1 text-amber-200">
+          <BalanceHero
+            balances={balances}
+            currency={displayCurrency}
+            onCurrencyChange={setDisplayCurrency}
+            withdrawalsEnabled
+            loading={loading}
+            personLabel={selected ? `${selected.firstName} ${selected.lastName}` : null}
+            footer={
+              <>
+                <div className="flex flex-wrap gap-2 text-[11px]">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-300/20 px-2.5 py-1 text-amber-100">
                     <Clock3 className="h-3 w-3" /> {pendingCount} en attente
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-sky-400/15 px-2.5 py-1 text-sky-200">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-sky-300/20 px-2.5 py-1 text-sky-100">
                     <ArrowDownUp className="h-3 w-3" /> {approvedCount} approuvée(s)
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/15 px-2.5 py-1 text-emerald-200">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-300/20 px-2.5 py-1 text-emerald-100">
                     <CheckCircle2 className="h-3 w-3" /> {paidCount} payée(s)
                   </span>
                 </div>
-              </div>
-            </div>
-            {balance && balance.available !== null ? (
-              <dl className="mt-5 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-4">
-                <div className="rounded-xl bg-white/[0.06] p-3">
-                  <dt className="text-zinc-400">Solde initial</dt>
-                  <dd className="mt-0.5 font-semibold">
-                    {balance.opening === null ? '—' : formatMinorUnits(BigInt(balance.opening), displayCurrency)}
-                  </dd>
-                </div>
-                <div className="rounded-xl bg-white/[0.06] p-3">
-                  <dt className="text-zinc-400">Rémunérations validées</dt>
-                  <dd className="mt-0.5 font-semibold">{formatMinorUnits(BigInt(balance.validated), displayCurrency)}</dd>
-                </div>
-                <div className="rounded-xl bg-white/[0.06] p-3">
-                  <dt className="text-zinc-400">Réservé</dt>
-                  <dd className="mt-0.5 font-semibold">{formatMinorUnits(BigInt(balance.reserved), displayCurrency)}</dd>
-                </div>
-                <div className="rounded-xl bg-white/[0.06] p-3">
-                  <dt className="text-zinc-400">Payé</dt>
-                  <dd className="mt-0.5 font-semibold">{formatMinorUnits(BigInt(balance.paid), displayCurrency)}</dd>
-                </div>
-              </dl>
-            ) : (
-              <p className="mt-4 rounded-xl bg-amber-400/10 p-3 text-xs leading-5 text-amber-200">
-                Solde initial non établi : aucun retrait possible. Utilisez le formulaire ci-dessous après rapprochement des
-                paiements historiques.
-              </p>
-            )}
-          </section>
+                <ReleveButton collaboratorId={person} personLabel={selected ? `${selected.firstName} ${selected.lastName}` : null} />
+              </>
+            }
+          />
 
           <div className="flex flex-wrap items-center gap-2">
             {(

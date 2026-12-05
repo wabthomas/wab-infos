@@ -11,13 +11,13 @@ import {
   ChevronDown,
   ClipboardList,
   FileText,
+  ChevronsLeft,
+  ChevronsRight,
   Home,
   LayoutDashboard,
   LogOut,
   Mail,
   MessageSquare,
-  PanelLeftClose,
-  PanelLeftOpen,
   PenLine,
   Settings,
   User,
@@ -92,7 +92,7 @@ export const RH_MOBILE_ADMIN: NavItem[] = [
   { href: '/rh', label: 'RH', icon: LayoutDashboard, exact: true },
   { href: '/rh/equipe', label: 'Équipe', icon: Users },
   { href: '/rh/presence', label: 'Présence', icon: UserCheck },
-  { href: '/rh/retraits', label: 'Paiement', icon: ArrowDownUp },
+  { href: '/rh/remunerations', label: 'Paiement', icon: ArrowDownUp },
   { href: '/rh/plus', label: 'Vous', icon: User, avatar: true },
 ];
 
@@ -101,7 +101,7 @@ export const RH_MOBILE_MY: NavItem[] = [
   { href: '/mon-rh', label: 'Mon RH', icon: LayoutDashboard, exact: true },
   { href: '/mon-rh/presence', label: 'Présence', icon: UserCheck },
   { href: '/mon-rh/prestations', label: 'Prestations', icon: ClipboardList },
-  { href: '/mon-rh/retraits', label: 'Paiement', icon: ArrowDownUp },
+  { href: '/mon-rh/remunerations', label: 'Paiement', icon: ArrowDownUp },
   { href: '/mon-rh/plus', label: 'Vous', icon: User, avatar: true },
 ];
 
@@ -284,24 +284,24 @@ function SidebarNavItem({
         'group relative flex h-11 items-center rounded-xl text-sm font-medium transition-colors',
         collapsed ? 'justify-center px-0' : 'gap-3 px-3',
         active
-          ? 'bg-primary/10 text-primary'
-          : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+          ? 'bg-white/15 text-white shadow-sm'
+          : 'text-white/70 hover:bg-white/10 hover:text-white'
       )}
     >
       {active ? (
-        <span className="absolute left-0 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-primary" />
+        <span className="absolute left-0 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-white" />
       ) : null}
       <span className="relative flex shrink-0 items-center justify-center">
-        <Icon className={cn('h-5 w-5', active && 'text-primary')} />
+        <Icon className="h-5 w-5" />
         {collapsed && badge ? (
-          <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-bold text-white ring-2 ring-card">
+          <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-bold text-white ring-2 ring-[#9e172e]">
             {formatBadge(badgeCount ?? 0, 9)}
           </span>
         ) : null}
       </span>
       {!collapsed ? <span className="flex-1 truncate">{item.label}</span> : null}
       {!collapsed && badge ? (
-        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">
+        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1.5 text-[10px] font-bold text-primary">
           {badge}
         </span>
       ) : null}
@@ -342,24 +342,24 @@ function RedactionSidebar({
 
   return (
     <aside
-      className="redaction-sidebar hidden shrink-0 flex-col border-r border-border bg-card transition-[width] duration-200 ease-out lg:flex"
+      className="redaction-sidebar redaction-sidebar--gradient hidden shrink-0 flex-col border-r border-white/10 text-white transition-[width] duration-200 ease-out lg:flex"
       style={{ width: 'var(--redaction-sidebar-w)' }}
     >
       <div
         className={cn(
-          'flex h-16 shrink-0 items-center border-b border-border',
+          'flex h-16 shrink-0 items-center border-b border-white/10',
           collapsed ? 'justify-center px-2' : 'gap-3 px-4'
         )}
       >
         <Link
           href="/"
-          className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1 shadow-md shadow-primary/25"
+          className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1 shadow-md shadow-black/20"
           aria-label="Tableau de bord"
         ><img src="/logo.png" alt="Wab-infos" className="h-full w-full object-contain" /></Link>
         {!collapsed ? (
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">Wab-infos</p>
-            <p className="font-display text-base font-bold leading-tight">Rédaction</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/70">Wab-infos</p>
+            <p className="font-display text-base font-bold leading-tight text-white">Rédaction</p>
           </div>
         ) : null}
       </div>
@@ -372,7 +372,7 @@ function RedactionSidebar({
         aria-label="Navigation rédaction"
       >
         {!collapsed ? (
-          <p className="px-3 pb-1 pt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground/80">
+          <p className="px-3 pb-1 pt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-white/55">
             Menu
           </p>
         ) : null}
@@ -407,9 +407,9 @@ function RedactionSidebar({
         {isSuperAdmin ? (
           <>
             {collapsed ? (
-              <span className="mx-auto my-2 h-px w-8 bg-border" aria-hidden />
+              <span className="mx-auto my-2 h-px w-8 bg-white/15" aria-hidden />
             ) : (
-              <p className="px-3 pb-1 pt-4 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground/80">
+              <p className="px-3 pb-1 pt-4 text-[10px] font-bold uppercase tracking-[0.14em] text-white/55">
                 Administration
               </p>
             )}
@@ -425,22 +425,22 @@ function RedactionSidebar({
         ) : null}
       </nav>
 
-      <div className="shrink-0 border-t border-border p-3">
+      <div className="shrink-0 border-t border-white/10 p-3">
         <button
           type="button"
           onClick={onToggle}
           className={cn(
-            'flex h-10 w-full items-center rounded-xl text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
+            'flex h-10 w-full items-center rounded-xl text-sm font-medium text-white/70 transition-colors hover:bg-white/10 hover:text-white',
             collapsed ? 'justify-center' : 'gap-3 px-3'
           )}
           aria-label={collapsed ? 'Déplier le menu' : 'Réduire le menu'}
           title={collapsed ? 'Déplier le menu' : 'Réduire le menu'}
         >
           {collapsed ? (
-            <PanelLeftOpen className="h-5 w-5" />
+            <ChevronsRight className="h-5 w-5" />
           ) : (
             <>
-              <PanelLeftClose className="h-5 w-5" />
+              <ChevronsLeft className="h-5 w-5" />
               <span>Réduire</span>
             </>
           )}
@@ -505,21 +505,17 @@ function ProfileMenu({
         type="button"
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          'flex h-11 items-center gap-2.5 rounded-full border border-transparent py-1 pl-1 pr-3 transition-colors hover:border-border hover:bg-muted',
+          'flex h-11 items-center gap-2 rounded-full border border-transparent p-1 transition-colors hover:border-border hover:bg-muted',
           open && 'border-border bg-muted'
         )}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label={authorName ? `${authorName}, ${roleLabel}` : 'Profil'}
+        title={authorName ?? 'Profil'}
       >
         <Avatar name={authorName} src={avatarUrl} size={34} />
-        <span className="hidden min-w-0 text-left xl:block">
-          <span className="block max-w-[10rem] truncate text-sm font-semibold leading-tight">
-            {authorName ?? 'Éditeur'}
-          </span>
-          <span className="block text-[11px] leading-tight text-muted-foreground">{roleLabel}</span>
-        </span>
         <ChevronDown
-          className={cn('h-4 w-4 text-muted-foreground transition-transform', open && 'rotate-180')}
+          className={cn('hidden h-4 w-4 text-muted-foreground transition-transform lg:block', open && 'rotate-180')}
         />
       </button>
 
@@ -604,7 +600,7 @@ function DesktopTopbar({
         aria-label={collapsed ? 'Déplier le menu' : 'Réduire le menu'}
         title={collapsed ? 'Déplier le menu' : 'Réduire le menu'}
       >
-        {collapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
+        {collapsed ? <ChevronsRight className="h-5 w-5" /> : <ChevronsLeft className="h-5 w-5" />}
       </button>}
       <div className="min-w-0 flex-1">
         <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">{eyebrow}</p>
@@ -612,7 +608,6 @@ function DesktopTopbar({
       </div>
 
       <div className="flex items-center gap-2">
-        <ManagementBell state={managementNotifications} />
         {!rhOnly && <RedactionNotificationsBell summary={summary} />}
         <ThemeToggle className="h-10 w-10 rounded-full border-transparent bg-transparent shadow-none hover:border-border" />
         {!rhOnly && <Link

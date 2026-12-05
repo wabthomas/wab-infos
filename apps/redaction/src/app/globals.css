@@ -379,6 +379,14 @@ html.native-capacitor #redaction-main-scroll {
     box-shadow: 1px 0 0 rgba(0, 0, 0, 0.04);
   }
 
+  .redaction-sidebar--gradient {
+    background:
+      radial-gradient(ellipse 90% 45% at 0% 0%, rgba(255, 255, 255, 0.14), transparent 60%),
+      radial-gradient(ellipse 80% 40% at 100% 100%, rgba(29, 53, 87, 0.55), transparent 65%),
+      linear-gradient(165deg, #c41e3a 0%, #9e172e 52%, #1d3557 100%);
+    box-shadow: 1px 0 0 rgba(0, 0, 0, 0.08);
+  }
+
   html.dark .redaction-sidebar {
     box-shadow: 1px 0 0 rgba(255, 255, 255, 0.04);
   }

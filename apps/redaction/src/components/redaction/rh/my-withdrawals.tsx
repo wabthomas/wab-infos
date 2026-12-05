@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { ArrowDownUp, Banknote, CheckCircle2, Clock3, Landmark, Loader2, PlusCircle, Smartphone, Wallet, WalletCards, X, Send } from 'lucide-react';
 import { MyPaymentHistory } from './my-payment-history';
+import { BalanceHero } from './balance-hero';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { useEditorKeyboardInset } from '@/lib/redaction/use-editor-keyboard-inset';
 import { formatMinorUnits, type RhCurrency } from '@/lib/redaction/rh/money';
@@ -259,86 +260,40 @@ export function MyWithdrawals({
 
   return (
     <div className="space-y-4">
-      <section className="relative overflow-hidden rounded-2xl bg-[#191923] p-5 text-white shadow-sm sm:p-6">
-        <div aria-hidden className="pointer-events-none absolute -right-8 -top-20 h-52 w-52 rounded-full border border-white/[0.07] bg-white/[0.03]" />
-        <div className="relative flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-rose-300">Mon solde disponible</p>
-            <p className="mt-1 text-3xl font-bold tabular-nums sm:text-4xl">
-              {loading ? <Loader2 className="h-7 w-7 animate-spin text-zinc-400" /> : available ?? 'Non établi'}
-            </p>
-          </div>
-          <div className="flex flex-col items-end gap-3">
-            <div className="flex rounded-full border border-white/10 bg-white/[0.06] p-1">
-              {(['USD', 'CDF'] as const).map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => {
-                    setCurrency(code);
-                    setPayoutMethodId('');
-                    key.current = null;
-                  }}
-                  className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors ${
-                    currency === code ? 'bg-white text-[#191923]' : 'text-zinc-300 hover:text-white'
-                  }`}
-                  aria-pressed={currency === code}
-                >
-                  {code}
-                </button>
-              ))}
-            </div>
-            <div className="flex flex-wrap justify-end gap-2 text-[11px]">
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-2.5 py-1 text-amber-200">
+      <BalanceHero
+        balances={balances}
+        currency={currency}
+        onCurrencyChange={(code) => { setCurrency(code); setPayoutMethodId(''); key.current = null; }}
+        withdrawalsEnabled
+        loading={loading}
+        statementHref="/mon-rh/releve"
+        footer={
+          <>
+            <button
+              type="button"
+              ref={triggerRef}
+              onClick={() => { setError(''); setRequestOpen(open => !open); }}
+              disabled={available === null}
+              aria-expanded={requestOpen}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-opacity disabled:cursor-not-allowed disabled:opacity-50 ${available === null ? 'bg-white/20 text-white/60' : 'bg-white text-slate-900 hover:opacity-90'}`}
+            >
+              <PlusCircle className="h-3.5 w-3.5" /> {requestOpen ? 'Fermer' : "Retirer de l'argent"}
+            </button>
+            <button type="button" onClick={() => window.dispatchEvent(new Event('rh-open-payout-methods'))} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-xs font-bold text-white hover:bg-white/20"><WalletCards className="h-4 w-4 shrink-0" aria-hidden="true" />Moyen de Paiement</button>
+            <div className="flex flex-wrap gap-2 text-[11px]">
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-300/20 px-2.5 py-1 text-amber-100">
                 <Clock3 className="h-3 w-3" /> {pendingCount} en attente
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-sky-400/15 px-2.5 py-1 text-sky-200">
+              <span className="inline-flex items-center gap-1 rounded-full bg-sky-300/20 px-2.5 py-1 text-sky-100">
                 <ArrowDownUp className="h-3 w-3" /> {approvedCount} approuvée(s)
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/15 px-2.5 py-1 text-emerald-200">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-300/20 px-2.5 py-1 text-emerald-100">
                 <CheckCircle2 className="h-3 w-3" /> {paidCount} payée(s)
               </span>
             </div>
-          </div>
-        </div>
-
-        {balance && balance.available !== null ? (
-          <dl className="mt-5 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-4">
-            <div className="rounded-xl bg-white/[0.06] p-3">
-              <dt className="text-zinc-400">Solde initial</dt>
-              <dd className="mt-0.5 font-semibold">
-                {balance.opening === null ? '—' : formatMinorUnits(BigInt(balance.opening), currency)}
-              </dd>
-            </div>
-            <div className="rounded-xl bg-white/[0.06] p-3">
-              <dt className="text-zinc-400">Rémunérations</dt>
-              <dd className="mt-0.5 font-semibold">{formatMinorUnits(BigInt(balance.validated), currency)}</dd>
-            </div>
-            <div className="rounded-xl bg-white/[0.06] p-3">
-              <dt className="text-zinc-400">Réservé</dt>
-              <dd className="mt-0.5 font-semibold">{formatMinorUnits(BigInt(balance.reserved), currency)}</dd>
-            </div>
-            <div className="rounded-xl bg-white/[0.06] p-3">
-              <dt className="text-zinc-400">Payé</dt>
-              <dd className="mt-0.5 font-semibold">{formatMinorUnits(BigInt(balance.paid), currency)}</dd>
-            </div>
-          </dl>
-        ) : null}
-
-        <div className="mt-5 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            ref={triggerRef}
-            onClick={() => { setError(''); setRequestOpen(open => !open); }}
-            disabled={available === null}
-            aria-expanded={requestOpen}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-opacity disabled:cursor-not-allowed disabled:opacity-50 ${available === null ? 'bg-white/20 text-white/60' : 'bg-white text-[#191923] hover:opacity-90'}`}
-          >
-            <PlusCircle className="h-3.5 w-3.5" /> {requestOpen ? 'Fermer' : "Retirer de l'argent"}
-          </button>
-          <button type="button" onClick={() => window.dispatchEvent(new Event('rh-open-payout-methods'))} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-xs font-bold text-white hover:bg-white/20"><WalletCards className="h-4 w-4 shrink-0" aria-hidden="true" />Moyen de Paiement</button>
-        </div>
-      </section>
+          </>
+        }
+      />
 
       {error && !requestOpen && (
         <p role="alert" className="rounded-xl bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">
@@ -351,6 +306,7 @@ export function MyWithdrawals({
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-lg font-bold">Mes demandes de retrait</h2>
+            <p className="text-xs text-muted-foreground">Rémunérations validées d’un côté, retraits de l’autre.</p>
           </div>
           <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-bold text-muted-foreground">
             {items.length}

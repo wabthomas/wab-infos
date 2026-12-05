@@ -56,9 +56,9 @@ test('A : flèche absente seulement sur l’accueil ; parents logiques', () => {
 });
 
 test('A ter : barre basse sur l’accueil, « Vous » et ses onglets ; masquée ailleurs', async () => {
-  for (const path of ['/mon-rh', '/rh', '/mon-rh/plus', '/rh/plus', '/mon-rh/presence', '/mon-rh/prestations', '/mon-rh/retraits', '/rh/equipe', '/rh/presence', '/rh/retraits'])
+  for (const path of ['/mon-rh', '/rh', '/mon-rh/plus', '/rh/plus', '/mon-rh/presence', '/mon-rh/prestations', '/mon-rh/remunerations', '/rh/equipe', '/rh/presence', '/rh/remunerations'])
     assert.equal(rhScreenInfo(path).showBar, true, path);
-  for (const path of ['/mon-rh/documents', '/rh/documents', '/mon-rh/parametres', '/mon-rh/notifications', '/rh/equipe/42/fiche', '/mon-rh/recu/9', '/mon-rh/conges', '/mon-rh/chat'])
+  for (const path of ['/mon-rh/documents', '/rh/documents', '/mon-rh/parametres', '/mon-rh/notifications', '/rh/equipe/42/fiche', '/mon-rh/recu/9', '/mon-rh/conges', '/mon-rh/chat', '/mon-rh/retraits', '/rh/retraits', '/mon-rh/releve', '/rh/releves'])
     assert.equal(rhScreenInfo(path).showBar, false, path);
   // Les destinations de la barre sont exactement les onglets déclarés dans le shell.
   const shell = await src('components/redaction/redaction-shell.tsx');

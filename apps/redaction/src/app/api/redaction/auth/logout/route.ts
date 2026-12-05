@@ -4,7 +4,13 @@ import { REDACTION_COOKIE, REDACTION_REMEMBER_COOKIE } from '@/lib/redaction/con
 
 export async function POST() {
   const jar = await cookies();
-  jar.delete(REDACTION_COOKIE);
-  jar.delete(REDACTION_REMEMBER_COOKIE);
+  for (const name of [
+    REDACTION_COOKIE,
+    REDACTION_REMEMBER_COOKIE,
+    `__Host-${REDACTION_COOKIE}`,
+    `__Host-${REDACTION_REMEMBER_COOKIE}`,
+  ]) {
+    jar.delete(name);
+  }
   return NextResponse.json({ ok: true });
 }

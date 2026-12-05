@@ -1,4 +1,5 @@
-/** Détecte HTTPS derrière Passenger / reverse proxy PlanetHoster. */
+import { REDACTION_COOKIE, REDACTION_REMEMBER_COOKIE } from './config';
+
 export function isHttpsRequest(proto: string | null): boolean {
   if (proto) {
     return proto.split(',')[0].trim() === 'https';
@@ -8,16 +9,36 @@ export function isHttpsRequest(proto: string | null): boolean {
   return publicUrl.startsWith('https://');
 }
 
-function redactionCookiePath(): string {
-  const publicUrl =
-    process.env.NEXT_PUBLIC_REDACTION_URL || process.env.REDACTION_APP_URL || '';
+export function redactionCookieBasePath(publicUrl: string): string {
   try {
     const pathname = new URL(publicUrl).pathname.replace(/\/$/, '');
     if (pathname && pathname !== '/') return pathname;
   } catch {
-    // ignore
+    return '';
   }
-  return '/';
+  return '';
+}
+
+function basePathFromPublicUrl(): string {
+  return redactionCookieBasePath(
+    process.env.NEXT_PUBLIC_REDACTION_URL || process.env.REDACTION_APP_URL || ''
+  );
+}
+
+function basePathFromRequest(requestUrl?: string): string {
+  if (!requestUrl) return '';
+  try {
+    const { pathname } = new URL(requestUrl);
+    const marker = '/api/';
+    const index = pathname.indexOf(marker);
+    return index > 0 ? pathname.slice(0, index) : '';
+  } catch {
+    return '';
+  }
+}
+
+export function redactionDeploymentBasePath(requestUrl?: string): string {
+  return basePathFromRequest(requestUrl) || basePathFromPublicUrl();
 }
 
 export function redactionCookieSecure(proto: string | null): boolean {
@@ -25,12 +46,40 @@ export function redactionCookieSecure(proto: string | null): boolean {
   return isHttpsRequest(proto);
 }
 
-export function redactionCookieOptions(maxAge: number, proto: string | null) {
+/**
+ * Un cookie `__Host-` impose Secure, Path=/ et l'absence de Domain : uniquement
+ * possible quand l'application est servie à la racine du domaine. Sous `/redaction`
+ * on garde le Path du déploiement pour ne pas casser la session existante.
+ */
+export function redactionCookieName(
+  name: string,
+  options: { secure: boolean; path: string }
+): string {
+  return options.secure && options.path === '/' ? `__Host-${name}` : name;
+}
+
+export function redactionCookieOptions(maxAge: number, proto: string | null, requestUrl?: string) {
+  const path = redactionDeploymentBasePath(requestUrl) || '/';
+  const secure = redactionCookieSecure(proto);
+  const production = process.env.NODE_ENV === 'production';
   return {
     httpOnly: true,
-    secure: redactionCookieSecure(proto),
-    sameSite: 'lax' as const,
-    path: redactionCookiePath(),
+    secure,
+    sameSite: (production ? 'strict' : 'lax') as 'strict' | 'lax',
+    path,
     maxAge,
+  };
+}
+
+export function redactionSessionCookieNames(
+  maxAge: number,
+  proto: string | null,
+  requestUrl?: string
+) {
+  const options = redactionCookieOptions(maxAge, proto, requestUrl);
+  return {
+    options,
+    tokenName: redactionCookieName(REDACTION_COOKIE, options),
+    rememberName: redactionCookieName(REDACTION_REMEMBER_COOKIE, options),
   };
 }

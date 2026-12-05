@@ -11,6 +11,7 @@ import { availableAfterAdjustment } from './adjustments';
 import { maskAccount, providerLabel, type PayoutMethod, type PayoutMethodInput } from './payouts';
 import type { Attendance } from './attendance';
 import { QUEUE_LIMIT } from './queues';
+import { buildStatement, monthName, statementRange, type StatementInput, type StatementMovement, type StatementPeriod, type StatementSnapshot } from './statement';
 
 let pool: Pool | undefined;
 export function db(): Pool {
@@ -1007,4 +1008,84 @@ export async function listAuditLog(limit = 200): Promise<Array<{ id: string; act
     [safeLimit]
   );
   return result.rows;
+}
+
+interface StatementRawRows {
+  remunerations: Array<{ currency: 'USD' | 'CDF'; amountMinor: string; month: string }>;
+  adjustments: Array<{ id: string; currency: 'USD' | 'CDF'; direction: 'credit' | 'debit'; amountMinor: string; reason: string; date: string }>;
+  withdrawals: Array<{ id: string; currency: 'USD' | 'CDF'; amountMinor: string; method: string; status: string; date: string; paymentReference: string }>;
+  openings: Array<{ currency: 'USD' | 'CDF'; opening: string | null; throughMonth: string | null }>;
+}
+
+const statementRemunerationsSql = `SELECT r.currency,r.amount_minor::text AS "amountMinor",to_char(r.period,'YYYY-MM') AS month FROM redaction_rh.remunerations r WHERE r.collaborator_id=$1 AND r.status='validated' AND r.period >= $2::date AND r.period < $3::date ORDER BY r.period,r.id LIMIT 2000`;
+const statementAdjustmentsSql = `SELECT a.id,a.currency,a.direction,a.amount_minor::text AS "amountMinor",a.reason,to_char(COALESCE(a.validated_at,a.created_at),'YYYY-MM-DD') AS date FROM redaction_rh.balance_adjustments a WHERE a.collaborator_id=$1 AND a.status='validated' AND COALESCE(a.validated_at,a.created_at) >= $2::date AND COALESCE(a.validated_at,a.created_at) < $3::date ORDER BY COALESCE(a.validated_at,a.created_at),a.id LIMIT 2000`;
+const statementWithdrawalsSql = `SELECT w.id,w.currency,w.amount_minor::text AS "amountMinor",w.method,w.status,COALESCE(to_char(w.payment_date,'YYYY-MM-DD'),to_char(w.created_at,'YYYY-MM-DD')) AS date,COALESCE(w.payment_reference,'') AS "paymentReference" FROM redaction_rh.withdrawals w WHERE w.collaborator_id=$1 AND w.status<>'cancelled' AND COALESCE(w.payment_date,w.created_at::date) >= $2::date AND COALESCE(w.payment_date,w.created_at::date) < $3::date ORDER BY COALESCE(w.payment_date,w.created_at::date),w.id LIMIT 2000`;
+const statementOpeningSql = `SELECT currencies.currency,o.amount_minor::text AS opening,to_char(o.through_month,'YYYY-MM') AS "throughMonth" FROM (VALUES ('CDF'),('USD')) AS currencies(currency) LEFT JOIN redaction_rh.opening_balances o ON o.collaborator_id=$1 AND o.currency=currencies.currency`;
+
+function statementInput(rows: StatementRawRows, period: StatementPeriod, value: string): StatementInput {
+  const movements: StatementMovement[] = rows.remunerations.map((row) => ({
+    kind: 'remuneration',
+    date: `${row.month}-01`,
+    currency: row.currency,
+    amountMinor: row.amountMinor,
+    direction: 'credit',
+    label: `Rémunération de ${monthName(row.month)}`,
+    reference: `REM-${row.month.replace('-', '')}-${row.currency}`,
+  }));
+  for (const row of rows.adjustments) {
+    movements.push({
+      kind: 'adjustment',
+      date: row.date,
+      currency: row.currency,
+      amountMinor: row.amountMinor,
+      direction: row.direction,
+      label: row.reason || 'Ajustement de solde',
+      reference: `AJ-${row.id.slice(0, 8).toUpperCase()}`,
+    });
+  }
+  return {
+    period,
+    value,
+    openingBalances: rows.openings.map((row) => ({ currency: row.currency, opening: row.opening, throughMonth: row.throughMonth })),
+    movements,
+    withdrawals: rows.withdrawals.map((row) => ({
+      date: row.date,
+      currency: row.currency,
+      amountMinor: row.amountMinor,
+      method: row.method,
+      status: row.status,
+      reference: row.paymentReference || `#${row.id.slice(0, 8).toUpperCase()}`,
+    })),
+  };
+}
+
+async function readStatementRows(collaboratorId: string, range: { from: string; to: string }): Promise<StatementRawRows> {
+  const [remunerations, adjustments, withdrawals, openings] = await Promise.all([
+    db().query(statementRemunerationsSql, [collaboratorId, range.from, range.to]),
+    db().query(statementAdjustmentsSql, [collaboratorId, range.from, range.to]),
+    db().query(statementWithdrawalsSql, [collaboratorId, range.from, range.to]),
+    db().query(statementOpeningSql, [collaboratorId]),
+  ]);
+  return {
+    remunerations: remunerations.rows as StatementRawRows['remunerations'],
+    adjustments: adjustments.rows as StatementRawRows['adjustments'],
+    withdrawals: withdrawals.rows as StatementRawRows['withdrawals'],
+    openings: openings.rows as StatementRawRows['openings'],
+  };
+}
+
+export async function myStatement(principal: import('./principal').RhPrincipal, period: StatementPeriod, value: string, today: string): Promise<StatementSnapshot | null> {
+  const range = statementRange(period, value);
+  if (!range) return null;
+  const person = await db().query(`SELECT c.id FROM redaction_rh.collaborators c JOIN redaction_rh.account_links l ON l.collaborator_id=c.id WHERE l.account_id=$1 AND l.account_email=$2 AND NOT c.archived`, [principal.id, principal.email]);
+  if (!person.rowCount) return null;
+  return buildStatement(statementInput(await readStatementRows(person.rows[0].id, range), period, value), today);
+}
+
+export async function adminStatement(collaboratorId: string, period: StatementPeriod, value: string, today: string): Promise<StatementSnapshot | null> {
+  const range = statementRange(period, value);
+  if (!range) return null;
+  const person = await db().query('SELECT id FROM redaction_rh.collaborators WHERE id=$1 AND NOT archived', [collaboratorId]);
+  if (!person.rowCount) return null;
+  return buildStatement(statementInput(await readStatementRows(collaboratorId, range), period, value), today);
 }

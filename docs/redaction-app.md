@@ -119,6 +119,14 @@ Dans l’APK Android **Rédaction** uniquement (pas le navigateur, la PWA ni l�
 | Stats | Vues cumulées, top articles, brouillons, planifiés |
 | Mes articles | Liste filtrée par statut |
 
+### Barre latérale et barre supérieure (desktop)
+
+La barre latérale reprend le dégradé de la charte (rouge → bordeaux → bleu nuit, classe `redaction-sidebar--gradient` dans `globals.css`) : textes et icônes passent en blanc, l’élément actif est surligné en blanc translucide avec un liseré blanc, les badges de comptage sont blancs sur texte rouge. Le bouton d’étirement utilise les **chevrons** (`ChevronsLeft` / `ChevronsRight`) plutôt que l’icône de panneau, dans la barre latérale comme dans la barre supérieure.
+
+La barre supérieure ne contient plus la cloche **RH** (les alertes RH restent disponibles sur mobile et dans l’espace RH) ; la cloche éditoriale (commentaires en attente) est conservée. À droite, le menu Profil n’affiche que la **photo de profil** et un chevron : le nom et le rôle apparaissent dans le menu déroulant, et restent accessibles en `aria-label` et en infobulle.
+
+Sur « Accueil », les six cartes indicateurs (publiés, brouillons, planifiés, vues, flash, push) passent en **six colonnes dès 1280 px** avec un rembourrage réduit, des pastilles d’icône plus petites et des chiffres plus compacts.
+
 ## Publication planifiée (cron)
 
 Un cron appelle toutes les minutes (ou 5 min) :
@@ -172,6 +180,36 @@ X_ACCESS_TOKEN_SECRET=...
 Côté CMS (`apps/cms/.env`) : `SOCIAL_SEND_ON_PUBLISH=true` et `NEXT_PUBLIC_SITE_URL` identiques à la prod.
 
 Chaque plateforme enregistre `facebookPostedAt` / `xPostedAt` sur l’article pour éviter les doublons.
+
+## Rémunérations, retraits et relevés
+
+**Barre basse mobile** : l’onglet « Paiement » ouvre les rémunérations (`/mon-rh/remunerations` côté collaborateur, `/rh/remunerations` côté gestion), qui regroupent le solde, l’historique et l’accès aux retraits. Les retraits restent accessibles par la tuile « Retraits » et les liens du bandeau.
+
+**Bandeaux financiers** : les écrans de solde partagent `BalanceHero` (`components/redaction/rh/balance-hero.tsx`) au dégradé bleu dominant (`RH_GRADIENT_FINANCE`, `lib/redaction/rh/brand.ts`). Le reste de la charte RH garde le dégradé rouge → bordeaux → bleu nuit.
+
+**Solde** : masqué par défaut (`••••••`), y compris les tuiles de détail. Le bouton œil (cercle blanc) à côté du montant affiche ou masque la valeur ; le choix est mémorisé sur l’appareil. Le titre « Mon solde disponible » est en casse normale et porte l’icône portefeuille.
+
+**Relevé de compte** : `/mon-rh/releve` (collaborateur) et `/rh/releves` (gestion, par collaborateur). Sélection mensuelle ou annuelle, devise CDF ou USD, aperçu à l’écran puis téléchargement ou impression d’un PDF A4 généré côté serveur (`lib/redaction/rh/statement-pdf.ts`) avec entête, pied de page, sceau et signature de la Direction.
+
+![Relevé de compte A4](apercus/releve-pdf.png)
+
+Le relevé ne compte que les mouvements validés. Si un solde initial couvre déjà une partie de la période, seuls les mois postérieurs à l’ouverture apparaissent — jamais de double comptage. Les retraits en attente sont affichés sans réduire le solde. Sans solde initial, la clôture est « non établie » plutôt qu’un zéro inventé.
+
+| Route | Accès | Contenu |
+| --- | --- | --- |
+| `GET /api/redaction/rh/mon-espace/releve` | collaborateur lié | relevé en JSON |
+| `GET /api/redaction/rh/mon-espace/releve/pdf` | collaborateur lié | PDF, `private, no-store` |
+| `GET /api/redaction/rh/releves/pdf` | `finance_read` | PDF d’un collaborateur |
+
+## Sécurité
+
+**En-têtes HTTP** (`apps/redaction/next.config.ts`, appliqués à toutes les routes) : `Content-Security-Policy` restrictive (`frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `upgrade-insecure-requests`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` (caméra, micro, géolocalisation, paiement, USB coupés), `Strict-Transport-Security` et `poweredByHeader: false`. Les réponses `/api/*` sont marquées `Cache-Control: private, no-store`.
+
+**Connexion** : limitation de tentatives en mémoire, 8 essais par compte et 40 par adresse sur 10 minutes (`lib/redaction/security/rate-limit.ts`), avec `Retry-After` et `X-RateLimit-*`. Le compteur du compte est remis à zéro après une connexion réussie. Cette limite est locale au processus : derrière plusieurs instances, elle se comporte comme une limite par instance.
+
+**Cookies de session** : `HttpOnly`, `Path` limité au préfixe de déploiement (`/redaction` en sous-chemin), `SameSite=strict` en production (`lax` en développement pour la navigation locale) et, lorsque l’application est servie à la racine en HTTPS, préfixe `__Host-` (`__Host-redaction_jwt`). Les routes de lecture et de déconnexion acceptent aussi l’ancien nom, la migration se fait donc sans déconnexion.
+
+**Origines** : la connexion Google et les mutations RH n’acceptent que les origines configurées ; `localhost` n’est toléré qu’en développement (`isAllowedRedactionOrigin(origin, development)`).
 
 ## Notifications push (Firebase Cloud Messaging)
 

@@ -37,9 +37,10 @@ export function resolveRedactionUrl(raw?: string): string {
   return resolvePublicHttpsUrl(raw, CANONICAL_REDACTION_URL);
 }
 
-export function isAllowedRedactionOrigin(origin: string): boolean {
+export function isAllowedRedactionOrigin(origin: string, development = false): boolean {
   const normalized = origin.replace(/\/$/, '').toLowerCase();
   if (REDACTION_PUBLIC_ORIGINS.some((item) => item.toLowerCase() === normalized)) return true;
+  if (!development) return false;
   return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalized);
 }
 

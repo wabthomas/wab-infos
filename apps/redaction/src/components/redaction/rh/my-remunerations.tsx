@@ -3,7 +3,8 @@ import { useRhNotice } from './use-rh-notice';
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, ArrowUpRight, Loader2, WalletCards } from 'lucide-react';
+import { ArrowRight, ArrowUpRight } from 'lucide-react';
+import { BalanceHero } from './balance-hero';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { formatMinorUnits, type RhCurrency } from '@/lib/redaction/rh/money';
 import type { Remuneration } from '@/lib/redaction/rh/remunerations';
@@ -74,9 +75,6 @@ export function MyRemunerations({
     return () => controller.abort();
   }, [enabled, withdrawalsEnabled]);
 
-  const balance = balances.find((entry) => entry.currency === currency) ?? null;
-  const available =
-    !balance || balance.available === null ? null : formatMinorUnits(BigInt(balance.available), currency);
   const latest = withdrawals[0] ?? null;
   const totals = (['CDF', 'USD'] as const).map((code) => ({
     currency: code,
@@ -96,86 +94,37 @@ export function MyRemunerations({
 
   return (
     <div className="space-y-4">
-      <section className="relative overflow-hidden rounded-2xl bg-[#191923] p-5 text-white shadow-sm sm:p-6">
-        <div aria-hidden className="pointer-events-none absolute -right-8 -top-20 h-52 w-52 rounded-full border border-white/[0.07] bg-white/[0.03]" />
-        <div className="relative">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-rose-300">Mon solde disponible</p>
-              <p className="mt-1 text-3xl font-bold tabular-nums sm:text-4xl">
-                {loading ? <Loader2 className="h-7 w-7 animate-spin text-zinc-400" /> : available ?? 'Non établi'}
-              </p>
-              <WalletCards className="sr-only" />
-            </div>
-            <div className="flex flex-col items-end gap-2">
-              <div className="flex rounded-full border border-white/10 bg-white/[0.06] p-1">
-                {(['USD', 'CDF'] as const).map((code) => (
-                  <button
-                    key={code}
-                    type="button"
-                    onClick={() => setCurrency(code)}
-                    className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors ${
-                      currency === code ? 'bg-white text-[#191923]' : 'text-zinc-300 hover:text-white'
-                    }`}
-                    aria-pressed={currency === code}
-                  >
-                    {code}
-                  </button>
-                ))}
-              </div>
-              <span className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400">
-                <WalletCards className="h-3.5 w-3.5" />
-                {withdrawalsEnabled ? 'Retraits activés' : 'Retraits désactivés'}
-              </span>
-            </div>
-          </div>
-
-          {balance && balance.available !== null ? (
-            <dl className="mt-5 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-4">
-              <div className="rounded-xl bg-white/[0.06] p-3">
-                <dt className="text-zinc-400">Solde initial</dt>
-                <dd className="mt-0.5 font-semibold">
-                  {balance.opening === null ? '—' : formatMinorUnits(BigInt(balance.opening), currency)}
-                </dd>
-              </div>
-              <div className="rounded-xl bg-white/[0.06] p-3">
-                <dt className="text-zinc-400">Rémunérations</dt>
-                <dd className="mt-0.5 font-semibold">{formatMinorUnits(BigInt(balance.validated), currency)}</dd>
-              </div>
-              <div className="rounded-xl bg-white/[0.06] p-3">
-                <dt className="text-zinc-400">Réservé</dt>
-                <dd className="mt-0.5 font-semibold">{formatMinorUnits(BigInt(balance.reserved), currency)}</dd>
-              </div>
-              <div className="rounded-xl bg-white/[0.06] p-3">
-                <dt className="text-zinc-400">Payé</dt>
-                <dd className="mt-0.5 font-semibold">{formatMinorUnits(BigInt(balance.paid), currency)}</dd>
-              </div>
-            </dl>
-          ) : null}
-
-          <div className="mt-5 flex flex-wrap items-center gap-2">
+      <BalanceHero
+        balances={balances}
+        currency={currency}
+        onCurrencyChange={setCurrency}
+        withdrawalsEnabled={withdrawalsEnabled}
+        loading={loading}
+        statementHref="/mon-rh/releve"
+        footer={
+          <>
             {withdrawalsEnabled ? (
               <Link
                 href={`/mon-rh/retraits?${new URLSearchParams({ currency }).toString()}`}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-bold text-[#191923] transition-opacity hover:opacity-90"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-bold text-slate-900 transition-opacity hover:opacity-90"
               >
-                Demander un retrait <ArrowUpRight className="h-3.5 w-3.5" />
+                Demander un retrait <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             ) : null}
             <Link
               href="/mon-rh/retraits"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold text-zinc-200 hover:border-white/40"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 px-4 py-2 text-xs font-semibold text-white/90 hover:border-white/45"
             >
-              Mes retraits <ArrowRight className="h-3.5 w-3.5" />
+              Mes retraits <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
             {latest ? (
-              <span className="text-[11px] text-zinc-400">
+              <span className="text-[11px] text-white/60">
                 Dernier retrait {withdrawalRef(latest)} · {withdrawalLabels[latest.status] ?? latest.status}
               </span>
             ) : null}
-          </div>
-        </div>
-      </section>
+          </>
+        }
+      />
 
       {totals.some((entry) => entry.total > BigInt(0)) ? (
         <div className="flex flex-wrap gap-2">
