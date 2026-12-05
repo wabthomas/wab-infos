@@ -4,7 +4,19 @@ import { fetchRedaction } from '@/lib/redaction/public-path';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Check,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  LogIn,
+  Mail,
+  Newspaper,
+  ShieldCheck,
+} from 'lucide-react';
 import { siteConfig } from '@/config/site';
 import { SiteLogo } from '@/components/brand/site-logo';
 import { PwaInstallBanner } from '@/components/pwa/pwa-install-banner';
@@ -42,6 +54,10 @@ type GoogleIdentityWindow = Window & {
 };
 
 const GOOGLE_IDENTITY_SCRIPT = 'https://accounts.google.com/gsi/client';
+
+const LOGIN_HERO = 'bg-gradient-to-br from-[#c41e3a] via-[#7f1d3a] to-[#1d3557]';
+const LOGIN_PATTERN =
+  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Ccircle cx='1.5' cy='1.5' r='1.5' fill='%23ffffff'/%3E%3C/svg%3E\")";
 
 let googleScriptPromise: Promise<void> | null = null;
 let googleClientIdCache: string | null = null;
@@ -84,7 +100,6 @@ function loadGoogleIdentityScript(): Promise<void> {
   return googleScriptPromise;
 }
 
-/** Précharge script GIS + client_id pour que requestCode() reste dans le clic. */
 function prefetchGoogleLogin(): Promise<string> {
   if (googleClientIdCache && googleOauth2()) return Promise.resolve(googleClientIdCache);
   if (googlePrefetchPromise) return googlePrefetchPromise;
@@ -105,6 +120,14 @@ function prefetchGoogleLogin(): Promise<string> {
     googlePrefetchPromise = null;
   });
   return googlePrefetchPromise;
+}
+
+function storeGoogleRemember(remember: boolean): void {
+  try {
+    window.sessionStorage.setItem('redaction_google_remember', remember ? '1' : '0');
+  } catch {
+    return;
+  }
 }
 
 function googlePopupErrorMessage(err: GoogleCodeClientError): string {
@@ -233,11 +256,7 @@ export function RedactionLoginForm() {
   function handleGoogleLogin() {
     setError('');
     setGoogleLoading(true);
-    try {
-      window.sessionStorage.setItem('redaction_google_remember', remember ? '1' : '0');
-    } catch {
-      // ignore
-    }
+    storeGoogleRemember(remember);
 
     const nativeBridge = (window as GoogleIdentityWindow).AndroidBridge;
     if (nativeBridge?.signInWithGoogle) {
@@ -301,143 +320,151 @@ export function RedactionLoginForm() {
     client.requestCode();
   }
 
+  const busy = loading || googleLoading;
+
   return (
-    <div className="relative flex min-h-[100dvh] flex-col bg-background">
-      <div className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] z-10">
-        <ThemeToggle />
-      </div>
-      <div className="border-b border-border bg-card px-5 pb-8 pt-[max(1.25rem,env(safe-area-inset-top))] text-foreground">
-        <Link href={siteConfig.url} className="inline-block">
-          <SiteLogo className="h-16" priority />
-        </Link>
-        <p className="mt-4 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-          App rédaction
-        </p>
-        <h1 className="font-display mt-2 text-2xl font-bold text-foreground">
-          Publiez depuis votre mobile
-        </h1>
+    <div className={`relative flex min-h-[100dvh] flex-col overflow-hidden ${LOGIN_HERO}`}>
+      <div className="pointer-events-none absolute inset-0 opacity-[0.10]" style={{ backgroundImage: LOGIN_PATTERN }} aria-hidden />
+      <div className="pointer-events-none absolute -left-24 -top-24 h-[26rem] w-[26rem] rounded-full bg-white/10 blur-3xl" aria-hidden />
+      <div className="pointer-events-none absolute -bottom-32 -right-24 h-[30rem] w-[30rem] rounded-full bg-[#0b1220]/50 blur-3xl" aria-hidden />
 
-        <div className="mt-5">
-          <PwaInstallBanner variant="redaction" placement="inline" />
-        </div>
+      <div className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] z-20">
+        <ThemeToggle tone="inverse" />
       </div>
 
-      <div className="flex flex-1 flex-col px-5 py-8">
-        <a
-          href={siteConfig.url}
-          className="mb-6 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Retour au site
-        </a>
+      <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-10 sm:px-6 lg:py-14">
+        <div className="w-full max-w-[28rem]">
+          <div className="mb-7 flex flex-col items-center text-center">
+            <SiteLogo variant="mono" className="h-16 w-auto sm:h-[4.5rem]" priority />
+            <p className="mt-5 text-[10px] font-bold uppercase tracking-[0.3em] text-white/70">Rédaction</p>
+            <h1 className="font-display mt-3 text-[1.8rem] font-bold leading-tight tracking-tight text-white sm:text-[2rem]">
+              Connexion à la rédaction
+            </h1>
+            <p className="mt-2 max-w-sm text-sm leading-relaxed text-white/75">
+              Rédigez, planifiez et publiez l’actualité de {siteConfig.name}.
+            </p>
+          </div>
 
-        <div className="mx-auto w-full max-w-md space-y-5">
-          {error && (
-            <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600">
-              {error}
-            </div>
-          )}
+          <div className="rounded-3xl border border-white/15 bg-card p-6 shadow-[0_36px_80px_-40px_rgba(3,7,18,0.9)] sm:p-8">
+            <h2 className="font-display text-xl font-bold tracking-tight text-foreground">Connexion</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Accédez à votre espace de publication.</p>
 
-          {googleEnabled ? (
-            <>
-              <button
-                type="button"
-                onClick={handleGoogleLogin}
-                disabled={loading || googleLoading}
-                className="flex h-12 w-full items-center justify-center gap-3 rounded-lg border border-border bg-card font-semibold text-foreground transition-colors hover:bg-muted disabled:opacity-70"
-              >
-                {googleLoading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <GoogleGlyph className="h-5 w-5" />
-                )}
-                Continuer avec Google
-              </button>
-
-              <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                <span className="h-px flex-1 bg-border" />
-                ou avec e-mail
-                <span className="h-px flex-1 bg-border" />
+            {error && (
+              <div role="alert" className="mt-5 flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-400">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                <span>{error}</span>
               </div>
-            </>
-          ) : null}
+            )}
 
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="space-y-2">
-              <label htmlFor="identifier" className="text-sm font-medium">
-                Adresse e-mail
-              </label>
-              <div className="relative">
-                <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <input
-                  id="identifier"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
-                  className="h-12 w-full rounded-lg border border-border bg-card pl-10 pr-4 text-base outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
-                  placeholder="journaliste@wab-infos.com"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label htmlFor="password" className="text-sm font-medium">
-                Mot de passe
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="h-12 w-full rounded-lg border border-border bg-card pl-10 pr-12 text-base outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
-                />
+            {googleEnabled ? (
+              <>
                 <button
                   type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center text-muted-foreground"
+                  onClick={handleGoogleLogin}
+                  disabled={busy}
+                  className="mt-5 flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-border bg-background text-sm font-semibold text-foreground shadow-sm transition-colors hover:border-primary/30 hover:bg-muted disabled:opacity-70"
                 >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  {googleLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <GoogleGlyph className="h-5 w-5" />}
+                  Continuer avec Google
                 </button>
+
+                <div className="my-5 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  <span className="h-px flex-1 bg-border" />
+                  ou avec un e-mail
+                  <span className="h-px flex-1 bg-border" />
+                </div>
+              </>
+            ) : (
+              <div className="mt-5" />
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <label htmlFor="identifier" className="text-sm font-semibold text-foreground">Adresse e-mail</label>
+                <div className="relative">
+                  <Mail className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                  <input
+                    id="identifier"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                    className="h-12 w-full rounded-xl border border-border bg-background pl-10 pr-4 text-base outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/15"
+                    placeholder="prenom@wab-infos.com"
+                  />
+                </div>
               </div>
-            </div>
 
-            <label className="flex items-center gap-2 text-sm text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={remember}
-                onChange={(e) => setRemember(e.target.checked)}
-                className="h-5 w-5 rounded border-border"
-              />
-              Rester connecté
-            </label>
+              <div className="space-y-1.5">
+                <label htmlFor="password" className="text-sm font-semibold text-foreground">Mot de passe</label>
+                <div className="relative">
+                  <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                  <input
+                    id="password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="h-12 w-full rounded-xl border border-border bg-background pl-10 pr-12 text-base outline-none transition-colors focus:border-primary focus:ring-4 focus:ring-primary/15"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                    className="absolute right-1.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
+                  </button>
+                </div>
+              </div>
 
-            <button
-              type="submit"
-              disabled={loading || googleLoading}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary font-semibold text-primary-foreground disabled:opacity-70"
-            >
-              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Se connecter'}
-            </button>
-          </form>
+              <label className="flex cursor-pointer items-center gap-2.5 py-0.5 text-sm text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(e) => setRemember(e.target.checked)}
+                  className="h-[1.1rem] w-[1.1rem] rounded border-border accent-primary"
+                />
+                Rester connecté sur cet appareil
+              </label>
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-[0_12px_28px_-14px_rgba(196,30,58,0.85)] transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70"
+              >
+                {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <LogIn className="h-4 w-4" aria-hidden />}
+                {loading ? 'Connexion…' : 'Se connecter'}
+              </button>
+            </form>
+
+            <p className="mt-5 text-center text-xs leading-relaxed text-muted-foreground">
+              Même e-mail que votre compte de{' '}
+              <a href={`${siteConfig.cmsUrl}/admin`} className="font-semibold text-primary underline-offset-2 hover:underline">
+                l’admin CMS
+              </a>
+              . Mot de passe oublié ? Contactez un administrateur.
+            </p>
+          </div>
+
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-white/60">
+            <a href={siteConfig.url} className="inline-flex items-center gap-1.5 transition-colors hover:text-white">
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+              Retour au site
+            </a>
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
+              Connexion sécurisée
+            </span>
+          </div>
+
+          <div className="mt-6">
+            <PwaInstallBanner variant="redaction" placement="inline" />
+          </div>
         </div>
-
-        <p className="mx-auto mt-8 max-w-md text-center text-xs text-muted-foreground">
-          Utilisez votre e-mail de compte rédaction (identique à{' '}
-          <a
-            href={`${siteConfig.cmsUrl}/admin`}
-            className="text-primary hover:underline"
-          >
-            l&apos;admin CMS
-          </a>
-          ).
-        </p>
-      </div>
+      </main>
     </div>
   );
 }

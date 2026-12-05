@@ -10,6 +10,12 @@ Interface mobile-first pour les journalistes (~10 comptes) : rédaction, publica
 
 Hébergement : voir `deploy/public_html/passenger-web-with-redaction-path.htaccess.example` (Passenger `BaseURI /redaction` sur le domaine principal).
 
+### Écran de connexion
+
+Une seule page (`/login`, composant `redaction-login-form.tsx`), identique sur ordinateur et sur mobile : le dégradé de la charte (rouge → bordeaux → bleu nuit) remplit tout l’écran, avec un motif de points discret et deux halos flous. Le formulaire est une carte blanche centrée verticalement et horizontalement, largeur limitée à 28 rem (350 px environ sur mobile), posée sur le dégradé. Au-dessus : le logo blanc (variante `mono`, image `logo-dark.png`), la mention « Rédaction », le titre Playfair « Connexion à la rédaction » et une accroche. Sous la carte : retour au site, mention « Connexion sécurisée » et bandeau « Installer l’app rédaction ». La bascule clair/sombre reste en haut à droite, lisible sur le fond sombre (`tone="inverse"`).
+
+Les deux formats partagent les mêmes champs (e-mail, mot de passe avec affichage, « Rester connecté »), la connexion Google (masquée si `NEXT_PUBLIC_REDACTION_GOOGLE_AUTH=0`) et les messages d’erreur accessibles (`role="alert"`). Le fichier ne contient aucun commentaire de code ; la variante couleur du logo reste le défaut ailleurs, y compris sur la page de retour Google.
+
 ## Configuration
 
 Variables dans `apps/redaction/.env.local` (voir `apps/redaction/.env.example`).
