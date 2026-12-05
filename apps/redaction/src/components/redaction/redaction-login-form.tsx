@@ -334,8 +334,9 @@ export function RedactionLoginForm() {
       <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-10 sm:px-6 lg:py-14">
         <div className="w-full max-w-[28rem]">
           <div className="mb-7 flex flex-col items-center text-center">
-            <div className="flex h-24 w-24 items-center justify-center rounded-full bg-white p-4 shadow-lg shadow-black/20">
-              <SiteLogo variant="color" className="h-14 w-auto sm:h-16" priority />
+            <div className="relative flex h-28 w-28 items-center justify-center">
+              <span aria-hidden="true" className="absolute inset-0 rounded-full bg-white shadow-lg shadow-black/20" />
+              <SiteLogo variant="color" className="relative h-16 w-auto max-w-none rounded-none sm:h-[4.5rem]" priority />
             </div>
             <h1 className="font-display mt-5 text-[1.8rem] font-bold leading-tight tracking-tight text-white sm:text-[2rem]">
               Connexion à la rédaction
