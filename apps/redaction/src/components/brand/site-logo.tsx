@@ -5,7 +5,6 @@ import { cn } from '@/lib/utils';
 type SiteLogoProps = {
   className?: string;
   priority?: boolean;
-  /** color : logo de la marque ; mono : version blanche pour fond sombre. */
   variant?: 'color' | 'mono';
 };
 
