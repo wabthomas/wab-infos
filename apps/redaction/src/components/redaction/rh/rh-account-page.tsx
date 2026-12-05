@@ -7,7 +7,7 @@ import { useTheme } from 'next-themes';
 import {
   ArrowDownUp, BadgeCheck, Bell, KeyRound, Monitor, Moon, Palette, Smartphone, Sun, BookUser, CalendarDays, Camera, ChevronRight, ClipboardList, FileLock2, FileSpreadsheet,
   History, Home, Image, LayoutDashboard, LogOut, Mail, MessageCircle, MessageSquare, Newspaper, PenLine, Settings,
-  Sparkles, UserCheck, UserRound, UsersRound, WalletCards,
+  Sparkles, UserCheck, UserRound, UsersRound, WalletCards, FileText,
 } from 'lucide-react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { useMyRhPhoto } from '@/lib/redaction/rh/my-photo-client';
@@ -19,6 +19,7 @@ const ICONS: Record<AccountIcon, typeof Home> = {
   lock: FileLock2, sheet: FileSpreadsheet, history: History, home: Home, image: Image, dashboard: LayoutDashboard, mail: Mail,
   chat: MessageCircle, message: MessageSquare, news: Newspaper, pen: PenLine, settings: Settings, sparkles: Sparkles,
   check: UserCheck, user: UserRound, users: UsersRound, wallet: WalletCards, phone: Smartphone, palette: Palette, key: KeyRound,
+  document: FileText,
 };
 
 /** Pastilles pastel, comme les écrans « Mon compte » des applications mobiles. */

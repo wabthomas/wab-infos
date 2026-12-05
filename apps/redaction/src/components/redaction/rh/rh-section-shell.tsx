@@ -12,6 +12,7 @@ import {
   ClipboardList,
   FileLock2,
   FileSpreadsheet,
+  FileText,
   History,
   Image,
   LayoutDashboard,
@@ -71,6 +72,7 @@ export function RhSectionShell({
       ? ([
           { href: '/rh/remunerations', label: 'Rémunérations', icon: WalletCards },
           { href: '/rh/retraits', label: 'Retraits', icon: ArrowDownUp },
+          { href: '/rh/releves', label: 'Relevés de compte', icon: FileText },
           { href: '/rh/paiements-anciens', label: 'Paiements historiques', icon: FileSpreadsheet },
         ] satisfies Item[])
       : []),
@@ -102,7 +104,7 @@ export function RhSectionShell({
       ? ([
           { href: '/mon-rh/remunerations', label: 'Rémunérations', icon: WalletCards },
           ...(flags.withdrawalsEnabled
-            ? ([{ href: '/mon-rh/retraits', label: 'Retraits', icon: ArrowDownUp }] satisfies Item[])
+            ? ([{ href: '/mon-rh/retraits', label: 'Retraits', icon: ArrowDownUp }, { href: '/mon-rh/releve', label: 'Relevé de compte', icon: FileText }] satisfies Item[])
             : []),
         ] satisfies Item[])
       : []),

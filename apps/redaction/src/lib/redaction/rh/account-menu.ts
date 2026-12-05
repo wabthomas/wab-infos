@@ -4,7 +4,7 @@ import type { RhCapabilities } from './permissions';
 /** Menu de l’onglet « Vous » (espaces RH). Les icônes et teintes sont des clés : rendu côté client. */
 export type AccountIcon = 'arrows' | 'badge' | 'bell' | 'book' | 'calendar' | 'camera' | 'clipboard' | 'lock' | 'sheet' | 'history' | 'home'
   | 'image' | 'dashboard' | 'mail' | 'chat' | 'message' | 'news' | 'pen' | 'settings' | 'sparkles' | 'check' | 'user' | 'users' | 'wallet'
-  | 'phone' | 'palette' | 'key';
+  | 'phone' | 'palette' | 'key' | 'document';
 export type AccountTone = 'blue' | 'violet' | 'green' | 'rose' | 'slate' | 'amber' | 'orange' | 'teal' | 'sky';
 export interface AccountItem {
   href: string; label: string; text?: string; icon: AccountIcon; tone: AccountTone;
@@ -73,6 +73,7 @@ export function buildMyAccountGroups({ flags, rhOnly, hasPerson = true, canManag
     ] },
     { title: 'Finances', items: [
       ...when(flags.financeEnabled, { href: '/mon-rh/remunerations', label: 'Mes rémunérations', text: 'Montants validés', icon: 'wallet', tone: 'green' }),
+      ...when(flags.financeEnabled && flags.withdrawalsEnabled, { href: '/mon-rh/releve', label: 'Relevé de compte', text: 'À imprimer en PDF', icon: 'document', tone: 'blue' }),
       ...when(flags.financeEnabled && flags.withdrawalsEnabled, { href: '/mon-rh/retraits', label: 'Mes retraits', text: 'Soldes et demandes', icon: 'arrows', tone: 'sky' }),
       { href: '/mon-rh/paiements-anciens', label: 'Anciens paiements', text: 'Reconstituer vos paiements reçus', icon: 'history', tone: 'orange' },
     ] },

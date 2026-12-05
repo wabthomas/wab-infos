@@ -6,6 +6,7 @@ import { DEFAULT_ORGANIZATION_SETTINGS, ORGANIZATION_SETTING_LABELS, type Organi
 import { validOfficialReferenceConfig } from '@/lib/redaction/rh/official-reference';
 import { handleError, json, readBody, validOrigin } from '@/lib/redaction/rh/api';
 import { getActiveSignatory } from '@/lib/redaction/rh/signatories';
+import { loadOrganizationSettings } from '@/lib/redaction/rh/document-identity';
 
 export const dynamic = 'force-dynamic';
 const keys = Object.keys(ORGANIZATION_SETTING_LABELS) as OrganizationSettingKey[];
@@ -27,10 +28,7 @@ async function authorizeReader() {
 export async function GET() {
   try {
     await authorizeReader();
-    const rows = await db().query('SELECT setting_key AS key, setting_value AS value FROM redaction_rh.organization_settings');
-    const settings = { ...DEFAULT_ORGANIZATION_SETTINGS };
-    for (const row of rows.rows) if (keys.includes(row.key as OrganizationSettingKey)) settings[row.key as OrganizationSettingKey] = row.value;
-    return json({ settings, labels: ORGANIZATION_SETTING_LABELS });
+    return json({ settings: await loadOrganizationSettings(), labels: ORGANIZATION_SETTING_LABELS });
   } catch (error) { return handleError(error); }
 }
 

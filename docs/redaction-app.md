@@ -181,6 +181,26 @@ Côté CMS (`apps/cms/.env`) : `SOCIAL_SEND_ON_PUBLISH=true` et `NEXT_PUBLIC_SIT
 
 Chaque plateforme enregistre `facebookPostedAt` / `xPostedAt` sur l’article pour éviter les doublons.
 
+## Rémunérations, retraits et relevés
+
+**Barre basse mobile** : l’onglet « Paiement » ouvre les rémunérations (`/mon-rh/remunerations` côté collaborateur, `/rh/remunerations` côté gestion), qui regroupent le solde, l’historique et l’accès aux retraits. Les retraits restent accessibles par la tuile « Retraits » et les liens du bandeau.
+
+**Bandeaux financiers** : les écrans de solde partagent `BalanceHero` (`components/redaction/rh/balance-hero.tsx`) au dégradé bleu dominant (`RH_GRADIENT_FINANCE`, `lib/redaction/rh/brand.ts`). Le reste de la charte RH garde le dégradé rouge → bordeaux → bleu nuit.
+
+**Solde** : masqué par défaut (`••••••`), y compris les tuiles de détail. Le bouton œil (cercle blanc) à côté du montant affiche ou masque la valeur ; le choix est mémorisé sur l’appareil. Le titre « Mon solde disponible » est en casse normale et porte l’icône portefeuille.
+
+**Relevé de compte** : `/mon-rh/releve` (collaborateur) et `/rh/releves` (gestion, par collaborateur). Sélection mensuelle ou annuelle, devise CDF ou USD, aperçu à l’écran puis téléchargement ou impression d’un PDF A4 généré côté serveur (`lib/redaction/rh/statement-pdf.ts`) avec entête, pied de page, sceau et signature de la Direction.
+
+![Relevé de compte A4](apercus/releve-pdf.png)
+
+Le relevé ne compte que les mouvements validés. Si un solde initial couvre déjà une partie de la période, seuls les mois postérieurs à l’ouverture apparaissent — jamais de double comptage. Les retraits en attente sont affichés sans réduire le solde. Sans solde initial, la clôture est « non établie » plutôt qu’un zéro inventé.
+
+| Route | Accès | Contenu |
+| --- | --- | --- |
+| `GET /api/redaction/rh/mon-espace/releve` | collaborateur lié | relevé en JSON |
+| `GET /api/redaction/rh/mon-espace/releve/pdf` | collaborateur lié | PDF, `private, no-store` |
+| `GET /api/redaction/rh/releves/pdf` | `finance_read` | PDF d’un collaborateur |
+
 ## Sécurité
 
 **En-têtes HTTP** (`apps/redaction/next.config.ts`, appliqués à toutes les routes) : `Content-Security-Policy` restrictive (`frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `upgrade-insecure-requests`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` (caméra, micro, géolocalisation, paiement, USB coupés), `Strict-Transport-Security` et `poweredByHeader: false`. Les réponses `/api/*` sont marquées `Cache-Control: private, no-store`.
