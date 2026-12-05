@@ -119,6 +119,14 @@ Dans l’APK Android **Rédaction** uniquement (pas le navigateur, la PWA ni l�
 | Stats | Vues cumulées, top articles, brouillons, planifiés |
 | Mes articles | Liste filtrée par statut |
 
+### Barre latérale et barre supérieure (desktop)
+
+La barre latérale reprend le dégradé de la charte (rouge → bordeaux → bleu nuit, classe `redaction-sidebar--gradient` dans `globals.css`) : textes et icônes passent en blanc, l’élément actif est surligné en blanc translucide avec un liseré blanc, les badges de comptage sont blancs sur texte rouge. Le bouton d’étirement utilise les **chevrons** (`ChevronsLeft` / `ChevronsRight`) plutôt que l’icône de panneau, dans la barre latérale comme dans la barre supérieure.
+
+La barre supérieure ne contient plus la cloche **RH** (les alertes RH restent disponibles sur mobile et dans l’espace RH) ; la cloche éditoriale (commentaires en attente) est conservée. À droite, le menu Profil n’affiche que la **photo de profil** et un chevron : le nom et le rôle apparaissent dans le menu déroulant, et restent accessibles en `aria-label` et en infobulle.
+
+Sur « Accueil », les six cartes indicateurs (publiés, brouillons, planifiés, vues, flash, push) passent en **six colonnes dès 1280 px** avec un rembourrage réduit, des pastilles d’icône plus petites et des chiffres plus compacts.
+
 ## Publication planifiée (cron)
 
 Un cron appelle toutes les minutes (ou 5 min) :

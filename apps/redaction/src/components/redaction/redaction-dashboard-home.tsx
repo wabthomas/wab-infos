@@ -138,7 +138,7 @@ export function RedactionDashboardHome({
         >
           Indicateurs
         </h2>
-        <div className="grid grid-cols-3 gap-2 sm:gap-3 xl:grid-cols-3 xl:gap-4 2xl:grid-cols-6">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3 xl:grid-cols-6 xl:gap-3">
           <StatCard
             icon={FileText}
             label="Publiés"
@@ -354,25 +354,25 @@ function StatCard({
       className={cn(
         'group rounded-lg border border-border bg-card transition-all',
         'p-2.5 active:border-primary/40 active:bg-primary/5',
-        'lg:rounded-xl lg:p-5 lg:hover:border-primary/30 lg:hover:shadow-sm',
+        'lg:rounded-lg lg:p-3.5 lg:hover:border-primary/30 lg:hover:shadow-sm',
         className
       )}
     >
       <div className="flex items-center gap-2 lg:block">
-        <div className="flex shrink-0 items-start justify-between lg:w-full">
+        <div className="flex shrink-0 items-center justify-between lg:w-full">
           <span
             className={cn(
-              'flex h-7 w-7 items-center justify-center rounded-md lg:h-10 lg:w-10 lg:rounded-lg',
+              'flex h-7 w-7 items-center justify-center rounded-md lg:h-8 lg:w-8',
               accent
             )}
           >
-            <Icon className="h-3.5 w-3.5 lg:h-[18px] lg:w-[18px]" />
+            <Icon className="h-3.5 w-3.5 lg:h-4 lg:w-4" />
           </span>
           <ArrowRight className="hidden h-3.5 w-3.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 lg:block" />
         </div>
-        <div className="min-w-0 flex-1 lg:mt-3 lg:flex-none">
-          <p className="font-display text-lg font-bold leading-none lg:text-3xl">{value}</p>
-          <p className="mt-0.5 truncate text-[10px] text-muted-foreground lg:mt-0.5 lg:text-sm">
+        <div className="flex min-w-0 flex-1 items-baseline gap-2 lg:mt-2 lg:block">
+          <p className="font-display text-lg font-bold leading-none lg:text-xl xl:text-2xl">{value}</p>
+          <p className="mt-0.5 truncate text-[10px] text-muted-foreground lg:mt-1 lg:text-xs">
             {mobileLabel ? (
               <>
                 <span className="lg:hidden">{mobileLabel}</span>
