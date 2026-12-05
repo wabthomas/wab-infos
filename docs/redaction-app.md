@@ -10,6 +10,15 @@ Interface mobile-first pour les journalistes (~10 comptes) : rédaction, publica
 
 Hébergement : voir `deploy/public_html/passenger-web-with-redaction-path.htaccess.example` (Passenger `BaseURI /redaction` sur le domaine principal).
 
+### Écran de connexion
+
+Une seule page (`/login`, composant `redaction-login-form.tsx`) sert les deux formats :
+
+- **Desktop (≥ 1024 px)** : deux colonnes. À gauche, le panneau de marque plein écran au dégradé de la charte rouge → bordeaux → bleu nuit avec le logo blanc, la promesse éditoriale et le rappel « accès réservé à la rédaction ». À droite, une carte de formulaire centrée, largeur de lecture limitée, avec la bascule clair/sombre en haut.
+- **Mobile** : bandeau de marque compact, la carte de connexion chevauche légèrement le bandeau (`-mt-10`) puis le lien de retour au site et le bandeau « Installer l’app rédaction ».
+
+Les deux formats partagent les mêmes champs (e-mail, mot de passe avec affichage, « Rester connecté »), la connexion Google (masquée si `NEXT_PUBLIC_REDACTION_GOOGLE_AUTH=0`), et les messages d’erreur accessibles (`role="alert"`). Le logo blanc vient de la variante `mono` de `components/brand/site-logo.tsx` (image `logo-dark.png`, quasi blanc sur fond sombre) ; la variante couleur (`logo.png`) reste le défaut partout ailleurs, y compris sur la page de retour Google.
+
 ## Configuration
 
 Variables dans `apps/redaction/.env.local` (voir `apps/redaction/.env.example`).
