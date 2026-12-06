@@ -568,3 +568,13 @@ export function reportGrid(report: Pick<MonthlyReportRecord, 'analysis'>): Score
 export function totalForGrid(grid: ScoreGrid | null, scores: Partial<Record<ScoreKey, number | null>> | null | undefined): number | null {
   return grid && scores ? totalForScores(grid, scores) : null;
 }
+
+/** Retire la section de fin « À vérifier ou à compléter » des rapports IA destinés au collaborateur. */
+export function stripReportCaveats(value: string): string {
+  const lines = value.split(/\r?\n/);
+  const index = lines.findIndex((line) => {
+    const normalized = line.trim().toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[.:]+$/, '');
+    return normalized === 'a verifier ou a completer';
+  });
+  return (index >= 0 ? lines.slice(0, index) : lines).join('\n').trimEnd();
+}

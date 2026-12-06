@@ -8,7 +8,7 @@ import { deliverRhDocument } from '@/lib/redaction/rh/browser-document';
 import type { Collaborator } from '@/lib/redaction/rh/collaborator';
 import { amountForScore, type ScoreGrid, type ScoreKey } from '@/lib/redaction/rh/score-grids';
 import {
-  minorToDecimal, monthLabel, MONTHLY_REPORT_STATUS_LABELS, previousMonth, reportGrid, totalForGrid,
+  minorToDecimal, monthLabel, MONTHLY_REPORT_STATUS_LABELS, previousMonth, reportGrid, stripReportCaveats, totalForGrid,
   type ComponentStatus, type MonthlyReportRecord, type MonthlyReportSummary,
 } from '@/lib/redaction/rh/monthly-report';
 import { BrowserDocumentLink } from './browser-document-link';
@@ -56,7 +56,7 @@ export function MonthlyReports({ today }: { today: string }) {
 
   const applyReport = useCallback((next: MonthlyReportRecord | null) => {
     setReport(next); setConfirm(false); setBrowserLink(null);
-    setReportText(next?.reportText ?? ''); setInternalNote(next?.internalNote ?? '');
+    setReportText(next ? stripReportCaveats(next.reportText) : ''); setInternalNote(next?.internalNote ?? '');
     const currentGrid = next ? reportGrid(next) : null;
     setGrid(currentGrid);
     const nextScores = emptyScores(currentGrid); const nextNotes = emptyScores(currentGrid);
@@ -99,7 +99,7 @@ export function MonthlyReports({ today }: { today: string }) {
     }
     return totalForGrid(grid, values);
   }, [grid, scores]);
-  const liveAmount = analysis?.cadrage.baremeApplicable && grid && liveTotal !== null ? amountForScore(grid, liveTotal) : null;
+  const liveAmount = grid && liveTotal !== null ? amountForScore(grid, liveTotal) : null;
 
   function payload() {
     const parsed: Partial<Record<ScoreKey, number | null>> = {};

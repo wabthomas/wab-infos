@@ -1,5 +1,5 @@
 import { loadRhBranding } from './record-sheet-pdf';
-import { minorToDecimal, monthLabel, MONTHLY_REPORT_STATUS_LABELS, reportGrid, totalForGrid, type MonthlyReportRecord } from './monthly-report';
+import { minorToDecimal, monthLabel, MONTHLY_REPORT_STATUS_LABELS, reportGrid, stripReportCaveats, totalForGrid, type MonthlyReportRecord } from './monthly-report';
 import { amountForScore } from './score-grids';
 
 const SECTION_TITLES = new Set(['synthèse', 'activités du mois', 'présence et absences', 'performances numériques', 'appréciation du mois', 'à vérifier ou à compléter', 'objet']);
@@ -95,7 +95,7 @@ export async function buildMonthlyReportPdf(report: MonthlyReportRecord): Promis
   });
   y += 26;
 
-  for (const block of report.reportText.split(/\n+/)) {
+  for (const block of stripReportCaveats(report.reportText).split(/\n+/)) {
     const line = block.trim();
     if (!line) continue;
     if (SECTION_TITLES.has(line.toLocaleLowerCase('fr').replace(/[:.]$/, ''))) { y += 1.5; ensure(12); paragraph(line, { size: 11, bold: true, color: [23, 29, 43], gap: 1.5 }); }
@@ -138,12 +138,12 @@ export async function buildMonthlyReportPdf(report: MonthlyReportRecord): Promis
   const totalMax = report.analysis.evaluation.totalMax;
   // Un brouillon n'a pas encore de colonne total : le calculer à partir des notes saisies.
   const effectiveTotal = report.total ?? totalForGrid(grid, report.scores ?? null);
-  const effectiveAmount = report.amountMinor ?? (report.analysis.cadrage.baremeApplicable && effectiveTotal !== null ? amountForScore(grid, effectiveTotal) : null);
+  const effectiveAmount = report.amountMinor ?? (effectiveTotal !== null ? amountForScore(grid, effectiveTotal) : null);
   paragraph(`Note totale : ${effectiveTotal !== null ? `${effectiveTotal} / ${totalMax}` : 'non arrêtée'}`, { size: 10.5, bold: true, gap: 1.5 });
   if (effectiveAmount !== null) {
     paragraph(`${grid.rate.kind === 'cap' ? 'Rémunération mensuelle selon le plafond contractuel' : 'Rémunération variable selon le barème contractuel'} : ${minorToDecimal(effectiveAmount).replace('.', ',')} ${grid.currency}`, { size: 10.5, bold: true, gap: 1.5 });
   } else {
-    paragraph(`Rémunération variable : montant à arrêter par la Direction. ${report.analysis.cadrage.motifs.join(' ')}`, { size: 9.5, gap: 1.5 });
+    paragraph('Rémunération variable : montant à arrêter par la Direction.', { size: 9.5, gap: 1.5 });
   }
   }
   y += 2;
