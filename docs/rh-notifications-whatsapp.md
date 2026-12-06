@@ -54,16 +54,11 @@ L'envoi WhatsApp obéit aussi aux réglages déjà en place :
 - Un refus explicite de Meta (400, 403, 404) ou de Twilio marque `failed` sans insuivre de tentatives.
 - La route `POST /api/redaction/rh/whatsapp/file` (en-tête `x-revalidation-secret`, variable `REDACTION_RH_WHATSAPP_CRON_SECRET`) traite la file restante. Un cron horaire suffit.
 
-## 7. Fournisseurs
+## 7. Fournisseur : Meta Cloud API
 
-Le transport est interchangeable, sans changement de code métier :
+Meta Cloud API est le seul transport. Une seule variable permet de pointer un proxy d'entreprise : `REDACTION_WHATSAPP_GRAPH_BASE` (par défaut `https://graph.facebook.com`).
 
-| Fournisseur | Réglages | Remarque |
-|---|---|---|
-| Meta Cloud API (défaut) | ID du numéro, version Graph, jeton permanent | Direct, au tarif Meta. `REDACTION_WHATSAPP_GRAPH_BASE` permet de pointer un proxy. |
-| Twilio | Account SID (format `AC…`), numéro expéditeur, Auth Token | Marge par message en plus du tarif Meta. |
-
-Les réglages se saisissent dans **Paramètres RH → WhatsApp** (réservés à `access_manage`) ; les variables d'environnement servent de repli : `REDACTION_WHATSAPP_ENABLED`, `REDACTION_WHATSAPP_PROVIDER`, `REDACTION_WHATSAPP_PHONE_NUMBER_ID`, `REDACTION_WHATSAPP_BUSINESS_ACCOUNT_ID`, `REDACTION_WHATSAPP_TOKEN`, `REDACTION_WHATSAPP_GRAPH_VERSION`, `REDACTION_WHATSAPP_TEMPLATE_LANGUAGE`, `REDACTION_WHATSAPP_AMOUNTS`.
+Les réglages se saisissent dans **Paramètres RH → WhatsApp** (réservés à `access_manage`) ; les variables d'environnement servent de repli : `REDACTION_WHATSAPP_ENABLED`, `REDACTION_WHATSAPP_PHONE_NUMBER_ID`, `REDACTION_WHATSAPP_BUSINESS_ACCOUNT_ID`, `REDACTION_WHATSAPP_TOKEN`, `REDACTION_WHATSAPP_GRAPH_VERSION`, `REDACTION_WHATSAPP_TEMPLATE_LANGUAGE`, `REDACTION_WHATSAPP_AMOUNTS`.
 
 Le jeton n'est jamais renvoyé au navigateur (`tokenSet` seulement), et chaque enregistrement est journalisé (`whatsapp_settings_update`).
 
@@ -75,8 +70,52 @@ Le jeton n'est jamais renvoyé au navigateur (`tokenSet` seulement), et chaque e
 4. Programmer l'appel à `/api/redaction/rh/whatsapp/file` avec le secret.
 5. Demander aux collaborateurs concernés de donner leur accord depuis leur espace.
 
-## 9. Ce qui n'a pas été retenu
+## 9. Comment tester
+
+Trois niveaux, du moins risqué au plus réel.
+
+### 9.1 Numéro de test Meta (aucun coût, aucun client touché)
+
+Dans le tableau de bord Meta, **WhatsApp → API Setup**, Meta fournit un numéro de test, son *phone number ID*, un WABA de test et un jeton temporaire (valable environ 24 h).
+
+1. Dans le champ **To**, ajouter le numéro qui doit recevoir les messages, puis saisir le code reçu sur WhatsApp. Ce numéro doit figurer dans la liste : un message vers un autre numéro échoue.
+2. Enregistrer dans Paramètres RH → WhatsApp l'ID de test, le WABA de test et le jeton.
+3. Cliquer **Vérifier chez Meta** : le compte doit apparaître joignable.
+4. Envoyer `hello_world` depuis le tableau de bord Meta ou avec le bouton **Envoyer le test**, puis répondre depuis le téléphone : la réponse ouvre une fenêtre de 24 h.
+5. À partir de là, les modèles `wab_rh_*` peuvent être testés.
+
+Le numéro de test ne peut pas devenir le numéro de production : ses identifiants sont remplacés à la mise en service, sans changement de code.
+
+### 9.2 Vérification et envoi de test dans l'application
+
+**Paramètres RH → WhatsApp → Vérifier chez Meta** appelle `GET /{phone_number_id}` et `GET /{WABA}/message_templates` :
+
+- compte joignable (numéro affiché, nom vérifié, qualité du numéro) ;
+- état réel de chaque modèle : approuvé, en attente, refusé, en pause — avec la mention « introuvable » si le nom ou la langue ne correspond pas.
+
+**Envoyer le test** envoie un vrai modèle à un numéro choisi. Le message est facturé (environ 0,004 USD). Les paramètres de test sont le prénom « Test » et, pour les variantes `_montant`, « 0,00 USD ». Le refus de Meta est affiché tel quel.
+
+### 9.3 Parcours réel de bout en bout
+
+1. Le collaborateur donne son accord depuis Mon espace RH → Paramètres → Notifications WhatsApp.
+2. Un gestionnaire provoque l'événement : approuver puis payer un retrait, refuser un retrait, envoyer un rapport mensuel, écrire dans le Chat RH.
+3. Vérifier la ligne dans `whatsapp_outbox` (statut, modèle, numéro masqué) et l'arrivée sur le téléphone.
+
+### 9.4 Codes d'erreur Meta les plus fréquents
+
+| Code | Signification | Ce qu'il faut faire |
+|---|---|---|
+| 190 | Jeton expiré ou révoqué | C'est le cas du jeton temporaire du numéro de test, valable environ 24 h. Créer un jeton permanent via un utilisateur système. |
+| 131030 | Destinataire absent de la liste autorisée | Ajouter et confirmer le numéro dans API Setup (numéro de test uniquement). |
+| 132001 | Nom ou langue du modèle inconnu | Vérifier le nom exact `wab_rh_…` et la langue (`fr`) ; la vérification des modèles le montre. |
+| 131047 | Message libre hors fenêtre de 24 h | Envoyer un modèle approuvé ; ne jamais envoyer de texte libre. |
+| 131026 | Destinataire non joignable | Numéro sans WhatsApp, conditions d'utilisation non acceptées, application trop ancienne, ou numéro bloqué. |
+
+Un numéro national avec un zéro initial est refusé par l'application avant l'appel : c'est la première cause de faux 131026.
+
+## 10. Ce qui n'a pas été retenu
 
 - **Aucun envoi sans consentement**, même pour les gestionnaires : le projet ne dispose pas d'un accord WhatsApp pour eux et Meta l'exige.
+- **Twilio** : écarté au profit de Meta Cloud API, pour éviter une marge par message.
 - **Pas de texte libre** : la fenêtre de 24 h ne dépend pas de nous, un modèle approuvé est la seule voie fiable.
 - **Pas de montant dans le corps du message hors accord double** : le téléphone peut être partagé.

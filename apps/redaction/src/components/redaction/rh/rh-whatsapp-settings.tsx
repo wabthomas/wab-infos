@@ -1,14 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Loader2, MessageCircle, Save, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, CircleDashed, Loader2, MessageCircle, RefreshCw, Save, Send, ShieldCheck, XCircle } from 'lucide-react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { readApiJsonResponse } from '@/lib/redaction/api-response';
 import { useToast } from '@/components/ui/toast';
+import { WHATSAPP_TEMPLATES } from '@/lib/redaction/rh/whatsapp';
 
 type WhatsAppSettings = {
   enabled: boolean;
-  provider: 'meta' | 'twilio';
   source: 'database' | 'environment' | 'none';
   phoneNumberId: string;
   businessAccountId: string;
@@ -19,21 +19,31 @@ type WhatsAppSettings = {
   updatedAt: string | null;
 };
 
+type AccountCheck = { ok: boolean; displayPhone: string | null; verifiedName: string | null; qualityRating: string | null; error?: string };
+type TemplateStatus = { name: string; language: string; status: string; category: string | null };
+
 const inputClass = 'mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary';
 
 const EMPTY: WhatsAppSettings = {
-  enabled: false, provider: 'meta', source: 'none', phoneNumberId: '', businessAccountId: '',
+  enabled: false, source: 'none', phoneNumberId: '', businessAccountId: '',
   graphVersion: 'v23.0', tokenSet: false, templateLanguage: 'fr', amountInMessages: false, updatedAt: null,
 };
 
-const TEMPLATES = [
-  'wab_rh_paiement',
-  'wab_rh_rapport_disponible',
-  'wab_rh_retrait_reussi',
-  'wab_rh_retrait_echoue',
-  'wab_rh_retrait_annule',
-  'wab_rh_nouveau_message',
-];
+const STATUS_LABEL: Record<string, string> = {
+  APPROVED: 'approuvé',
+  PENDING: 'en attente',
+  REJECTED: 'refusé',
+  PAUSED: 'en pause',
+  DISABLED: 'désactivé',
+  IN_APPEAL: 'en appel',
+  PENDING_DELETION: 'suppression en cours',
+};
+
+function statusTone(status: string | undefined): string {
+  if (status === 'APPROVED') return 'text-emerald-700 dark:text-emerald-300';
+  if (status === 'REJECTED' || status === 'DISABLED') return 'text-red-700 dark:text-red-300';
+  return 'text-amber-700 dark:text-amber-300';
+}
 
 export function RhWhatsAppSettings() {
   const toast = useToast();
@@ -41,6 +51,15 @@ export function RhWhatsAppSettings() {
   const [token, setToken] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [account, setAccount] = useState<AccountCheck | null>(null);
+  const [templates, setTemplates] = useState<TemplateStatus[] | null>(null);
+  const [templatesError, setTemplatesError] = useState<string | null>(null);
+  const [testTo, setTestTo] = useState('');
+  const [testTemplate, setTestTemplate] = useState(WHATSAPP_TEMPLATES[0]?.key ?? '');
+  const [testing, setTesting] = useState(false);
+  const [testNotice, setTestNotice] = useState('');
+  const [testError, setTestError] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -69,7 +88,7 @@ export function RhWhatsAppSettings() {
       const response = await fetchRedaction('/api/redaction/rh/parametres/whatsapp', {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          enabled: settings.enabled, provider: settings.provider, phoneNumberId: settings.phoneNumberId,
+          enabled: settings.enabled, phoneNumberId: settings.phoneNumberId,
           businessAccountId: settings.businessAccountId, graphVersion: settings.graphVersion,
           templateLanguage: settings.templateLanguage, amountInMessages: settings.amountInMessages,
           ...(token ? { token } : {}),
@@ -84,14 +103,46 @@ export function RhWhatsAppSettings() {
     finally { setSaving(false); }
   }
 
-  const meta = settings.provider === 'meta';
+  async function check() {
+    setChecking(true); setError('');
+    try {
+      const response = await fetchRedaction('/api/redaction/rh/parametres/whatsapp?check=1', { cache: 'no-store' });
+      const data = await readApiJsonResponse<{ account?: AccountCheck; templates?: TemplateStatus[]; templatesError?: string | null; error?: string }>(response);
+      if (!response.ok) throw new Error(data.error || 'Vérification impossible.');
+      setAccount(data.account ?? null);
+      setTemplates(data.templates ?? []);
+      setTemplatesError(data.templatesError ?? null);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Vérification impossible.'); }
+    finally { setChecking(false); }
+  }
+
+  async function test() {
+    setTesting(true); setTestError(''); setTestNotice('');
+    try {
+      const response = await fetchRedaction('/api/redaction/rh/parametres/whatsapp/test', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ to: testTo, template: testTemplate }),
+      });
+      const data = await readApiJsonResponse<{ error?: string; template?: string }>(response);
+      if (!response.ok) throw new Error(data.error || 'Envoi de test refusé.');
+      setTestNotice(`Message de test remis à Meta pour ${testTo} avec ${data.template}. Vérifiez le téléphone.`);
+      toast.success('Test WhatsApp envoyé');
+    } catch (cause) { setTestError(cause instanceof Error ? cause.message : 'Envoi de test impossible.'); }
+    finally { setTesting(false); }
+  }
+
+  function statusFor(key: string): string | undefined {
+    return templates?.find((item) => item.name === key)?.status;
+  }
+
+  const approved = templates?.filter((item) => item.status === 'APPROVED').length ?? 0;
 
   return <section className="rounded-xl border border-border bg-card p-5">
     <div className="flex items-start gap-3">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"><MessageCircle className="h-5 w-5" /></span>
       <div>
         <h2 className="font-display text-lg font-bold">Notifications WhatsApp</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Compte WhatsApp Business de Wab-infos. Les modèles sont envoyés via l’API officielle ; les collaborateurs concernés donnent leur accord depuis leur espace RH.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Compte WhatsApp Business de Wab-infos, via Meta Cloud API. Les collaborateurs concernés donnent leur accord depuis leur espace RH.</p>
       </div>
     </div>
 
@@ -108,23 +159,17 @@ export function RhWhatsAppSettings() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="text-sm font-medium">Fournisseur
-          <select value={settings.provider} onChange={(event) => patch({ provider: event.target.value === 'twilio' ? 'twilio' : 'meta' })} className={inputClass}>
-            <option value="meta">Meta Cloud API (direct)</option>
-            <option value="twilio">Twilio WhatsApp</option>
-          </select>
+        <label className="text-sm font-medium">Identifiant du numéro (phone number ID)
+          <input required value={settings.phoneNumberId} placeholder="123456789012345" onChange={(event) => patch({ phoneNumberId: event.target.value })} className={inputClass} autoComplete="off" />
         </label>
-        <label className="text-sm font-medium">{meta ? 'Identifiant du numéro (phone number ID)' : 'Numéro expéditeur (sans indicatif +)'}
-          <input required value={settings.phoneNumberId} placeholder={meta ? '123456789012345' : '14155238886'} onChange={(event) => patch({ phoneNumberId: event.target.value })} className={inputClass} autoComplete="off" />
+        <label className="text-sm font-medium">Compte WhatsApp Business (WABA)
+          <input value={settings.businessAccountId} placeholder="109876543210987" onChange={(event) => patch({ businessAccountId: event.target.value })} className={inputClass} autoComplete="off" />
         </label>
-        <label className="text-sm font-medium">{meta ? 'Compte WhatsApp Business (facultatif)' : 'Account SID Twilio'}
-          <input value={settings.businessAccountId} placeholder={meta ? '109876543210987' : 'AC…'} onChange={(event) => patch({ businessAccountId: event.target.value })} className={inputClass} autoComplete="off" />
+        <label className="text-sm font-medium">Version Graph
+          <input value={settings.graphVersion} onChange={(event) => patch({ graphVersion: event.target.value })} className={inputClass} />
         </label>
-        <label className="text-sm font-medium">{meta ? 'Version Graph' : 'Version de l’API'}
-          <input value={meta ? settings.graphVersion : '2010-04-01'} disabled={!meta} onChange={(event) => patch({ graphVersion: event.target.value })} className={inputClass} />
-        </label>
-        <label className="text-sm font-medium">Jeton d’accès
-          <input type="password" value={token} placeholder={settings.tokenSet ? 'Laisser vide pour conserver' : meta ? 'Jeton permanent Meta' : 'Auth token Twilio'} onChange={(event) => setToken(event.target.value)} className={inputClass} autoComplete="new-password" />
+        <label className="text-sm font-medium">Jeton d’accès permanent
+          <input type="password" value={token} placeholder={settings.tokenSet ? 'Laisser vide pour conserver' : 'Jeton Meta'} onChange={(event) => setToken(event.target.value)} className={inputClass} autoComplete="new-password" />
         </label>
         <label className="text-sm font-medium">Langue des modèles
           <input required value={settings.templateLanguage} onChange={(event) => patch({ templateLanguage: event.target.value })} className={inputClass} />
@@ -136,14 +181,6 @@ export function RhWhatsAppSettings() {
         <span><span className="font-semibold">Autoriser les montants dans les messages WhatsApp</span><span className="mt-0.5 block text-xs text-muted-foreground">Désactivé par défaut. Chaque collaborateur peut refuser les montants depuis ses préférences ; le message renvoie alors vers son espace RH.</span></span>
       </label>
 
-      <div className="rounded-lg border border-dashed border-border p-3">
-        <p className="flex items-center gap-2 text-sm font-semibold"><MessageCircle className="h-4 w-4 text-emerald-600" /> Modèles à faire approuver par Meta</p>
-        <p className="mt-1 text-xs text-muted-foreground">Catégorie « Utility », langue <span className="font-semibold">{settings.templateLanguage}</span>, aucun montant ni motif dans le corps.</p>
-        <ul className="mt-2 grid gap-1 text-xs sm:grid-cols-2">
-          {TEMPLATES.map((name) => <li key={name} className="rounded bg-muted/40 px-2 py-1 font-mono">{name}</li>)}
-        </ul>
-      </div>
-
       {error && <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
       {notice && <p role="status" className="rounded-lg bg-emerald-500/10 p-3 text-sm text-emerald-800 dark:text-emerald-200">{notice}</p>}
 
@@ -152,5 +189,45 @@ export function RhWhatsAppSettings() {
         <span className="text-xs text-muted-foreground">Le jeton n’est jamais renvoyé au navigateur.</span>
       </div>
     </form>}
+
+    <div className="mt-5 rounded-lg border border-dashed border-border p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="flex items-center gap-2 text-sm font-semibold"><CircleDashed className="h-4 w-4 text-emerald-600" /> Modèles à faire approuver par Meta</p>
+        <button type="button" onClick={() => void check()} disabled={checking || !settings.tokenSet} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-semibold disabled:opacity-50">{checking ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}Vérifier chez Meta</button>
+      </div>
+
+      {account && <p className={`mt-2 flex items-start gap-1.5 text-xs ${account.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-300'}`}>
+        {account.ok ? <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" /> : <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />}
+        <span>{account.ok
+          ? `Compte joignable : ${account.displayPhone ?? 'numéro inconnu'}${account.verifiedName ? ` — ${account.verifiedName}` : ''}${account.qualityRating ? ` · qualité ${account.qualityRating}` : ''}. ${approved} modèle(s) approuvé(s) sur ${templates?.length ?? 0}.`
+          : account.error}</span>
+      </p>}
+      {templatesError && <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">{templatesError}</p>}
+
+      <ul className="mt-2 grid gap-1 text-xs sm:grid-cols-2">
+        {WHATSAPP_TEMPLATES.map((template) => {
+          const status = statusFor(template.key);
+          return <li key={template.key} className="flex items-center justify-between gap-2 rounded bg-muted/40 px-2 py-1">
+            <span className="font-mono">{template.key}</span>
+            {status ? <span className={`shrink-0 font-semibold ${statusTone(status)}`}>{STATUS_LABEL[status] ?? status.toLowerCase()}</span> : <span className="shrink-0 text-muted-foreground">{templates ? 'introuvable' : '—'}</span>}
+          </li>;
+        })}
+      </ul>
+      <p className="mt-1 text-xs text-muted-foreground">Langue <span className="font-semibold">{settings.templateLanguage}</span>, catégorie Utility, aucun motif ni coordonnée dans le corps. La vérification lit l’état réel chez Meta ; elle ne crée pas les modèles.</p>
+    </div>
+
+    <div className="mt-4 rounded-lg border border-border p-3">
+      <p className="flex items-center gap-2 text-sm font-semibold"><Send className="h-4 w-4 text-primary" /> Envoyer un test</p>
+      <p className="mt-1 text-xs text-muted-foreground">Un vrai message est envoyé et facturé (environ 0,004 USD). Enregistrez les réglages avant de tester.</p>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        <input type="tel" value={testTo} placeholder="+243 81 234 5678" onChange={(event) => setTestTo(event.target.value)} className="min-h-10 rounded-lg border border-border bg-background px-3 py-2 text-sm" autoComplete="tel" />
+        <select value={testTemplate} onChange={(event) => setTestTemplate(event.target.value)} className={inputClass.replace('mt-1 block w-full', 'block w-full')}>
+          {WHATSAPP_TEMPLATES.map((template) => <option key={template.key} value={template.key}>{template.key}</option>)}
+        </select>
+      </div>
+      <button type="button" onClick={() => void test()} disabled={testing || !testTo.trim() || !settings.tokenSet} className="mt-2 inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-semibold disabled:opacity-50">{testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}Envoyer le test</button>
+      {testError && <p role="alert" className="mt-2 rounded-lg bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">{testError}</p>}
+      {testNotice && <p role="status" className="mt-2 rounded-lg bg-emerald-500/10 p-3 text-sm text-emerald-800 dark:text-emerald-200">{testNotice}</p>}
+    </div>
   </section>;
 }
