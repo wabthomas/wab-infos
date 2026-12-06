@@ -1,14 +1,18 @@
 import { requireRhPermission } from '@/lib/redaction/rh/authorization';
 import { handleError, json, readBody, validOrigin } from '@/lib/redaction/rh/api';
-import { getWhatsAppSettingsView, saveWhatsAppSettings, validateWhatsAppSettings } from '@/lib/redaction/rh/whatsapp-settings';
+import { checkWhatsAppAccount, getWhatsAppSettingsView, listWhatsAppTemplates, saveWhatsAppSettings, validateWhatsAppSettings } from '@/lib/redaction/rh/whatsapp-settings';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     await requireRhPermission('access_manage');
-    return json({ settings: await getWhatsAppSettingsView() });
+    const settings = await getWhatsAppSettingsView();
+    const check = new URL(request.url).searchParams.get('check') === '1';
+    if (!check) return json({ settings });
+    const [account, templates] = await Promise.all([checkWhatsAppAccount(), listWhatsAppTemplates()]);
+    return json({ settings, account, templates: templates.templates, templatesError: templates.error ?? null });
   } catch (error) { return handleError(error); }
 }
 

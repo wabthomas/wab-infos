@@ -48,7 +48,6 @@ CREATE INDEX IF NOT EXISTS whatsapp_outbox_pending_idx ON redaction_rh.whatsapp_
 CREATE TABLE IF NOT EXISTS redaction_rh.whatsapp_settings (
   id boolean PRIMARY KEY DEFAULT true CHECK (id),
   enabled boolean NOT NULL DEFAULT false,
-  provider varchar(16) NOT NULL DEFAULT 'meta' CHECK (provider IN ('meta','twilio')),
   phone_number_id varchar(32) NOT NULL DEFAULT '',
   business_account_id varchar(64) NOT NULL DEFAULT '',
   graph_version varchar(12) NOT NULL DEFAULT 'v23.0',
@@ -59,5 +58,6 @@ CREATE TABLE IF NOT EXISTS redaction_rh.whatsapp_settings (
   updated_by varchar(320) NOT NULL DEFAULT ''
 );
 INSERT INTO redaction_rh.whatsapp_settings (id) VALUES (true) ON CONFLICT (id) DO NOTHING;
+ALTER TABLE redaction_rh.whatsapp_settings DROP COLUMN IF EXISTS provider;
 
 COMMIT;

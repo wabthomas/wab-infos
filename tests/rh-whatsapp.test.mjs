@@ -10,7 +10,7 @@ const {
 
 const { validateWhatsAppSettings, whatsAppMessagePayload } = await import('../apps/redaction/src/lib/redaction/rh/whatsapp-settings.ts');
 
-const settings = { provider: 'meta', phoneNumberId: '123456789', graphVersion: 'v23.0', templateLanguage: 'fr' };
+const settings = { phoneNumberId: '123456789', graphVersion: 'v23.0', templateLanguage: 'fr' };
 
 test('les six événements demandés existent avec un libellé et une catégorie', () => {
   assert.deepEqual([...WHATSAPP_EVENTS], ['paiement', 'rapport_disponible', 'retrait_reussi', 'retrait_echoue', 'retrait_annule', 'nouveau_message']);
@@ -121,15 +121,14 @@ test('les modèles déclarés couvrent exactement les accents utilisés', () => 
 
 test('les réglages refusent un identifiant ou un jeton mal formé', () => {
   assert.equal(validateWhatsAppSettings(null), null);
-  assert.equal(validateWhatsAppSettings({ provider: 'meta', phoneNumberId: 'abc' }), null);
-  assert.equal(validateWhatsAppSettings({ provider: 'meta', phoneNumberId: '123456789', graphVersion: '23' }), null);
-  assert.equal(validateWhatsAppSettings({ provider: 'twilio', phoneNumberId: '123456789', businessAccountId: 'nope' }), null);
-  const meta = validateWhatsAppSettings({ provider: 'meta', phoneNumberId: '123456789', graphVersion: 'v23.0', enabled: true });
+  assert.equal(validateWhatsAppSettings({ phoneNumberId: 'abc' }), null);
+  assert.equal(validateWhatsAppSettings({ phoneNumberId: '123456789', graphVersion: '23' }), null);
+  assert.equal(validateWhatsAppSettings({ phoneNumberId: '123456789', businessAccountId: 'abc' }), null);
+  const meta = validateWhatsAppSettings({ phoneNumberId: '123456789', graphVersion: 'v23.0', enabled: true });
   assert.equal(meta.enabled, true);
   assert.equal(meta.templateLanguage, 'fr');
   assert.equal(meta.token, undefined, 'un jeton vide ne remplace pas celui enregistré');
-  const sid = ['AC', '0123456789abcdef0123456789abcdef'].join('');
-  const twilio = validateWhatsAppSettings({ settings: { provider: 'twilio', phoneNumberId: '123456789', businessAccountId: sid, token: 'jeton-factice' } });
-  assert.equal(twilio.provider, 'twilio');
-  assert.equal(twilio.token, 'jeton-factice');
+  const withAccount = validateWhatsAppSettings({ settings: { phoneNumberId: '123456789', businessAccountId: '987654321', token: 'jeton-factice' } });
+  assert.equal(withAccount.businessAccountId, '987654321');
+  assert.equal(withAccount.token, 'jeton-factice');
 });
