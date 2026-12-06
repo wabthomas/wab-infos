@@ -29,7 +29,6 @@ export function canvasFont(style: CvTextStyle): string {
 
 export const CV_IMAGE_TIMEOUT_MS = 8_000;
 
-/** Une image qui ne se charge pas (fichier tronqué, format non décodable) rend null après huit secondes : l'export ne reste jamais bloqué. */
 export function loadCvImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const image = new Image();

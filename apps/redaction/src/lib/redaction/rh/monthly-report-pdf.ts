@@ -1,10 +1,8 @@
 import { loadRhBranding } from './record-sheet-pdf';
 import { minorToDecimal, monthLabel, MONTHLY_REPORT_STATUS_LABELS, reportGrid, type MonthlyReportRecord } from './monthly-report';
 
-/** Titres de section attendus dans le texte rédigé (affichés en gras). */
 const SECTION_TITLES = new Set(['synthèse', 'activités du mois', 'présence et absences', 'performances numériques', 'appréciation du mois', 'à vérifier ou à compléter', 'objet']);
 
-/** Polices standard jsPDF (WinAnsi) : on normalise les caractères typographiques non couverts. */
 function pdfText(value: string): string {
   return value
     .replace(/[\u2018\u2019\u02bc]/g, "'")
@@ -20,10 +18,6 @@ function frDate(value: string | null): string {
 }
 const shown = (value: number | string | null) => value === null ? 'non communiqué' : String(value);
 
-/**
- * PDF remis au collaborateur : uniquement le texte relu, les faits et l’évaluation validée.
- * Jamais la note interne, les corrections serveur ni les propositions IA non retenues.
- */
 export async function buildMonthlyReportPdf(report: MonthlyReportRecord): Promise<Blob> {
   const [{ jsPDF }, brand] = await Promise.all([import('jspdf'), loadRhBranding()]);
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
@@ -76,7 +70,6 @@ export async function buildMonthlyReportPdf(report: MonthlyReportRecord): Promis
     ? `Statut : ${MONTHLY_REPORT_STATUS_LABELS[report.status]} · validé par la Direction le ${frDate(report.validatedAt)}`
     : 'Statut : brouillon en cours de revue', { size: 8.5, color: [100, 100, 110], gap: 4 });
 
-  // Chiffres clés (calculés par l’application à partir des enregistrements).
   const facts = report.analysis.faits;
   const tiles: Array<[string, string]> = [
     ['Jours attendus (indicatif)', shown(facts.joursAttendus)],
@@ -114,7 +107,6 @@ export async function buildMonthlyReportPdf(report: MonthlyReportRecord): Promis
     paragraph('Appréciation du mois', { size: 11, bold: true, color: [23, 29, 43], gap: 2 });
     paragraph('La rémunération de ce mois ne fait pas l’objet d’une grille chiffrée : elle est arrêtée par la Direction et le paiement est traité séparément par le service Finance.', { size: 9, gap: 2 });
   } else {
-  // Évaluation : seules les notes saisies par l’évaluateur figurent dans le document.
   y += 3; ensure(30);
   paragraph('Évaluation mensuelle', { size: 11, bold: true, color: [23, 29, 43], gap: 2 });
   const col = [62, 22, usable - 84];

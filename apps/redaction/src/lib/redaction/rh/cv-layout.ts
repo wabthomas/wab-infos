@@ -327,7 +327,6 @@ export function planCvPages(model: CvRenderModel, measure: CvMeasure): CvPage[] 
     const leftStyle: CvTextStyle = { size: 8.4, font: 'sans' };
     const start = formatCvDate(entry.start, settings, language, labels.enCours);
     const end = entry.current ? labels.enCours : formatCvDate(entry.end, settings, language, labels.enCours);
-    // La colonne des dates n’a de sens que pour les rubriques datées : ailleurs, le texte reprend toute la largeur.
     const dated = DATED_KINDS.has(kind);
     const leftLines = dated ? [start && end ? `${start} – ${end}` : (start || end), entry.location.trim()].filter(Boolean) : [];
     const bodyX = leftLines.length ? rightX : MARGIN_X;

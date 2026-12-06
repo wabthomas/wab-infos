@@ -412,7 +412,7 @@ test('mise en page : une rubrique sans date n’a pas de colonne vide à gauche'
 
 test('une image qui ne se charge jamais ne bloque pas l’export', async () => {
   const previous = globalThis.Image;
-  class SilentImage { set src(_value) { /* ni onload ni onerror */ } }
+  class SilentImage { set src(_value) {} }
   globalThis.Image = SilentImage;
   try {
     const { loadCvImage, CV_IMAGE_TIMEOUT_MS } = await import('../apps/redaction/src/lib/redaction/rh/cv-render.ts');

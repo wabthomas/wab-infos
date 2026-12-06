@@ -9,7 +9,6 @@ import {
   type MonthlyReportSummary, type ReportContract,
 } from './monthly-report';
 
-/** Une table optionnelle absente (migration non appliquée) devient « non communiqué », pas une liste vide. */
 async function optionalRows<T>(query: Promise<{ rows: T[] }>): Promise<T[] | null> {
   try { return (await query).rows; }
   catch (error) {
@@ -26,10 +25,6 @@ export interface CollectedInput {
   activeReport: { id: string; status: MonthlyReportStatus; scores: Partial<Record<ScoreKey, number | null>> | null; scoreNotes: Partial<Record<ScoreKey, string>> | null } | null;
 }
 
-/**
- * Rassemble les données d’un seul collaborateur pour un seul mois.
- * Exclut toute coordonnée de paiement, adresse, téléphone ou donnée d’un tiers.
- */
 export async function collectMonthlyReportInput(collaboratorId: string, month: string, today: string, instructions: string): Promise<CollectedInput | null> {
   const { first, last } = monthBounds(month);
   const pool = db();
@@ -151,7 +146,6 @@ async function event(client: PoolClient, reportId: string, actor: string, action
   await client.query('INSERT INTO redaction_rh.monthly_report_events (report_id,actor_email,action) VALUES ($1,$2,$3)', [reportId, actor, action]);
 }
 
-/** Crée le brouillon du mois ou remplace l’analyse d’un brouillon existant (les notes humaines sont conservées). */
 export async function saveGeneratedReport(args: {
   collaboratorId: string; month: string; contract: ReportContract | null; analysis: MonthlyAnalysis; provider: string; model: string;
 }, actor: string): Promise<{ result: 'ok'; report: MonthlyReportRecord } | { result: 'locked' | 'missing' }> {
@@ -196,7 +190,6 @@ const allowedFrom: Record<ReportUpdate['action'], MonthlyReportStatus[]> = {
   save: ['draft'], validate: ['draft'], reopen: ['validated'], cancel: ['draft', 'validated', 'sent'],
 };
 
-/** Transitions verrouillées par version ; chaque action est journalisée dans la même transaction. */
 export async function updateMonthlyReport(id: string, version: number, update: ReportUpdate, actor: string): Promise<MonthlyReportRecord | null> {
   const client = await db().connect();
   try {
@@ -229,7 +222,6 @@ export async function updateMonthlyReport(id: string, version: number, update: R
   finally { client.release(); }
 }
 
-/** Adresse de remise : e-mail professionnel de la fiche, sinon compte lié. */
 export async function monthlyReportRecipient(collaboratorId: string): Promise<{ email: string; firstName: string } | null> {
   const result = await db().query(`SELECT COALESCE(NULLIF(p.work_email,''), l.account_email) AS email, c.first_name AS "firstName"
     FROM redaction_rh.collaborators c
@@ -240,7 +232,6 @@ export async function monthlyReportRecipient(collaboratorId: string): Promise<{ 
   return row?.email ? { email: row.email, firstName: row.firstName } : null;
 }
 
-/** Marque l’envoi après remise réussie au serveur SMTP ; un renvoi met à jour la date et le destinataire. */
 export async function markMonthlyReportSent(id: string, version: number, email: string, actor: string): Promise<MonthlyReportRecord | null> {
   const client = await db().connect();
   try {
