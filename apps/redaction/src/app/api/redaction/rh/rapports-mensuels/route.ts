@@ -1,7 +1,6 @@
 import { requireRhPermission } from '@/lib/redaction/rh/authorization';
 import { handleError, json, readBody, validOrigin } from '@/lib/redaction/rh/api';
 import { kinshasaToday } from '@/lib/redaction/rh/activities';
-import { CONTRACT_SCORE_MAXIMA, contractAmountForScore } from '@/lib/redaction/rh/contract-score';
 import { computeMonthlyFacts, humanScoresFrom, isReportMonth, validateAiAnalysis } from '@/lib/redaction/rh/monthly-report';
 import { MONTHLY_REPORT_SYSTEM_PROMPT } from '@/lib/redaction/rh/monthly-report-prompt';
 import { collectMonthlyReportInput, listMonthlyReports, saveGeneratedReport } from '@/lib/redaction/rh/monthly-report-db';
@@ -57,7 +56,7 @@ export async function POST(request: Request) {
     if (current && current.expires > now && current.count >= HOURLY_LIMIT) return json({ error: 'Limite temporaire atteinte : réessayez dans une heure.' }, 429);
     usage.set(actor.email, { count: current && current.expires > now ? current.count + 1 : 1, expires: current && current.expires > now ? current.expires : now + 3_600_000 });
 
-    const { input, contract } = collected;
+    const { input, contract, grid } = collected;
     let result: Awaited<ReturnType<typeof completeJson<unknown>>>;
     const aiRequest = {
       system: MONTHLY_REPORT_SYSTEM_PROMPT,
@@ -81,12 +80,11 @@ export async function POST(request: Request) {
 
     const analysis = validateAiAnalysis(result.data, {
       month,
+      grid,
       framing: input.cadrageServeur,
       facts: computeMonthlyFacts(input),
-      maxima: CONTRACT_SCORE_MAXIMA,
-      amountForScore: contractAmountForScore,
       sourceJoursAttendus: input.calendrier.source,
-      humanScores: humanScoresFrom(collected.activeReport ? { scores: collected.activeReport.scores ?? {}, notes: collected.activeReport.scoreNotes ?? {} } : null),
+      humanScores: humanScoresFrom(grid, collected.activeReport ? { scores: collected.activeReport.scores ?? {}, notes: collected.activeReport.scoreNotes ?? {} } : null),
     });
     if (!analysis) return json({ error: 'Réponse IA inexploitable. Relancez l’analyse.' }, 502);
 

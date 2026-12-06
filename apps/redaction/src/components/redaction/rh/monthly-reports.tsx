@@ -6,10 +6,10 @@ import { fetchRedaction } from '@/lib/redaction/public-path';
 import { loadCollaborators } from '@/lib/redaction/rh/collaborators-client';
 import { deliverRhDocument } from '@/lib/redaction/rh/browser-document';
 import type { Collaborator } from '@/lib/redaction/rh/collaborator';
-import { contractAmountForScore } from '@/lib/redaction/rh/contract-score';
+import { amountForScore, type ScoreGrid, type ScoreKey } from '@/lib/redaction/rh/score-grids';
 import {
-  minorToDecimal, monthLabel, MONTHLY_REPORT_STATUS_LABELS, previousMonth, REPORT_COMPONENTS,
-  type ComponentStatus, type MonthlyReportRecord, type MonthlyReportSummary, type ScoreKey,
+  minorToDecimal, monthLabel, MONTHLY_REPORT_STATUS_LABELS, previousMonth, reportGrid, totalForGrid,
+  type ComponentStatus, type MonthlyReportRecord, type MonthlyReportSummary,
 } from '@/lib/redaction/rh/monthly-report';
 import { BrowserDocumentLink } from './browser-document-link';
 import { useRhNotice } from './use-rh-notice';
@@ -21,7 +21,7 @@ const COMPONENT_STATUS_LABELS: Record<ComponentStatus, string> = {
   a_completer: 'À compléter', non_applicable: 'Non applicable',
 };
 const AI_STATUS_LABELS = { complet: 'Analyse complète', incomplet: 'Analyse incomplète', bloque: 'Analyse bloquée' } as const;
-const emptyScores = (): Record<ScoreKey, string> => ({ youtube: '', quality: '', production: '', interviews: '' });
+const emptyScores = (grid: ScoreGrid | null): Partial<Record<ScoreKey, string>> => Object.fromEntries((grid?.components ?? []).map(({ key }) => [key, '']));
 const amountText = (minor: string | null, currency: string | null) => minor !== null && currency ? `${minorToDecimal(minor).replace('.', ',')} ${currency}` : '—';
 const shown = (value: number | string | null) => value === null ? 'non communiqué' : String(value);
 
@@ -40,8 +40,9 @@ export function MonthlyReports({ today }: { today: string }) {
   const [report, setReport] = useState<MonthlyReportRecord | null>(null);
   const [reportText, setReportText] = useState('');
   const [internalNote, setInternalNote] = useState('');
-  const [scores, setScores] = useState<Record<ScoreKey, string>>(emptyScores);
-  const [notes, setNotes] = useState<Record<ScoreKey, string>>(emptyScores);
+  const [scores, setScores] = useState<Partial<Record<ScoreKey, string>>>(emptyScores(null));
+  const [notes, setNotes] = useState<Partial<Record<ScoreKey, string>>>(emptyScores(null));
+  const [grid, setGrid] = useState<ScoreGrid | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [browserLink, setBrowserLink] = useState<string | null>(null);
@@ -55,8 +56,10 @@ export function MonthlyReports({ today }: { today: string }) {
   const applyReport = useCallback((next: MonthlyReportRecord | null) => {
     setReport(next); setConfirm(false); setBrowserLink(null);
     setReportText(next?.reportText ?? ''); setInternalNote(next?.internalNote ?? '');
-    const nextScores = emptyScores(); const nextNotes = emptyScores();
-    for (const { key } of REPORT_COMPONENTS) {
+    const currentGrid = next ? reportGrid(next) : null;
+    setGrid(currentGrid);
+    const nextScores = emptyScores(currentGrid); const nextNotes = emptyScores(currentGrid);
+    for (const { key } of currentGrid?.components ?? []) {
       const value = next?.scores?.[key];
       nextScores[key] = typeof value === 'number' ? String(value) : '';
       nextNotes[key] = next?.scoreNotes?.[key] ?? '';
@@ -87,14 +90,22 @@ export function MonthlyReports({ today }: { today: string }) {
   const analysis = report?.analysis;
   const editable = report?.status === 'draft';
   const liveTotal = useMemo(() => {
-    const values = REPORT_COMPONENTS.map(({ key }) => scores[key] === '' ? null : Number(scores[key]));
-    return values.every((value) => value !== null && Number.isInteger(value)) ? (values as number[]).reduce((a, b) => a + b, 0) : null;
-  }, [scores]);
-  const liveAmount = analysis?.cadrage.baremeApplicable && liveTotal !== null && liveTotal <= 100 ? contractAmountForScore(liveTotal) : null;
+    if (!grid) return null;
+    const values: Partial<Record<ScoreKey, number | null>> = {};
+    for (const { key } of grid.components) {
+      const raw = scores[key];
+      values[key] = raw === '' || raw === undefined ? null : Number(raw);
+    }
+    return totalForGrid(grid, values);
+  }, [grid, scores]);
+  const liveAmount = analysis?.cadrage.baremeApplicable && grid && liveTotal !== null ? amountForScore(grid, liveTotal) : null;
 
   function payload() {
-    const parsed: Record<string, number | null> = {};
-    for (const { key } of REPORT_COMPONENTS) parsed[key] = scores[key] === '' ? null : Number(scores[key]);
+    const parsed: Partial<Record<ScoreKey, number | null>> = {};
+    for (const { key } of grid?.components ?? []) {
+      const raw = scores[key];
+      parsed[key] = raw === '' || raw === undefined ? null : Number(raw);
+    }
     return { reportText, internalNote, scores: parsed, notes };
   }
 
@@ -216,7 +227,9 @@ export function MonthlyReports({ today }: { today: string }) {
           ['Jours attendus', facts.joursAttendus], ['Prestations effectuées', facts.prestationsEffectuees], ['Déclarations validées', facts.declarationsValidees],
           ['Déclarations en attente', facts.declarationsEnAttente], ['Pointages complets', facts.pointagesComplets], ['Pointages incomplets', facts.pointagesIncomplets],
           ['Absences approuvées', facts.absencesApprouvees], ['Absences en attente', facts.absencesEnAttente], ['Jours à vérifier', facts.joursSansReleve.length],
-          ['Vidéos validées', facts.youtube.contributionsValidees], ['Vues cumulées', facts.youtube.vues], ['Vidéos en attente', facts.youtube.contributionsEnAttente],
+          ...(analysis.grille?.youtube === false
+            ? [['Vidéos en attente de validation', facts.youtube.contributionsEnAttente]] as Array<[string, number | string | null]>
+            : [['Vidéos validées', facts.youtube.contributionsValidees], ['Vues cumulées', facts.youtube.vues], ['Vidéos en attente', facts.youtube.contributionsEnAttente]] as Array<[string, number | string | null]>),
         ] as Array<[string, number | string | null]>).map(([label, value]) => <div key={label} className="rounded-xl border border-border bg-background p-3">
           <p className="text-[11px] text-muted-foreground">{label}</p><p className="mt-0.5 text-base font-semibold">{shown(value)}</p></div>)}
       </div>
@@ -236,8 +249,14 @@ export function MonthlyReports({ today }: { today: string }) {
           <ul className="mt-2 space-y-1 text-xs leading-5 text-muted-foreground">{(list as string[]).map((item, index) => <li key={index}>• {item}</li>)}</ul>
         </details>)}
 
-      <div className="space-y-3">
-        <h4 className="text-sm font-semibold">Évaluation selon la grille du contrat</h4>
+      {!grid && <div className="space-y-3 rounded-xl border border-border p-4">
+        <h4 className="text-sm font-semibold">Rapport sans grille d’évaluation</h4>
+        <p className="text-sm leading-6 text-muted-foreground">Aucune grille approuvée ne couvre la fonction « {report.collaborator.jobTitle} ». Le rapport est un compte rendu qualitatif : ni note, ni total, ni montant. Le cas échéant, la Direction arrête la rémunération séparément, et le paiement reste traité par Finance.</p>
+        <p className="text-xs leading-5 text-muted-foreground">{analysis.remuneration.detailCalcul}</p>
+      </div>}
+
+      {grid && <div className="space-y-3">
+        <h4 className="text-sm font-semibold">Évaluation selon la grille du contrat <span className="font-normal text-muted-foreground">— {grid.label}</span></h4>
         {analysis.evaluation.composantes.map((component) => <div key={component.cle} className="rounded-xl border border-border p-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <p className="font-semibold">{component.libelle} <span className="font-normal text-muted-foreground">/ {component.pointsMax}</span></p>
@@ -267,23 +286,23 @@ export function MonthlyReports({ today }: { today: string }) {
         </div>)}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/60 p-4 text-sm">
           <span>Total : <strong>{(report.status === 'draft' ? liveTotal : report.total) ?? '—'} / {analysis.evaluation.totalMax}</strong></span>
-          <span>Montant selon le barème : <strong>{report.status === 'draft' ? (liveAmount ? amountText(liveAmount, 'USD') : analysis.cadrage.baremeApplicable ? 'notes incomplètes' : 'non applicable') : amountText(report.amountMinor, report.currency)}</strong></span>
+          <span>{grid.rate.kind === 'cap' ? 'Montant selon le plafond' : 'Montant selon le barème'} : <strong>{report.status === 'draft' ? (liveAmount ? amountText(liveAmount, 'USD') : analysis.cadrage.baremeApplicable ? 'notes incomplètes' : 'non applicable') : amountText(report.amountMinor, report.currency)}</strong></span>
           {analysis.remuneration.montantPropose && <span className="text-xs text-muted-foreground">Estimation IA : {amountText(analysis.remuneration.montantPropose, 'USD')}</span>}
           {!analysis.remuneration.montantPropose && analysis.remuneration.fourchetteMontant && <span className="text-xs text-muted-foreground">Fourchette IA : {amountText(analysis.remuneration.fourchetteMontant[0], 'USD')} à {amountText(analysis.remuneration.fourchetteMontant[1], 'USD')}</span>}
         </div>
         <p className="text-xs leading-5 text-muted-foreground">{analysis.remuneration.detailCalcul} {analysis.remuneration.reserve}</p>
-      </div>
+      </div>}
 
       <label className="block text-sm font-medium">Rapport destiné au collaborateur
         <textarea rows={14} maxLength={8000} value={reportText} disabled={!editable || !!busy} onChange={(e) => setReportText(e.target.value)} className={`${input} leading-6`} />
-        <span className="mt-1 block text-xs font-normal text-muted-foreground">Le PDF ajoute l’en-tête, les chiffres clés, le tableau des notes validées, le montant retenu et la mention du délai de contestation.</span>
+        <span className="mt-1 block text-xs font-normal text-muted-foreground">{grid ? 'Le PDF ajoute l’en-tête, les chiffres clés, le tableau des notes validées, le montant retenu et la mention du délai de contestation.' : 'Le PDF ajoute l’en-tête, les chiffres clés et la mention du délai de contestation — sans note ni montant.'}</span>
       </label>
       <label className="block text-sm font-medium">Note interne <span className="font-normal text-muted-foreground">(jamais transmise au collaborateur)</span>
         <textarea rows={4} maxLength={4000} value={internalNote} disabled={!editable || !!busy} onChange={(e) => setInternalNote(e.target.value)} className={input} />
       </label>
 
       {editable && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} className="mt-1" disabled={!!busy} />
-        <span>J’ai relu le rapport, vérifié les preuves et je valide les quatre notes au nom de la Direction.</span></label>}
+        <span>J’ai relu le rapport, vérifié les preuves et je valide les {grid ? `${grid.components.length} notes` : 'appréciations'} au nom de la Direction.</span></label>}
 
       <div className="flex flex-wrap gap-2">
         {editable && <>

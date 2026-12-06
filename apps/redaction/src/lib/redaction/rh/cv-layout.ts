@@ -148,6 +148,9 @@ interface Block { height: number; ops: CvOp[]; keep: 'none' | 'title' | 'entry' 
 
 const DENSITY_FACTOR: Record<CvSettings['density'], number> = { compact: 0.82, normal: 1, aere: 1.22 };
 const COMPACT_KINDS: readonly CvSectionKind[] = ['langues', 'competences', 'interets', 'liens'];
+const DATED_KINDS: ReadonlySet<CvSectionKind> = new Set<CvSectionKind>([
+  'experience', 'formation', 'realisations', 'projets', 'benevolat', 'certificats', 'references',
+]);
 
 function entryHasContent(entry: CvEntry): boolean {
   return Boolean(entry.title.trim() || entry.subtitle.trim() || entry.location.trim() || entry.level.trim()
@@ -319,41 +322,44 @@ export function planCvPages(model: CvRenderModel, measure: CvMeasure): CvPage[] 
     return { ops: out, height: Math.max(height, 15) + 3 };
   }
 
-  function standardEntryOps(entry: CvEntry): { ops: CvOp[]; height: number } {
+  function standardEntryOps(entry: CvEntry, kind: CvSectionKind): { ops: CvOp[]; height: number } {
     const out: CvOp[] = [];
     const leftStyle: CvTextStyle = { size: 8.4, font: 'sans' };
     const start = formatCvDate(entry.start, settings, language, labels.enCours);
     const end = entry.current ? labels.enCours : formatCvDate(entry.end, settings, language, labels.enCours);
-    const leftLines = [start && end ? `${start} – ${end}` : (start || end), entry.location.trim()].filter(Boolean);
+    const dated = DATED_KINDS.has(kind);
+    const leftLines = dated ? [start && end ? `${start} – ${end}` : (start || end), entry.location.trim()].filter(Boolean) : [];
+    const bodyX = leftLines.length ? rightX : MARGIN_X;
+    const bodyWidth = leftLines.length ? rightWidth : CONTENT_W;
     let leftHeight = 0;
-    leftLines.forEach((line, index) => {
+    leftLines.forEach((line) => {
       out.push(textOp(line, MARGIN_X, leftHeight + 10, leftStyle, '#5b6472'));
       leftHeight += 11.5;
     });
     let rightHeight = 0;
     if (entry.title.trim()) {
-      for (const line of flowRuns([{ text: entry.title.trim() }], rightWidth, { size: 10.2, font: 'sans', bold: true }, measure)) {
-        out.push(...lineOps(line, rightX, rightHeight + 10.5, '#1c2635'));
+      for (const line of flowRuns([{ text: entry.title.trim() }], bodyWidth, { size: 10.2, font: 'sans', bold: true }, measure)) {
+        out.push(...lineOps(line, bodyX, rightHeight + 10.5, '#1c2635'));
         rightHeight += 13.5;
       }
     }
     if (entry.subtitle.trim()) {
-      for (const line of flowRuns([{ text: entry.subtitle.trim() }], rightWidth, { size: 9.2, font: 'sans' }, measure)) {
-        out.push(...lineOps(line, rightX, rightHeight + 9.5, '#5b6472'));
+      for (const line of flowRuns([{ text: entry.subtitle.trim() }], bodyWidth, { size: 9.2, font: 'sans' }, measure)) {
+        out.push(...lineOps(line, bodyX, rightHeight + 9.5, '#5b6472'));
         rightHeight += 12;
       }
     }
     for (const block of parseCvRichText(entry.text)) {
       const indent = block.type === 'bullet' ? 10 : 0;
       const runs: CvRun[] = block.type === 'bullet' ? [{ text: '•  ' }, ...block.runs] : block.runs;
-      for (const line of flowRuns(runs, rightWidth - indent, body, measure)) {
-        out.push(...lineOps(line, rightX + indent, rightHeight + 11, '#333c49', accent));
+      for (const line of flowRuns(runs, bodyWidth - indent, body, measure)) {
+        out.push(...lineOps(line, bodyX + indent, rightHeight + 11, '#333c49', accent));
         rightHeight += lineHeight;
       }
       rightHeight += 3;
     }
     if (entry.link) {
-      out.push(textOp(entry.link, rightX, rightHeight + 10, { size: 8.4, font: 'sans' }, accent, { link: entry.link, underline: true }));
+      out.push(textOp(entry.link, bodyX, rightHeight + 10, { size: 8.4, font: 'sans' }, accent, { link: entry.link, underline: true }));
       rightHeight += 13;
     }
     return { ops: out, height: Math.max(leftHeight, rightHeight) + 8 };
@@ -406,7 +412,7 @@ export function planCvPages(model: CvRenderModel, measure: CvMeasure): CvPage[] 
       ],
     });
     for (const entry of entries) {
-      const laid = COMPACT_KINDS.includes(section.kind) ? compactEntryOps(entry, section.kind) : standardEntryOps(entry);
+      const laid = COMPACT_KINDS.includes(section.kind) ? compactEntryOps(entry, section.kind) : standardEntryOps(entry, section.kind);
       blocks.push({ height: laid.height, keep: 'entry', ops: laid.ops });
     }
     blocks[blocks.length - 1] = { ...blocks[blocks.length - 1], height: blocks[blocks.length - 1].height + sectionGap };

@@ -85,6 +85,13 @@ Trois façons de signer, au choix du collaborateur :
 - **PNG** en haute définition (300 dpi, soit 2480 × 3508 px par page) : une image par page, pour le partage sur WhatsApp ou l'impression.
   - Si le CV a plusieurs pages, on obtient `CV-Prenom-Nom-p1.png`, `-p2.png`, etc.
 - **Un seul moteur de mise en page** dessine sur deux sorties : jsPDF pour le PDF et Canvas pour le PNG et l'aperçu. L'aperçu, le PDF et le PNG sont donc **identiques**.
+![Profil professionnel sur toute la largeur, expérience avec sa colonne de dates](apercus/cv-profil-pleine-largeur.png)
+
+![Photo ronde dans le bandeau dégradé, profil sur toute la largeur](apercus/cv-photo.png)
+
+- **La photo et le dégradé ne sont pas affectés par la mise en page du texte.** La photo du profil s'affiche en haut à droite du bandeau (modèle WAB) ou à gauche (modèle Classique), en rond ou en carré selon le réglage ; elle est absente du modèle Sobre, qui n'a pas de bandeau. Le dégradé d'en-tête reste `#a4213d → #1d4ed8` (bordeaux vers bleu), identique sur l'aperçu, le PNG et le PDF.
+- **Une image illisible ne bloque jamais l'export.** Si la photo ne se charge pas (fichier tronqué, format que le navigateur ne décode pas), le chargement abandonne après huit secondes et le document est produit sans elle, au lieu d'attendre indéfiniment.
+- **La colonne des dates n'existe que pour les rubriques datées.** Expérience, formation, réalisations, projets, bénévolat, certificats et références réservent à gauche la place des dates et du lieu ; ailleurs (profil, compétences, langues, centres d'intérêt, rubrique personnalisée) le texte part de la marge et occupe toute la largeur. Une rubrique sans date ne laisse donc jamais de vide à gauche.
 - Pied de page du CV administratif validé : « Réf. CV-2026-0042 · validé le … » et le **QR de vérification**.
   - Un brouillon porte le filigrane **« BROUILLON — NON VALIDÉ »**.
 - Téléchargement via `deliverRhDocument`, qui fonctionne aussi dans l'application Android.

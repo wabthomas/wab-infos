@@ -1,7 +1,7 @@
 import { requireRhPermission } from '@/lib/redaction/rh/authorization';
 import { handleError, json, readBody, validOrigin } from '@/lib/redaction/rh/api';
-import { CONTRACT_SCORE_MAXIMA, validateContractEvaluation } from '@/lib/redaction/rh/contract-score';
-import { cleanText, parseHumanDraft, REPORT_COMPONENTS, validReportText, type ScoreKey } from '@/lib/redaction/rh/monthly-report';
+import { validateContractEvaluation } from '@/lib/redaction/rh/contract-score';
+import { cleanText, parseHumanDraft, reportGrid, validReportText, type ScoreKey } from '@/lib/redaction/rh/monthly-report';
 import { getMonthlyReport, updateMonthlyReport, type ReportUpdate } from '@/lib/redaction/rh/monthly-report-db';
 
 export const dynamic = 'force-dynamic';
@@ -41,22 +41,29 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     if (v.action === 'reopen' || v.action === 'cancel') {
       update = { action: v.action };
     } else if (v.action === 'save' || v.action === 'validate') {
+      const current = await getMonthlyReport(id);
+      if (!current) return json({ error: 'Rapport introuvable.' }, 404);
+      const grid = reportGrid(current);
       const reportText = validReportText(v.reportText);
       if (!reportText) return json({ error: 'Le rapport destiné au collaborateur doit contenir entre 80 et 8 000 caractères.' }, 400);
       if (v.internalNote !== undefined && (typeof v.internalNote !== 'string' || v.internalNote.length > 4000)) return json({ error: 'Note interne trop longue (4 000 caractères maximum).' }, 400);
       const internalNote = cleanText(v.internalNote ?? '', 4000, true);
-      const draft = parseHumanDraft({ scores: v.scores, notes: v.notes }, CONTRACT_SCORE_MAXIMA);
+      const keys = grid?.components.map(({ key }) => key) ?? [];
+      const draft = parseHumanDraft({ scores: v.scores, notes: v.notes }, {
+        components: grid?.components ?? [],
+        maxima: grid?.maxima ?? {},
+        totalMax: grid?.totalMax ?? 0,
+      } as never);
       if (!draft) return json({ error: 'Notes invalides : nombres entiers, plafonnés au maximum de chaque composante.' }, 400);
-      const scores = Object.fromEntries(REPORT_COMPONENTS.map(({ key }) => [key, draft.scores[key] ?? null])) as Record<ScoreKey, number | null>;
-      const notes = Object.fromEntries(REPORT_COMPONENTS.map(({ key }) => [key, draft.notes[key] ?? ''])) as Record<ScoreKey, string>;
+      const scores = Object.fromEntries(keys.map((key) => [key, draft.scores[key] ?? null])) as Partial<Record<ScoreKey, number | null>>;
+      const notes = Object.fromEntries(keys.map((key) => [key, draft.notes[key] ?? ''])) as Partial<Record<ScoreKey, string>>;
       if (v.action === 'save') {
         update = { action: 'save', reportText, internalNote, scores, notes };
       } else {
         if (v.confirm !== true) return json({ error: 'Confirmez avoir relu le rapport, les preuves et les notes avant validation.' }, 400);
-        const evaluation = validateContractEvaluation({ scores, notes });
-        if (!evaluation) return json({ error: 'Pour valider, saisissez les quatre notes et une justification pour chacune.' }, 400);
-        const current = await getMonthlyReport(id);
-        if (!current) return json({ error: 'Rapport introuvable.' }, 404);
+        if (!grid) return json({ error: 'Aucune grille approuvée ne couvre cette fonction : ce rapport ne comporte ni note ni montant.' }, 400);
+        const evaluation = validateContractEvaluation({ scores, notes }, grid);
+        if (!evaluation) return json({ error: `Pour valider, saisissez les ${grid.components.length} notes et une justification pour chacune.` }, 400);
         // Le barème ne s’applique que si le cadrage serveur l’autorise (contrat approuvé, mois complet et terminé).
         const applicable = current.analysis?.cadrage?.baremeApplicable === true;
         update = {

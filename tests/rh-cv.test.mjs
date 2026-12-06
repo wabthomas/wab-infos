@@ -385,3 +385,42 @@ test('libellés des statuts de version (écran et tests)', () => {
   assert.equal(CV_VERSION_STATUS_LABELS.remplacee, 'Remplacé');
   assert.equal(CV_VERSION_STATUS_LABELS.retiree, 'Retiré');
 });
+test('mise en page : une rubrique sans date n’a pas de colonne vide à gauche', () => {
+  const uid = () => crypto.randomUUID();
+  const content = defaultCvContent(uid);
+  const profile = 'Journaliste multimédia avec huit ans d’expérience en reportage terrain et en présentation d’émissions.';
+  content.sections = content.sections.map((section) => {
+    if (section.kind === 'profil') return { ...section, entries: [{ ...section.entries[0], title: '', subtitle: '', text: `<p>${profile}</p>` }] };
+    if (section.kind === 'experience') return { ...section, entries: [{ ...section.entries[0], title: 'Journaliste', subtitle: 'WAB-infos TV', start: '2023-03-01', current: true, location: 'Kinshasa', text: '' }] };
+    return section;
+  });
+  const model = {
+    identity: { firstName: 'Alice', lastName: 'Mwamba', jobTitle: 'Journaliste', email: 'a@x.test', phone: '', city: 'Kinshasa', website: '', photo: null },
+    content, settings: validateCvSettings({ template: 'wab' }), language: 'fr', declarationText: null, signature: null,
+    footer: { kind: 'administratif', status: 'validee', reference: null, validatedLabel: null, qr: null }, organization: 'WAB Infos',
+  };
+  const ops = planCvPages(model, measure)[0].ops.filter((op) => op.t === 'text');
+  const first = ops.find((op) => op.text.startsWith('Journaliste'));
+  assert.ok(first, 'le texte du profil est rendu');
+  assert.equal(first.x, 48);
+  const profileX = [first.x, ...ops.filter((op) => /multimédia|d’expérience|d’émissions/.test(op.text)).map((op) => op.x)];
+  assert.ok(Math.max(...profileX) > 400, 'la ligne du profil occupe toute la largeur');
+  const positions = ops.filter((op) => op.text === 'Journaliste').map((op) => op.x);
+  assert.ok(positions.includes(48), 'le profil commence à la marge');
+  assert.ok(positions.some((x) => x > 100), 'une rubrique datée conserve sa colonne de dates');
+});
+
+test('une image qui ne se charge jamais ne bloque pas l’export', async () => {
+  const previous = globalThis.Image;
+  class SilentImage { set src(_value) {} }
+  globalThis.Image = SilentImage;
+  try {
+    const { loadCvImage, CV_IMAGE_TIMEOUT_MS } = await import('../apps/redaction/src/lib/redaction/rh/cv-render.ts');
+    const start = Date.now();
+    const result = await loadCvImage('data:image/png;base64,AAAA');
+    assert.equal(result, null);
+    assert.ok(Date.now() - start >= CV_IMAGE_TIMEOUT_MS - 500, 'le délai laisse le temps normal de chargement');
+  } finally {
+    globalThis.Image = previous;
+  }
+});
