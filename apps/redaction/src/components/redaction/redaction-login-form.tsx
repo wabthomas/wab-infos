@@ -192,7 +192,7 @@ export function RedactionLoginForm() {
     let cancelled = false;
     fetchRedaction('/api/redaction/auth/me', { credentials: 'same-origin' })
       .then((res) => {
-        if (!cancelled && res.ok) router.replace('/');
+        if (!cancelled && res.ok) window.location.assign('/');
       })
       .catch(() => undefined)
       .finally(() => {
@@ -243,7 +243,7 @@ export function RedactionLoginForm() {
         return;
       }
 
-      router.replace('/');
+      window.location.assign('/');
       router.refresh();
     } catch {
       setError('Erreur réseau');
@@ -303,7 +303,7 @@ export function RedactionLoginForm() {
               setError(data.error ?? 'Connexion Google impossible');
               return;
             }
-            router.replace('/');
+      window.location.assign('/');
             router.refresh();
           } catch {
             setGoogleLoading(false);
