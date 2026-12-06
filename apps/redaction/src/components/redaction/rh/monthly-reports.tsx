@@ -8,7 +8,7 @@ import { deliverRhDocument } from '@/lib/redaction/rh/browser-document';
 import type { Collaborator } from '@/lib/redaction/rh/collaborator';
 import { amountForScore, type ScoreGrid, type ScoreKey } from '@/lib/redaction/rh/score-grids';
 import {
-  minorToDecimal, monthLabel, MONTHLY_REPORT_STATUS_LABELS, previousMonth, reportGrid, stripReportCaveats, totalForGrid,
+  buildCollaboratorReportText, minorToDecimal, monthLabel, MONTHLY_REPORT_STATUS_LABELS, previousMonth, reportGrid, stripReportCaveats, totalForGrid,
   type ComponentStatus, type MonthlyReportRecord, type MonthlyReportSummary,
 } from '@/lib/redaction/rh/monthly-report';
 import { BrowserDocumentLink } from './browser-document-link';
@@ -122,6 +122,17 @@ export function MonthlyReports({ today }: { today: string }) {
       void refreshHistory(collaboratorId);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Analyse impossible.'); }
     finally { setBusy(null); }
+  }
+
+  function generateCollaboratorText() {
+    if (!report || !editable || busy) return;
+    const values: Partial<Record<ScoreKey, number | null>> = {};
+    for (const { key } of grid?.components ?? []) {
+      const raw = scores[key];
+      values[key] = raw === '' || raw === undefined ? null : Number(raw);
+    }
+    setReportText(buildCollaboratorReportText({ previousText: reportText, grid, scores: values, notes }));
+    setMessage('Texte destiné au collaborateur régénéré à partir des notes et justifications.');
   }
 
   async function act(action: 'save' | 'validate' | 'reopen' | 'cancel', silent = false) {
@@ -306,10 +317,17 @@ export function MonthlyReports({ today }: { today: string }) {
         <p className="text-xs leading-5 text-muted-foreground">{analysis.remuneration.detailCalcul} {analysis.remuneration.reserve}</p>
       </div>}
 
-      <label className="block text-sm font-medium">Rapport destiné au collaborateur
+      <div className="block text-sm font-medium">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>Rapport destiné au collaborateur</span>
+          {editable && <button type="button" onClick={generateCollaboratorText} disabled={!!busy}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-primary hover:bg-muted disabled:opacity-50">
+            <Sparkles className="h-3.5 w-3.5" /> Générer le texte
+          </button>}
+        </div>
         <textarea rows={14} maxLength={8000} value={reportText} disabled={!editable || !!busy} onChange={(e) => setReportText(e.target.value)} className={`${input} leading-6`} />
         <span className="mt-1 block text-xs font-normal text-muted-foreground">{grid ? 'Le PDF ajoute l’en-tête, les chiffres clés, le tableau des notes validées, le montant retenu et la mention du délai de contestation.' : 'Le PDF ajoute l’en-tête, les chiffres clés et la mention du délai de contestation — sans note ni montant.'}</span>
-      </label>
+      </div>
       <label className="block text-sm font-medium">Note interne <span className="font-normal text-muted-foreground">(jamais transmise au collaborateur)</span>
         <textarea rows={4} maxLength={4000} value={internalNote} disabled={!editable || !!busy} onChange={(e) => setInternalNote(e.target.value)} className={input} />
       </label>

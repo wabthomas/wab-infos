@@ -578,3 +578,33 @@ export function stripReportCaveats(value: string): string {
   });
   return (index >= 0 ? lines.slice(0, index) : lines).join('\n').trimEnd();
 }
+
+/**
+ * Recompose le texte destiné au collaborateur à partir des notes et justifications
+ * saisies par l'évaluateur, sans inventer de fait ni de montant.
+ */
+export function buildCollaboratorReportText(input: {
+  previousText: string;
+  grid: ScoreGrid | null;
+  scores: Partial<Record<ScoreKey, number | null>> | null | undefined;
+  notes: Partial<Record<ScoreKey, string>> | null | undefined;
+}): string {
+  const base = stripReportCaveats(input.previousText).trim();
+  const marker = base.search(/^Appréciation du mois\s*$/im);
+  const kept = (marker >= 0 ? base.slice(0, marker) : base).trim();
+  const parts: string[] = [];
+  if (kept) parts.push(kept);
+  if (input.grid) {
+    const rows = input.grid.components.map(({ key, label }) => {
+      const score = input.scores?.[key];
+      const note = input.notes?.[key]?.trim();
+      return `- ${label} : ${typeof score === 'number' ? `${score} / ${input.grid!.maxima[key] ?? 0}` : 'non renseignée'}${note ? ` — ${note}` : ''}`;
+    });
+    const total = totalForGrid(input.grid, input.scores ?? null);
+    parts.push('Évaluation du mois', ...rows, `Note totale : ${total !== null ? `${total} / ${input.grid.totalMax}` : 'en attente des notes'}.`);
+  }
+  parts.push('Appréciation du mois', input.grid && totalForGrid(input.grid, input.scores ?? null) !== null
+    ? 'Les notes et justifications ci-dessus ont été arrêtées par la Direction pour la période. Elles complètent les faits enregistrés dans Wab-Redaction ; aucune retenue ni sanction automatique n’en découle.'
+    : 'Les faits enregistrés dans Wab-Redaction sont disponibles ; l’appréciation chiffrée reste à établir par la Direction.');
+  return parts.join('\n\n').slice(0, 8000).trim();
+}
