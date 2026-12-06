@@ -2,11 +2,11 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { db } from './database';
-import { CONTRACT_SCORE_MAXIMA, contractAmountForScore } from './contract-score';
+import { gridForRole, type ScoreGrid, type ScoreKey } from './score-grids';
 import {
-  assessFraming, buildGrid, indicativeExpectedDays, minorToDecimal, monthBounds, REPORT_COMPONENTS,
+  assessFraming, buildGrid, indicativeExpectedDays, minorToDecimal, monthBounds,
   type MonthlyAnalysis, type MonthlyReportInput, type MonthlyReportRecord, type MonthlyReportStatus,
-  type MonthlyReportSummary, type ReportContract, type ScoreKey,
+  type MonthlyReportSummary, type ReportContract,
 } from './monthly-report';
 
 /** Une table optionnelle absente (migration non appliquée) devient « non communiqué », pas une liste vide. */
@@ -22,7 +22,8 @@ async function optionalRows<T>(query: Promise<{ rows: T[] }>): Promise<T[] | nul
 export interface CollectedInput {
   input: MonthlyReportInput;
   contract: ReportContract | null;
-  activeReport: { id: string; status: MonthlyReportStatus; scores: Record<ScoreKey, number | null> | null; scoreNotes: Record<ScoreKey, string> | null } | null;
+  grid: ScoreGrid | null;
+  activeReport: { id: string; status: MonthlyReportStatus; scores: Partial<Record<ScoreKey, number | null>> | null; scoreNotes: Partial<Record<ScoreKey, string>> | null } | null;
 }
 
 /**
@@ -73,18 +74,20 @@ export async function collectMonthlyReportInput(collaboratorId: string, month: s
       FROM redaction_rh.remunerations WHERE collaborator_id=$1 AND period=$2::date AND status <> 'cancelled' ORDER BY created_at DESC LIMIT 2`, params.slice(0, 2))),
     optionalRows<NonNullable<MonthlyReportInput['contestations']>[number]>(pool.query(`SELECT to_char(created_at AT TIME ZONE 'Africa/Kinshasa','YYYY-MM-DD') AS date, category AS categorie, status AS statut, left(message,300) AS message
       FROM redaction_rh.disputes WHERE collaborator_id=$1 AND (status='open' OR created_at >= $2::date) AND status <> 'cancelled' ORDER BY created_at DESC LIMIT 10`, params.slice(0, 2))),
-    optionalRows<{ id: string; status: MonthlyReportStatus; scores: Record<ScoreKey, number | null> | null; scoreNotes: Record<ScoreKey, string> | null }>(pool.query(`SELECT id, status, scores, score_notes AS "scoreNotes"
+    optionalRows<{ id: string; status: MonthlyReportStatus; scores: Partial<Record<ScoreKey, number | null>> | null; scoreNotes: Partial<Record<ScoreKey, string>> | null }>(pool.query(`SELECT id, status, scores, score_notes AS "scoreNotes"
       FROM redaction_rh.monthly_reports WHERE collaborator_id=$1 AND period=$2::date AND status <> 'cancelled' LIMIT 1`, params.slice(0, 2))),
   ]);
 
   const contract = contracts?.[0] ?? null;
-  const framing = assessFraming({ month, today, contract });
+  const grid = gridForRole(contract?.fonction ?? collaborator.jobTitle);
+  const framing = assessFraming({ month, today, contract, grid });
   const activeReport = reports?.[0] ?? null;
-  const notesEvaluateur = Object.fromEntries(REPORT_COMPONENTS.map(({ key }) => {
-    const points = activeReport?.scores?.[key];
+  const notesEvaluateur: MonthlyReportInput['notesEvaluateur'] = {};
+  for (const { key } of grid?.components ?? []) {
+    const value = activeReport?.scores?.[key];
     const justification = activeReport?.scoreNotes?.[key]?.trim() ?? '';
-    return [key, { points: typeof points === 'number' && justification ? points : null, justification: typeof points === 'number' ? justification : '' }];
-  })) as MonthlyReportInput['notesEvaluateur'];
+    notesEvaluateur[key] = { points: typeof value === 'number' ? value : null, justification: typeof value === 'number' ? justification : '' };
+  }
   const remuneration = remunerations?.[0] ?? null;
 
   const input: MonthlyReportInput = {
@@ -95,7 +98,12 @@ export async function collectMonthlyReportInput(collaboratorId: string, month: s
       statutCollaboration: collaborator.contractStatus, dateArrivee: collaborator.startDate,
     },
     contrat: contract,
-    grille: buildGrid(CONTRACT_SCORE_MAXIMA, contractAmountForScore),
+    grille: grid
+      ? buildGrid(grid)
+      : {
+          cle: '', libelle: 'Aucune grille approuvée', source: 'Aucune grille d’évaluation approuvée ne couvre cette fonction',
+          composantes: [], bareme: [], regles: null,
+        },
     calendrier: {
       joursAttendus: indicativeExpectedDays(month, contract),
       exceptions: [],
@@ -116,7 +124,10 @@ export async function collectMonthlyReportInput(collaboratorId: string, month: s
     instructionsRH: instructions,
     cadrageServeur: framing,
   };
-  return { input, contract, activeReport: activeReport ? { id: activeReport.id, status: activeReport.status, scores: activeReport.scores, scoreNotes: activeReport.scoreNotes } : null };
+  return {
+    input, contract, grid,
+    activeReport: activeReport ? { id: activeReport.id, status: activeReport.status, scores: activeReport.scores, scoreNotes: activeReport.scoreNotes } : null,
+  };
 }
 
 const reportColumns = `r.id, r.collaborator_id AS "collaboratorId",
@@ -176,8 +187,8 @@ export async function saveGeneratedReport(args: {
 }
 
 export type ReportUpdate =
-  | { action: 'save'; reportText: string; internalNote: string; scores: Record<ScoreKey, number | null>; notes: Record<ScoreKey, string> }
-  | { action: 'validate'; reportText: string; internalNote: string; scores: Record<ScoreKey, number>; notes: Record<ScoreKey, string>; total: number; amountMinor: string | null; currency: 'USD' | null }
+  | { action: 'save'; reportText: string; internalNote: string; scores: Partial<Record<ScoreKey, number | null>>; notes: Partial<Record<ScoreKey, string>> }
+  | { action: 'validate'; reportText: string; internalNote: string; scores: Partial<Record<ScoreKey, number>>; notes: Partial<Record<ScoreKey, string>>; total: number; amountMinor: string | null; currency: 'USD' | null }
   | { action: 'reopen' }
   | { action: 'cancel' };
 

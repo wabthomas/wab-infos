@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { CONTRACT_SCORE_MAXIMA, contractAmountForScore } from '../apps/redaction/src/lib/redaction/rh/contract-score.ts';
+import { JOURNALIST_GRID, TECHNICIAN_GRID, amountForScore, gridForRole, gridForKey } from '../apps/redaction/src/lib/redaction/rh/score-grids.ts';
+import { MISSING_JUSTIFICATION } from '../apps/redaction/src/lib/redaction/rh/monthly-report.ts';
 import { MONTHLY_REPORT_SYSTEM_PROMPT } from '../apps/redaction/src/lib/redaction/rh/monthly-report-prompt.ts';
 import {
   assessFraming, buildGrid, computeMonthlyFacts, deriveBareme, humanScoresFrom, indicativeExpectedDays, isReportMonth,
-  minorToDecimal, monthLabel, parseHumanDraft, previousMonth, validateAiAnalysis, validReportText,
+  minorToDecimal, monthLabel, parseHumanDraft, previousMonth, reportGrid, totalForGrid, validateAiAnalysis, validReportText,
 } from '../apps/redaction/src/lib/redaction/rh/monthly-report.ts';
 
 const contract = { type: 'CDD', statut: 'accepted', dateEffet: '2026-01-15', dateFin: '2027-01-14' };
@@ -17,7 +19,7 @@ function baseInput(overrides = {}) {
     periode: '2026-11', dateGeneration: '2026-12-02',
     collaborateur: { prenom: 'Aline', nom: 'Kabongo', fonction: 'Journaliste', equipe: 'Rédaction', statutCollaboration: 'En poste', dateArrivee: '2026-01-15' },
     contrat: null,
-    grille: buildGrid(CONTRACT_SCORE_MAXIMA, contractAmountForScore),
+    grille: buildGrid(JOURNALIST_GRID),
     calendrier: { joursAttendus: indicativeExpectedDays('2026-11'), exceptions: [], source: 'indicatif' },
     activites: [
       { date: '2026-11-02', statut: 'effectuee', description: 'Émission' },
@@ -37,15 +39,15 @@ function baseInput(overrides = {}) {
       { titre: 'C', url: 'u', role: 'Présentatrice', datePrestation: '2026-11-05', statutContribution: 'pending', statutPrestation: 'pending', vues: null, jaime: null, commentaires: null, dateReleve: null, indisponible: false, prime: null },
     ],
     notesEvaluateur: {}, remunerationExistante: null, contestations: [], instructionsRH: '',
-    cadrageServeur: assessFraming({ month: '2026-11', today: '2026-12-02', contract }),
+    cadrageServeur: assessFraming({ month: '2026-11', today: '2026-12-02', contract, grid: JOURNALIST_GRID }),
     ...overrides,
   };
 }
 function context(overrides = {}) {
   const input = baseInput();
   return {
-    month: '2026-11', framing: input.cadrageServeur, facts: computeMonthlyFacts(input), maxima: CONTRACT_SCORE_MAXIMA,
-    amountForScore: contractAmountForScore, sourceJoursAttendus: 'indicatif', ...overrides,
+    month: '2026-11', grid: JOURNALIST_GRID, framing: input.cadrageServeur, facts: computeMonthlyFacts(input),
+    sourceJoursAttendus: 'indicatif', ...overrides,
   };
 }
 const component = (cle, points, statut = 'estimation_ia', extra = {}) => ({ cle, points, statut, justification: `Justification ${cle}`, clause: 'Article 9', preuves: ['02/11 émission'], ...extra });
@@ -76,15 +78,19 @@ test('barème dérivé de contract-score.ts, sans saisie manuelle', () => {
 });
 
 test('cadrage : pas de montant sans contrat approuvé, mois terminé et complet, ni hors CDD', () => {
-  assert.equal(assessFraming({ month: '2026-11', today: '2026-12-02', contract }).baremeApplicable, true);
-  assert.equal(assessFraming({ month: '2026-11', today: '2026-11-30', contract }).baremeApplicable, false);
-  assert.equal(assessFraming({ month: '2026-11', today: '2026-12-02', contract: null }).baremeApplicable, false);
-  assert.equal(assessFraming({ month: '2026-11', today: '2026-12-02', contract: { ...contract, statut: 'pending_approval' } }).baremeApplicable, false);
-  const partial = assessFraming({ month: '2026-11', today: '2026-12-02', contract: { ...contract, dateEffet: '2026-11-10' } });
+  const frame = (overrides = {}) => assessFraming({ month: '2026-11', today: '2026-12-02', contract, grid: JOURNALIST_GRID, ...overrides });
+  assert.equal(frame().baremeApplicable, true);
+  assert.equal(frame({ today: '2026-11-30' }).baremeApplicable, false);
+  assert.equal(frame({ contract: null }).baremeApplicable, false);
+  assert.equal(frame({ contract: { ...contract, statut: 'pending_approval' } }).baremeApplicable, false);
+  const partial = frame({ contract: { ...contract, dateEffet: '2026-11-10' } });
   assert.equal(partial.moisPartiel, true);
   assert.equal(partial.baremeApplicable, false);
   assert.match(partial.motifs.join(' '), /prorata/);
-  assert.equal(assessFraming({ month: '2026-11', today: '2026-12-02', contract: { ...contract, type: 'CDI', dateFin: null } }).baremeApplicable, false);
+  assert.equal(frame({ contract: { ...contract, type: 'CDI', dateFin: null } }).baremeApplicable, false);
+  const uncovered = frame({ grid: null });
+  assert.equal(uncovered.baremeApplicable, false);
+  assert.match(uncovered.motifs.join(' '), /aucune grille|Aucune grille/);
 });
 
 test('faits calculés : une donnée manquante reste null, jamais 0', () => {
@@ -136,7 +142,7 @@ test('réponse IA : total et montant recalculés, faits du serveur, statuts corr
     statut: 'complet', resume: 'Mois actif.', confiance: { niveau: 'moyenne', motif: 'Pas de calendrier.' },
     activites: { prestationsEffectuees: 99, repartition: [{ nature: 'Émission', nombre: 1, exemples: ['02/11'] }], synthese: 'Synthèse.' },
     evaluation: { total: 95, composantes: [
-      component('youtube', 30), component('qualite', 20, 'valide_humain'), component('production', 18), component('entretiens', 12),
+      component('youtube', 30), component('quality', 20), component('production', 18), component('interviews', 12),
     ] },
     remuneration: { montantPropose: '100.00', reserve: 'court' },
     rapportCollaborateur: `## Synthèse\n**Au cours du mois**, vous avez assuré plusieurs émissions et reportages enregistrés.\n- Détail factuel complémentaire.`,
@@ -199,13 +205,15 @@ test('réponse IA inexploitable : refusée', () => {
 });
 
 test('saisie humaine : notes facultatives en brouillon, plafonnées et entières', () => {
-  const draft = parseHumanDraft({ scores: { youtube: 30, quality: null }, notes: { youtube: ' Vérifié ' } }, CONTRACT_SCORE_MAXIMA);
+  const draft = parseHumanDraft({ scores: { youtube: 30, quality: null }, notes: { youtube: ' Vérifié ' } }, JOURNALIST_GRID);
   assert.deepEqual(draft.scores, { youtube: 30, quality: null, production: null, interviews: null });
   assert.equal(draft.notes.youtube, 'Vérifié');
-  assert.equal(parseHumanDraft({ scores: { youtube: 41 } }, CONTRACT_SCORE_MAXIMA), null);
-  assert.equal(parseHumanDraft({ scores: { interviews: 1.5 } }, CONTRACT_SCORE_MAXIMA), null);
-  assert.equal(parseHumanDraft({ notes: { quality: 'a\u0007b' } }, CONTRACT_SCORE_MAXIMA), null);
-  assert.deepEqual(humanScoresFrom({ scores: { youtube: 30, quality: 20 }, notes: { youtube: 'ok', quality: '' } }), { youtube: { points: 30, justification: 'ok' } });
+  assert.equal(parseHumanDraft({ scores: { youtube: 41 } }, JOURNALIST_GRID), null);
+  assert.equal(parseHumanDraft({ scores: { interviews: 1.5 } }, JOURNALIST_GRID), null);
+  assert.equal(parseHumanDraft({ notes: { quality: 'a\u0007b' } }, JOURNALIST_GRID), null);
+  assert.deepEqual(humanScoresFrom(JOURNALIST_GRID, { scores: { youtube: 30, quality: 20 }, notes: { youtube: 'ok', quality: '' } }), {
+    youtube: { points: 30, justification: 'ok' }, quality: { points: 20, justification: MISSING_JUSTIFICATION },
+  });
   assert.equal(validReportText('court'), null);
   assert.equal(validReportText(report), report);
 });
@@ -251,4 +259,139 @@ test("schéma : type d'émission facultatif, borné à la liste, migration rejou
     const rows = await db.query('SELECT type_emission FROM redaction_rh.activity_submissions ORDER BY type_emission NULLS FIRST');
     assert.deepEqual(rows.rows.map((row) => row.type_emission), [null, 'debat']);
   } finally { await db.close(); }
+});
+
+test('grilles par fonction : journaliste et technicien, aucune grille pour les autres', () => {
+  assert.equal(gridForRole('Journaliste').key, 'cdd-journaliste');
+  assert.equal(gridForRole('Journaliste reporter').key, 'cdd-journaliste');
+  assert.equal(gridForRole('Technicien').key, 'cdd-technicien');
+  assert.equal(gridForRole('Réalisateur').key, 'cdd-technicien');
+  assert.equal(gridForRole(' ingénieur  du son ').key, 'cdd-technicien');
+  assert.equal(gridForRole('Monteur').key, 'cdd-technicien');
+  assert.equal(gridForRole(null), null);
+  assert.equal(gridForRole('Chef de rubrique'), null);
+  assert.equal(gridForRole('Directrice des ressources humaines'), null);
+  assert.equal(gridForKey('cdd-technicien').key, 'cdd-technicien');
+  assert.equal(gridForKey('inconnue'), null);
+});
+
+test('barème technicien : plafond de 80 USD au prorata, sans table de tranches', () => {
+  assert.deepEqual(TECHNICIAN_GRID.components.map((item) => [item.key, item.label]), [
+    ['volume', 'Respect du volume de production prévu'],
+    ['technique', 'Qualité technique du son, de l’image et du montage'],
+    ['publication', 'Respect des délais et qualité des publications'],
+    ['discipline', 'Discipline, présence et communication professionnelle'],
+  ]);
+  assert.deepEqual(TECHNICIAN_GRID.maxima, { volume: 40, technique: 30, publication: 20, discipline: 10 });
+  assert.equal(TECHNICIAN_GRID.totalMax, 100);
+  for (const [score, amount] of [[0, '0'], [1, '80'], [50, '4000'], [89, '7120'], [99, '7920'], [100, '8000']]) {
+    assert.equal(amountForScore(TECHNICIAN_GRID, score), amount, `note ${score}`);
+  }
+  assert.equal(amountForScore(TECHNICIAN_GRID, 101), null);
+  assert.equal(amountForScore(TECHNICIAN_GRID, 12.5), null);
+  assert.equal(TECHNICIAN_GRID.rate.kind, 'cap');
+  const grid = buildGrid(TECHNICIAN_GRID);
+  assert.equal(grid.cle, 'cdd-technicien');
+  assert.equal(grid.composantes.length, 4);
+  assert.equal(grid.bareme.length, 101);
+  assert.deepEqual(grid.bareme.slice(0, 4).map((row) => [row.noteMin, row.noteMax, row.montant]), [[0, 0, '0.00'], [1, 1, '0.80'], [2, 2, '1.60'], [3, 3, '2.40']]);
+  assert.deepEqual(grid.bareme[100], { noteMin: 100, noteMax: 100, montant: '80.00', devise: 'USD' });
+  assert.equal(grid.composantes.every((item) => item.cle in TECHNICIAN_GRID.maxima), true);
+});
+
+test('rapport technicien : total recalculé sur la grille du contrat et montant au prorata', () => {
+  const technician = { ...contract, fonction: 'Technicien', dateEffet: '2026-01-15', dateFin: '2027-05-15' };
+  const framing = assessFraming({ month: '2026-11', today: '2026-12-02', contract: technician, grid: TECHNICIAN_GRID });
+  assert.equal(framing.baremeApplicable, true);
+  const input = baseInput({ cadrageServeur: framing, grille: buildGrid(TECHNICIAN_GRID) });
+  const raw = {
+    statut: 'complet',
+    evaluation: { total: 100, composantes: [
+      { cle: 'volume', points: 38, statut: 'estimation_ia', justification: '38 émissions montées sur 52 attendues.' },
+      { cle: 'technique', points: 27, statut: 'estimation_ia', justification: 'Signalements techniques documentés.' },
+      { cle: 'publication', points: 18, statut: 'estimation_ia', justification: 'Publications conformes.' },
+      { cle: 'discipline', points: 9, statut: 'estimation_ia', justification: 'Pointages complets.' },
+    ] },
+    rapportCollaborateur: report,
+  };
+  const result = validateAiAnalysis(raw, { month: '2026-11', grid: TECHNICIAN_GRID, framing, facts: computeMonthlyFacts(input), sourceJoursAttendus: 'indicatif' });
+  assert.ok(result);
+  assert.equal(result.grille.cle, 'cdd-technicien');
+  assert.equal(result.evaluation.total, 92);
+  assert.equal(result.evaluation.totalMax, 100);
+  assert.equal(result.remuneration.montantPropose, '7360');
+  assert.deepEqual(result.remuneration.tranche, { noteMin: 92, noteMax: 92 });
+  assert.match(result.remuneration.detailCalcul, /plafonne la rémunération à 80.00 USD/);
+  assert.equal(result.statut, 'complet');
+  assert.deepEqual(result.evaluation.composantes.map((item) => item.cle), ['volume', 'technique', 'publication', 'discipline']);
+});
+
+test('fonction sans grille : rapport qualitatif, aucune note, aucun montant', () => {
+  const chef = { ...contract, fonction: 'Chef de rubrique' };
+  const grid = gridForRole('Chef de rubrique');
+  const framing = assessFraming({ month: '2026-11', today: '2026-12-02', contract: chef, grid });
+  assert.equal(framing.baremeApplicable, false);
+  const input = baseInput({ cadrageServeur: framing });
+  const raw = {
+    statut: 'complet',
+    evaluation: { composantes: [{ cle: 'youtube', points: 30, statut: 'estimation_ia', justification: 'Ne devrait pas être retenu.' }] },
+    remuneration: { montantPropose: '100.00' },
+    rapportCollaborateur: report,
+  };
+  const result = validateAiAnalysis(raw, { month: '2026-11', grid, framing, facts: computeMonthlyFacts(input), sourceJoursAttendus: 'indicatif' });
+  assert.ok(result);
+  assert.equal(result.grille, null);
+  assert.deepEqual(result.evaluation.composantes, []);
+  assert.equal(result.evaluation.total, null);
+  assert.equal(result.evaluation.totalMax, 0);
+  assert.equal(result.remuneration.montantPropose, null);
+  assert.match(result.remuneration.detailCalcul, /Aucune grille d’évaluation approuvée/);
+  assert.ok(result.correctionsServeur.some((item) => /Montant proposé par l’IA supprimé/.test(item)));
+});
+
+test('un rapport validé reste lisible avec sa grille d’origine', () => {
+  assert.equal(reportGrid({ analysis: { grille: { cle: 'cdd-technicien' } } }).key, 'cdd-technicien');
+  assert.equal(reportGrid({ analysis: { grille: null } }), null);
+  assert.equal(reportGrid({ analysis: {} }), null);
+  assert.equal(totalForGrid(TECHNICIAN_GRID, { volume: 40, technique: 30, publication: 20, discipline: 10 }), 100);
+  assert.equal(totalForGrid(TECHNICIAN_GRID, { volume: 41, technique: 30, publication: 20, discipline: 10 }), null);
+  assert.equal(totalForGrid(null, { volume: 10 }), null);
+});
+
+test('une note d’évaluateur saisie sans justification n’est jamais perdue', () => {
+  const scores = humanScoresFrom(TECHNICIAN_GRID, { scores: { volume: 30, technique: 20 }, notes: { volume: 'Vérifié.' } });
+  assert.equal(scores.volume.points, 30);
+  assert.equal(scores.technique.points, 20);
+  assert.equal(scores.technique.justification, MISSING_JUSTIFICATION);
+  assert.equal(scores.publication, undefined);
+  const raw = {
+    statut: 'incomplet',
+    evaluation: { composantes: [
+      { cle: 'volume', points: 10, statut: 'estimation_ia', justification: 'IA.' },
+      { cle: 'technique', points: 10, statut: 'estimation_ia', justification: 'IA.' },
+      { cle: 'publication', points: 10, statut: 'estimation_ia', justification: 'IA.' },
+      { cle: 'discipline', points: 10, statut: 'estimation_ia', justification: 'IA.' },
+    ] },
+    rapportCollaborateur: report,
+  };
+  const framing = assessFraming({ month: '2026-11', today: '2026-12-02', contract: { ...contract, fonction: 'Technicien' }, grid: TECHNICIAN_GRID });
+  const result = validateAiAnalysis(raw, {
+    month: '2026-11', grid: TECHNICIAN_GRID, framing, facts: computeMonthlyFacts(baseInput({ cadrageServeur: framing })),
+    sourceJoursAttendus: 'indicatif', humanScores: humanScoresFrom(TECHNICIAN_GRID, { scores: { technique: 27 }, notes: {} }),
+  });
+  assert.equal(result.evaluation.composantes[1].statut, 'valide_humain');
+  assert.equal(result.evaluation.composantes[1].points, 27);
+  assert.equal(result.evaluation.composantes[1].justification, MISSING_JUSTIFICATION);
+  assert.equal(result.evaluation.total, 57);
+});
+
+test('la grille décide quelles tuiles et rubriques montrer au collaborateur', () => {
+  assert.equal(JOURNALIST_GRID.showsYoutube, true);
+  assert.equal(TECHNICIAN_GRID.showsYoutube, false);
+  const framing = assessFraming({ month: '2026-11', today: '2026-12-02', contract: { ...contract, fonction: 'Technicien' }, grid: TECHNICIAN_GRID });
+  const result = validateAiAnalysis({ statut: 'incomplet', rapportCollaborateur: report }, {
+    month: '2026-11', grid: TECHNICIAN_GRID, framing, facts: computeMonthlyFacts(baseInput({ cadrageServeur: framing })), sourceJoursAttendus: 'indicatif',
+  });
+  assert.equal(result.grille.youtube, false);
+  assert.equal(result.grille.cle, 'cdd-technicien');
 });

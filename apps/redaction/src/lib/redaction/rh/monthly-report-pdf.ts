@@ -1,5 +1,5 @@
 import { loadRhBranding } from './record-sheet-pdf';
-import { minorToDecimal, monthLabel, MONTHLY_REPORT_STATUS_LABELS, REPORT_COMPONENTS, type MonthlyReportRecord } from './monthly-report';
+import { minorToDecimal, monthLabel, MONTHLY_REPORT_STATUS_LABELS, reportGrid, type MonthlyReportRecord } from './monthly-report';
 
 /** Titres de section attendus dans le texte rédigé (affichés en gras). */
 const SECTION_TITLES = new Set(['synthèse', 'activités du mois', 'présence et absences', 'performances numériques', 'appréciation du mois', 'à vérifier ou à compléter', 'objet']);
@@ -84,8 +84,11 @@ export async function buildMonthlyReportPdf(report: MonthlyReportRecord): Promis
     ['Déclarations validées', shown(facts.declarationsValidees)],
     ['Pointages complets', shown(facts.pointagesComplets)],
     ['Absences approuvées', shown(facts.absencesApprouvees)],
-    ['Vidéos YouTube validées', shown(facts.youtube.contributionsValidees)],
+    report.analysis.grille?.youtube === false
+      ? ['Vidéos en attente de validation', shown(facts.youtube.contributionsEnAttente)]
+      : ['Vidéos YouTube validées', shown(facts.youtube.contributionsValidees)],
   ];
+  if (!report.analysis.grille) tiles[5] = ['Vidéos en attente de validation', shown(facts.youtube.contributionsEnAttente)];
   ensure(24);
   const tileW = usable / 3;
   tiles.forEach(([label, value], index) => {
@@ -105,6 +108,12 @@ export async function buildMonthlyReportPdf(report: MonthlyReportRecord): Promis
     else paragraph(line, { gap: 2.2 });
   }
 
+  const grid = reportGrid(report);
+  if (!grid) {
+    y += 3; ensure(20);
+    paragraph('Appréciation du mois', { size: 11, bold: true, color: [23, 29, 43], gap: 2 });
+    paragraph('La rémunération de ce mois ne fait pas l’objet d’une grille chiffrée : elle est arrêtée par la Direction et le paiement est traité séparément par le service Finance.', { size: 9, gap: 2 });
+  } else {
   // Évaluation : seules les notes saisies par l’évaluateur figurent dans le document.
   y += 3; ensure(30);
   paragraph('Évaluation mensuelle', { size: 11, bold: true, color: [23, 29, 43], gap: 2 });
@@ -114,7 +123,7 @@ export async function buildMonthlyReportPdf(report: MonthlyReportRecord): Promis
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8); pdf.setTextColor(255);
   headerRow.forEach((label, index) => pdf.text(label, margin + col.slice(0, index).reduce((a, b) => a + b, 0) + 2, y + 4.8));
   y += 7;
-  for (const { key, label } of REPORT_COMPONENTS) {
+  for (const { key, label } of grid.components) {
     const component = report.analysis.evaluation.composantes.find((item) => item.cle === key);
     const max = component?.pointsMax ?? 0;
     const score = report.scores?.[key];
@@ -136,9 +145,10 @@ export async function buildMonthlyReportPdf(report: MonthlyReportRecord): Promis
   const totalMax = report.analysis.evaluation.totalMax;
   paragraph(`Note totale : ${report.total !== null ? `${report.total} / ${totalMax}` : 'non arrêtée'}`, { size: 10.5, bold: true, gap: 1.5 });
   if (report.amountMinor !== null && report.currency) {
-    paragraph(`Rémunération variable selon le barème contractuel : ${minorToDecimal(report.amountMinor).replace('.', ',')} ${report.currency}`, { size: 10.5, bold: true, gap: 1.5 });
+    paragraph(`${grid.rate.kind === 'cap' ? 'Rémunération mensuelle selon le plafond contractuel' : 'Rémunération variable selon le barème contractuel'} : ${minorToDecimal(report.amountMinor).replace('.', ',')} ${report.currency}`, { size: 10.5, bold: true, gap: 1.5 });
   } else {
     paragraph(`Rémunération variable : montant à arrêter par la Direction. ${report.analysis.cadrage.motifs.join(' ')}`, { size: 9.5, gap: 1.5 });
+  }
   }
   y += 2;
   paragraph('Le paiement est traité séparément par le service Finance. Ce rapport s\'appuie sur les enregistrements de Wab-Redaction ; en cas d\'erreur ou d\'omission, vous pouvez formuler une contestation depuis votre espace RH (rubrique Contestations) dans un délai de cinq jours ouvrables suivant sa remise.', { size: 8, color: [95, 95, 105] });

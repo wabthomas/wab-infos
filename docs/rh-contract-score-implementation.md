@@ -20,6 +20,25 @@ Associer la grille à une **version approuvée du contrat et au collaborateur**,
 | Communication et contestation sous 5 jours ouvrables | Notification à la publication de la fiche ; horodatage de remise ; formulaire de contestation lié au mois et à la version | Définir le calendrier des jours ouvrables et l’autorité de décision. Le dossier de contestation ne modifie pas seul le montant |
 | Rapport | Fiche par personne/mois et synthèse de la période : composantes, preuves, statut d’approbation/contestation, rémunération proposée puis validée | Accès restreint : collaborateur à son dossier ; RH à la revue ; Finance seulement au montant validé requis pour la paie |
 
+## Une grille par contrat, jamais une grille universelle
+
+Le registre `apps/redaction/src/lib/redaction/rh/score-grids.ts` contient les grilles approuvées, choisies d’après la fonction du contrat. Une grille définit ses propres composantes, leurs maxima, le total et le mode de calcul du montant — deux contrats peuvent donc avoir des rubriques entièrement différentes.
+
+| Grille | Fonctions | Pondérations | Rémunération | Mention YouTube |
+|---|---|---|---|---|
+| CDD journaliste (15/11/2026) | Journaliste, rédacteur, secrétaire de rédaction, community manager | Numérique 40 / Qualité 25 / Production 20 / Entretiens 15 | Cinq paliers de 40 à 100 USD selon la note | Oui |
+| CDD technicien (16/11/2026) | Technicien, réalisateur, cadreur, monteur, ingénieur du son, présentateur, animateur, photographe | Volume 40 / Qualité technique 30 / Délais 20 / Discipline 10 | Plafond de 80 USD au prorata de la note (`plafond × note ÷ 100`) | Non |
+
+Une fonction sans grille approuvée (rédacteur en chef, administrateur, intitulé inconnu) produit un rapport qualitatif : aucune composante, aucun total, aucun montant, et la mention que la rémunération est arrêtée par la Direction. Le cadrage l’indique explicitement dans ses motifs.
+
+![Rapport d’un technicien : rubriques du contrat technicien, note sur 100 et plafond au prorata](apercus/rapport-technicien.png)
+
+![Rapport d’une fonction sans grille approuvée : aucune note, aucun montant](apercus/rapport-sans-grille.png)
+
+Le calcul du montant technicien se fait en entiers, sans flottant : `plafond × note ÷ 100`, arrondi au centime supérieur. Une note de 90 donne 72,00 USD. Le contrat ne publie pas de table de tranches : le plafond est proportionnel, et aucune interpolation n’est inventée.
+
+Les notes saisies par l’évaluateur priment toujours sur les propositions de l’IA. Une note enregistrée sans justification est conservée et signalée comme « note saisie par l’évaluateur, sans justification écrite » — elle n’est jamais perdue ni silencieusement ignorée.
+
 ## Limites actuelles de l’automatisation du score
 
 Le contrat approuvé donne les pondérations et le barème de rémunération, mais pas la formule de conversion des métriques YouTube en points, les objectifs chiffrés, ni les rubriques qualitatives détaillées. Le système peut donc calculer automatiquement le total et le palier de rémunération **à partir de quatre notes saisies et justifiées par un évaluateur** ; il ne peut pas encore attribuer automatiquement les points YouTube, qualité, production ou entretiens. Pour automatiser ces composantes, la Direction doit publier une annexe de grille qui définit les cibles, seuils, sources, règles d’attribution et exceptions. Jusqu’à cette annexe, les points restent une décision humaine documentée, pas un calcul prétendument objectif.
