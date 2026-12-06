@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { cookies, headers } from 'next/headers';
+import { headers } from 'next/headers';
 import {
   REDACTION_COOKIE_MAX_AGE,
   REDACTION_COOKIE_MAX_AGE_SESSION,
@@ -55,16 +55,16 @@ export async function POST(request: Request) {
     const { jwt, user } = await loginRedactionUser(identifier, password);
     resetRateLimit(accountKey);
 
-    const jar = await cookies();
     const remember = body.remember !== false;
     const maxAge = remember ? REDACTION_COOKIE_MAX_AGE : REDACTION_COOKIE_MAX_AGE_SESSION;
     const proto = request.headers.get('x-forwarded-proto');
     const session = sessionCookies(jwt, remember, maxAge, proto, request.url);
 
-    jar.set(session.token.name, session.token.value, session.token.options);
-    jar.set(session.remember.name, session.remember.value, session.remember.options);
-
-    return NextResponse.json({ user });
+    // Les cookies doivent être portés par la réponse renvoyée au navigateur.
+    const response = NextResponse.json({ user });
+    response.cookies.set(session.token.name, session.token.value, session.token.options);
+    response.cookies.set(session.remember.name, session.remember.value, session.remember.options);
+    return response;
   } catch (err) {
     if (err instanceof RedactionAuthError) {
       return NextResponse.json({ error: err.message }, { status: 401 });
