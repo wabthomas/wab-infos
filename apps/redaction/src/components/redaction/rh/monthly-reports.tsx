@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Download, FileText, Loader2, Mail, RotateCcw, Save, Sparkles, XCircle } from 'lucide-react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { loadCollaborators } from '@/lib/redaction/rh/collaborators-client';
@@ -48,6 +48,7 @@ export function MonthlyReports({ today }: { today: string }) {
   const [browserLink, setBrowserLink] = useState<string | null>(null);
   const [error, setError] = useRhNotice('error');
   const [message, setMessage] = useRhNotice('success');
+  const savedFingerprint = useRef('');
 
   useEffect(() => {
     loadCollaborators().then((list) => setCollaborators(list.filter((item) => !item.archived))).catch(() => setError('Liste des collaborateurs indisponible.'));
@@ -123,21 +124,33 @@ export function MonthlyReports({ today }: { today: string }) {
     finally { setBusy(null); }
   }
 
-  async function act(action: 'save' | 'validate' | 'reopen' | 'cancel') {
+  async function act(action: 'save' | 'validate' | 'reopen' | 'cancel', silent = false) {
     if (!report) return;
     if (action === 'cancel' && !window.confirm('Annuler ce rapport ? Il restera consultable dans l’historique.')) return;
-    setBusy(action); setError(''); setMessage('');
+    setBusy(action); if (!silent) { setError(''); setMessage(''); }
     try {
       const body = action === 'save' || action === 'validate' ? { version: report.version, action, confirm, ...payload() } : { version: report.version, action };
       const data = await readJson(await fetchRedaction(`/api/redaction/rh/rapports-mensuels/${report.id}`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       }));
       applyReport(action === 'cancel' ? null : data.report);
-      setMessage({ save: 'Brouillon enregistré.', validate: 'Rapport validé. Vous pouvez le télécharger ou l’envoyer.', reopen: 'Rapport rouvert en brouillon.', cancel: 'Rapport annulé.' }[action]);
+      if (!silent) setMessage({ save: 'Brouillon enregistré.', validate: 'Rapport validé. Vous pouvez le télécharger ou l’envoyer.', reopen: 'Rapport rouvert en brouillon.', cancel: 'Rapport annulé.' }[action]);
       void refreshHistory(collaboratorId);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Action impossible.'); }
+    } catch (cause) { if (!silent) setError(cause instanceof Error ? cause.message : 'Action impossible.'); }
     finally { setBusy(null); }
   }
+
+  // Enregistrement automatique des notes, appréciations et textes du rapport.
+  useEffect(() => {
+    if (!report || report.status !== 'draft' || busy) return;
+    const fingerprint = JSON.stringify({ scores, notes, reportText, internalNote });
+    if (fingerprint === savedFingerprint.current) return;
+    const timer = window.setTimeout(() => {
+      savedFingerprint.current = fingerprint;
+      void act('save', true);
+    }, 1_500);
+    return () => window.clearTimeout(timer);
+  }, [scores, notes, reportText, internalNote, report, busy]);
 
   async function pdf(): Promise<Blob> {
     const { buildMonthlyReportPdf } = await import('@/lib/redaction/rh/monthly-report-pdf');

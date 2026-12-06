@@ -1,0 +1,10 @@
+﻿import fs from 'node:fs';
+const file = 'apps/redaction/src/components/redaction/rh/monthly-reports.tsx';
+const eol = fs.readFileSync(file, 'utf8').includes('\r\n') ? '\r\n' : '\n';
+const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+const setMsg = lines.findIndex(line => line.trim().startsWith("setMessage({ save:"));
+if (setMsg >= 0) lines[setMsg] = "      if (!silent) setMessage({ save: 'Brouillon enregistré.', validate: 'Rapport validé. Vous pouvez le télécharger ou l’envoyer.', reopen: 'Rapport rouvert en brouillon.', cancel: 'Rapport annulé.' }[action]);";
+const catchLine = lines.findIndex(line => line.trim().startsWith("} catch (cause) { setError(cause instanceof Error ? cause.message : 'Action impossible.')"));
+if (catchLine >= 0) lines[catchLine] = "    } catch (cause) { if (!silent) setError(cause instanceof Error ? cause.message : 'Action impossible.'); }";
+fs.writeFileSync(file, lines.join(eol), 'utf8');
+console.log('OK', setMsg, catchLine);
