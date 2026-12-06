@@ -409,3 +409,18 @@ test('mise en page : une rubrique sans date n’a pas de colonne vide à gauche'
   assert.ok(positions.includes(48), 'le profil commence à la marge');
   assert.ok(positions.some((x) => x > 100), 'une rubrique datée conserve sa colonne de dates');
 });
+
+test('une image qui ne se charge jamais ne bloque pas l’export', async () => {
+  const previous = globalThis.Image;
+  class SilentImage { set src(_value) { /* ni onload ni onerror */ } }
+  globalThis.Image = SilentImage;
+  try {
+    const { loadCvImage, CV_IMAGE_TIMEOUT_MS } = await import('../apps/redaction/src/lib/redaction/rh/cv-render.ts');
+    const start = Date.now();
+    const result = await loadCvImage('data:image/png;base64,AAAA');
+    assert.equal(result, null);
+    assert.ok(Date.now() - start >= CV_IMAGE_TIMEOUT_MS - 500, 'le délai laisse le temps normal de chargement');
+  } finally {
+    globalThis.Image = previous;
+  }
+});

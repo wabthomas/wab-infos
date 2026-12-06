@@ -27,11 +27,22 @@ export function canvasFont(style: CvTextStyle): string {
   return `${style.italic ? 'italic ' : ''}${style.bold ? 'bold ' : ''}${style.size}px ${family}`;
 }
 
+export const CV_IMAGE_TIMEOUT_MS = 8_000;
+
+/** Une image qui ne se charge pas (fichier tronqué, format non décodable) rend null après huit secondes : l'export ne reste jamais bloqué. */
 export function loadCvImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => resolve(null);
+    let settled = false;
+    const finish = (value: HTMLImageElement | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(null), CV_IMAGE_TIMEOUT_MS);
+    image.onload = () => finish(image);
+    image.onerror = () => finish(null);
     image.src = src;
   });
 }
