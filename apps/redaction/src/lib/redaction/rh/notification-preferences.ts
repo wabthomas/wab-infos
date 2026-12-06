@@ -25,7 +25,7 @@ export const NOTIFICATION_CATEGORY_INFO: readonly NotificationCategoryInfo[] = [
 const TYPE_CATEGORY: Record<RhNotificationType, NotificationCategory> = {
   absence: 'conges', absence_approved: 'conges', absence_rejected: 'conges',
   prestation: 'prestations', prestation_approved: 'prestations', prestation_rejected: 'prestations',
-  remuneration: 'paiements', retrait: 'paiements', historical: 'paiements',
+  remuneration: 'paiements', retrait: 'paiements', retrait_reussi: 'paiements', retrait_echoue: 'paiements', retrait_annule: 'paiements', historical: 'paiements',
   document_available: 'documents', service_card: 'documents',
   cv_demande: 'documents', cv_valide: 'documents', cv_a_corriger: 'documents', cv_relance: 'documents',
   attendance_correction: 'presence', attendance_correction_requested: 'presence',

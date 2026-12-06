@@ -7,6 +7,9 @@ export type RhNotificationType =
   | 'prestation_rejected'
   | 'remuneration'
   | 'retrait'
+  | 'retrait_reussi'
+  | 'retrait_echoue'
+  | 'retrait_annule'
   | 'service_card'
   | 'attendance_correction'
   | 'attendance_correction_requested'
@@ -55,6 +58,12 @@ export function rhNotificationMessage(type: RhNotificationType): string {
       return 'Votre rémunération a été validée. Consultez le détail dans votre espace RH.';
     case 'retrait':
       return 'Le traitement de votre demande de retrait est terminé. Consultez le détail dans votre espace RH.';
+    case 'retrait_reussi':
+      return 'Votre retrait a été payé par le service RH. Le détail figure dans votre espace RH.';
+    case 'retrait_echoue':
+      return 'Votre demande de retrait n’a pas abouti. Le motif est disponible dans votre espace RH.';
+    case 'retrait_annule':
+      return 'Votre demande de retrait a été annulée. Consultez le détail dans votre espace RH.';
     case 'service_card':
       return 'Votre carte de service a été émise. Vous pouvez la consulter et la télécharger depuis votre espace RH.';
     case 'attendance_correction':
@@ -91,6 +100,9 @@ export function rhNotificationPush(type: RhNotificationType): RhNotificationCont
     prestation_rejected: { title: 'Votre déclaration n’a pas été validée', subject: 'Votre déclaration de prestation n’a pas été validée', url: '/mon-rh/prestations', ctaLabel: 'Consulter la décision', audience: 'employee' },
     remuneration: { title: 'Votre rémunération est disponible', subject: 'Votre rémunération est disponible', url: '/mon-rh/remunerations', ctaLabel: 'Voir ma rémunération', audience: 'employee' },
     retrait: { title: 'Votre retrait a été traité', subject: 'Votre retrait a été traité', url: '/mon-rh/retraits', ctaLabel: 'Voir mon retrait', audience: 'employee' },
+    retrait_reussi: { title: 'Votre retrait a été payé', subject: 'Votre retrait a été payé', url: '/mon-rh/retraits', ctaLabel: 'Voir mon retrait', audience: 'employee' },
+    retrait_echoue: { title: 'Votre retrait n’a pas abouti', subject: 'Votre demande de retrait n’a pas abouti', url: '/mon-rh/retraits', ctaLabel: 'Consulter le motif', audience: 'employee' },
+    retrait_annule: { title: 'Votre retrait a été annulé', subject: 'Votre demande de retrait a été annulée', url: '/mon-rh/retraits', ctaLabel: 'Voir mes retraits', audience: 'employee' },
     service_card: { title: 'Votre carte de service est disponible', subject: 'Votre carte de service est disponible', url: '/mon-rh/carte-service', ctaLabel: 'Voir ma carte', audience: 'employee' },
     attendance_correction: { title: 'Votre correction de pointage a été traitée', subject: 'Votre correction de pointage a été traitée', url: '/mon-rh/presence', ctaLabel: 'Voir mon pointage', audience: 'employee' },
     attendance_correction_requested: { title: 'Votre correction de pointage est enregistrée', subject: 'Votre correction de pointage est enregistrée', url: '/mon-rh/presence', ctaLabel: 'Suivre ma demande', audience: 'employee' },

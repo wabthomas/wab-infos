@@ -27,13 +27,30 @@ export async function queueRhNotification(client: PoolClient, collaboratorId: st
   await client.query(`INSERT INTO redaction_rh.notifications (id,collaborator_id,account_id,account_email,event_type,source_id,source_version)
     SELECT $1,l.collaborator_id,l.account_id,l.account_email,$3,$4,$5 FROM redaction_rh.account_links l
     WHERE l.collaborator_id=$2 ON CONFLICT (collaborator_id,event_type,source_id,source_version) DO NOTHING`, [randomUUID(), collaboratorId, type, sourceId, sourceVersion]);
-  void pushRhDecisionForCollaborator(collaboratorId, type);
+  void pushRhDecisionForCollaborator(collaboratorId, type, sourceId);
+}
+function queueWhatsAppForType(collaboratorId: string, type: import('./notifications').RhNotificationType, sourceId: string): void {
+  const event = type === 'retrait_reussi' ? 'retrait_reussi' as const
+    : type === 'retrait_echoue' ? 'retrait_echoue' as const
+    : type === 'retrait_annule' ? 'retrait_annule' as const
+    : type === 'remuneration' || type === 'historical' ? 'paiement' as const
+    : type === 'document_available' ? 'rapport_disponible' as const
+    : null;
+  if (!event) return;
+  const kind = type === 'remuneration' ? 'remuneration' as const
+    : type === 'historical' ? 'historical' as const
+    : type === 'document_available' ? 'document' as const
+    : 'withdrawal' as const;
+  void import('./whatsapp-outbox')
+    .then(({ enqueueWhatsApp }) => enqueueWhatsApp({ collaboratorId, event, source: { id: sourceId, kind, version: 1, amount: null, currency: null, currencyFirst: true } }))
+    .catch(() => undefined);
 }
 /** Une alerte générique est créée dans la même transaction que la demande. */
 
 
 /** Push best-effort au collaborateur lié, sans bloquer la transaction. */
-async function pushRhDecisionForCollaborator(collaboratorId: string, type: import('./notifications').RhNotificationType): Promise<void> {
+async function pushRhDecisionForCollaborator(collaboratorId: string, type: import('./notifications').RhNotificationType, sourceId: string): Promise<void> {
+  queueWhatsAppForType(collaboratorId, type, sourceId);
   try {
     const result = await db().query('SELECT account_email FROM redaction_rh.account_links WHERE collaborator_id=$1', [collaboratorId]);
     const email = result.rows[0]?.account_email ?? null;
@@ -689,6 +706,7 @@ export async function cancelMyWithdrawal(principal: import('./principal').RhPrin
     const result = await client.query(`UPDATE redaction_rh.withdrawals SET status='cancelled',version=version+1,updated_at=now() WHERE id=$1 AND collaborator_id=$2 AND version=$3 AND status='pending' RETURNING id`, [id, collaboratorId, version]);
     if (!result.rowCount) { await client.query('ROLLBACK'); return false; }
     await client.query('INSERT INTO redaction_rh.audit_log (actor_email,action,collaborator_id,withdrawal_id) VALUES ($1,$2,$3,$4)', [principal.email, 'withdrawal_cancel', collaboratorId, id]);
+    await queueRhNotification(client, collaboratorId, 'retrait_annule', id, version + 1);
     await client.query('COMMIT'); return true;
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
@@ -711,7 +729,7 @@ export async function decideWithdrawal(id: string, version: number, decision: im
     const result = await client.query(`UPDATE redaction_rh.withdrawals SET status=$1,decision_note=$2,payment_date=$3,payment_reference=$4,version=version+1,updated_at=now() WHERE id=$5 AND collaborator_id=$6 AND version=$7 AND status = ANY($8::varchar[]) RETURNING id`, [status, decision.note, decision.paymentDate, decision.paymentReference, id, personId, version, allowed]);
     if (!result.rowCount) { await client.query('ROLLBACK'); return false; }
     await client.query('INSERT INTO redaction_rh.audit_log (actor_email,action,collaborator_id,withdrawal_id) VALUES ($1,$2,$3,$4)', [actor, `withdrawal_${decision.action}`, personId, id]);
-    await queueRhNotification(client, personId, 'retrait', id, version + 1);
+    await queueRhNotification(client, personId, status === 'paid' ? 'retrait_reussi' : status === 'rejected' ? 'retrait_echoue' : 'retrait', id, version + 1);
     await client.query('COMMIT');
     return true;
   } catch (error) { await client.query('ROLLBACK'); if ((error as { code?: string }).code === '23505') return false; throw error; }
