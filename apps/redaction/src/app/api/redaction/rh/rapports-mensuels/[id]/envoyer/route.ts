@@ -3,6 +3,7 @@ import { handleError, json, readBody, validOrigin } from '@/lib/redaction/rh/api
 import { monthLabel } from '@/lib/redaction/rh/monthly-report';
 import { getMonthlyReport, markMonthlyReportSent, monthlyReportRecipient } from '@/lib/redaction/rh/monthly-report-db';
 import { escapeHtml, rhMailFrom, rhMailTransport } from '@/lib/redaction/rh/rh-mailer';
+import { enqueueWhatsApp } from '@/lib/redaction/rh/whatsapp-outbox';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -51,6 +52,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
     const sent = await markMonthlyReportSent(id, report.version, recipient.email, actor.email);
     if (!sent) return json({ error: 'E-mail envoyé, mais le rapport a été modifié entre-temps : rechargez-le pour vérifier son statut.' }, 409);
+    await enqueueWhatsApp({ collaboratorId: report.collaboratorId, event: 'rapport_disponible', source: { id, kind: 'document', version: report.version, amount: null, currency: null, currencyFirst: true } }).catch(() => undefined);
     return json({ report: sent, email: recipient.email });
   } catch (error) { return handleError(error); }
 }

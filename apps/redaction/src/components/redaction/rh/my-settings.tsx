@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { ProfilePushSettings } from '@/components/redaction/profile-push-settings';
 import { RhFormModal } from '@/components/redaction/rh/rh-form-modal';
+import { WhatsAppConsentPanel } from '@/components/redaction/rh/whatsapp-consent';
 import { useToast } from '@/components/ui/toast';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { getLocalPushPermission } from '@/lib/redaction/register-editor-push';
@@ -37,7 +38,7 @@ const THEMES = [
 const LANGUAGES = [{ value: 'fr', label: 'Français' }] as const;
 const PERMISSION_LABEL = { granted: 'Activées', denied: 'Bloquées', default: 'Non activées', unsupported: 'Non disponibles' } as const;
 
-type Panel = 'push' | 'password' | 'theme' | 'language' | null;
+type Panel = 'push' | 'whatsapp' | 'password' | 'theme' | 'language' | null;
 
 /** Biométrie : uniquement si le pont natif de l’APK l’annonce (étape séparée, nouvelle version de l’APK). */
 function useBiometricAvailable(): boolean {
@@ -219,6 +220,7 @@ export function MySettings({ initial }: { /** Données connues (aperçu) : pas d
     <div className="mx-auto max-w-2xl space-y-4 pb-24">
       <Group id="notifications" icon={Bell} title="Notifications">
         <ValueRow icon={Smartphone} label="Notifications sur cet appareil" value={permission ? PERMISSION_LABEL[permission] : 'Vérification…'} onClick={() => setPanel('push')} />
+        <ValueRow icon={MessageCircle} label="Notifications WhatsApp" value="Numéro et accord" onClick={() => setPanel('whatsapp')} />
         {data ? data.categories.map((item) => (
           <SwitchRow key={item.key} icon={CATEGORY_ICONS[item.key]} label={item.label} text={item.text}
             checked={values[item.key] ?? true} onChange={(value) => setValues((current) => ({ ...current, [item.key]: value }))} />
@@ -254,6 +256,7 @@ export function MySettings({ initial }: { /** Données connues (aperçu) : pas d
 
       <RhFormModal open={panel !== null} onClose={() => setPanel(null)}>
         {panel === 'push' && <PanelFrame title="Notifications sur cet appareil" onClose={() => setPanel(null)}><ProfilePushSettings /></PanelFrame>}
+        {panel === 'whatsapp' && <PanelFrame title="Notifications WhatsApp" onClose={() => setPanel(null)}><WhatsAppConsentPanel onClose={() => setPanel(null)} /></PanelFrame>}
         {panel === 'password' && <PanelFrame title="Changer le mot de passe" onClose={() => setPanel(null)}><PasswordForm onDone={() => setPanel(null)} /></PanelFrame>}
         {panel === 'theme' && <PanelFrame title="Thème" onClose={() => setPanel(null)}>
           <ChoiceList options={THEMES} value={(theme ?? 'system') as typeof THEMES[number]['value']} onChange={(value) => setTheme(value)} />
