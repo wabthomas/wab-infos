@@ -1,5 +1,5 @@
 import { loadRhBranding } from './record-sheet-pdf';
-import { RH_PALETTE, RH_FONTS, RH_GRADIENT_STOPS, hexToRgb, mixHex } from './rh-charte';
+import { RH_PALETTE, RH_FONTS, hexToRgb } from './rh-charte';
 import { minorToDecimal, monthLabel, MONTHLY_REPORT_STATUS_LABELS, PDF_PROOF_PREFIX, reportContentHash, reportDocumentHash, reportGrid, stripReportCaveats, totalForGrid, type MonthlyReportRecord } from './monthly-report';
 import { amountForScore } from './score-grids';
 
@@ -53,26 +53,17 @@ async function renderMonthlyReportPdf(report: MonthlyReportRecord): Promise<Blob
     const ratio = Math.min(maxW / img.width, maxH / img.height);
     pdf.addImage(img.data, 'JPEG', x, y, img.width * ratio, img.height * ratio, undefined, 'FAST');
   }
-  // Dégradé de la charte, découpé en bandes verticales (jsPDF ne dégrade pas les fonds).
-  function gradientBand(top: number, height: number, from: string, via: string, to: string) {
-    const steps = 90;
-    const bandWidth = width / steps;
-    for (let step = 0; step < steps; step += 1) {
-      const ratio = step / (steps - 1);
-      const color = ratio < 0.6 ? mixHex(from, via, ratio / 0.6) : mixHex(via, to, (ratio - 0.6) / 0.4);
-      pdf.setFillColor(...hexToRgb(color));
-      pdf.rect(step * bandWidth, top, bandWidth + 0.25, height, 'F');
-    }
-  }
   function frame() {
-    gradientBand(0, 30, RH_PALETTE.red, RH_PALETTE.wine, RH_PALETTE.navy);
-    pdf.setFillColor(...hexToRgb(RH_PALETTE.wine)); pdf.rect(0, 30, width, 1.2, 'F');
+    // En-tête blanc, sobre, avec un fin trait de la charte.
+    pdf.setFillColor(255, 255, 255); pdf.rect(0, 0, width, 31, 'F');
+    pdf.setFillColor(...hexToRgb(RH_PALETTE.red)); pdf.rect(0, 30, width, 1.2, 'F');
     image(header, margin, 6, 46, 17);
     const headingX = header ? 68 : margin;
-    pdf.setTextColor(255);
+    pdf.setTextColor(...hexToRgb(RH_PALETTE.ink));
     pdf.setFont(RH_FONTS.pdfDisplay, 'bold'); pdf.setFontSize(12);
     pdf.text(pdf.splitTextToSize(pdfText(settings.companyName || 'Wab-infos'), width - headingX - margin).slice(0, 1), headingX, 15);
     pdf.setFont(RH_FONTS.pdfText, 'normal'); pdf.setFontSize(7.5);
+    pdf.setTextColor(...hexToRgb(RH_PALETTE.muted));
     pdf.text(pdf.splitTextToSize(pdfText(settings.documentHeader || 'Ressources humaines'), width - headingX - margin).slice(0, 1), headingX, 21.5);
     pdf.setDrawColor(...hexToRgb(RH_PALETTE.line)); pdf.line(margin, 268, width - margin, 268);
     image(footer, margin, 271, 42, 10);
