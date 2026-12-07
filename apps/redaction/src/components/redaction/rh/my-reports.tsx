@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Download, FileText, Loader2 } from 'lucide-react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { deliverRhDocument } from '@/lib/redaction/rh/browser-document';
-import { RH_GRADIENT_HERO } from '@/lib/redaction/rh/brand';
 import { minorToDecimal, monthLabel } from '@/lib/redaction/rh/monthly-report';
 import { BrowserDocumentLink } from './browser-document-link';
 import { useRhNotice } from './use-rh-notice';
@@ -57,17 +56,10 @@ export function MyReports() {
   const latest = reports[0] ?? null;
 
   return <div className="space-y-4">
-    <section className={`relative overflow-hidden rounded-2xl ${RH_GRADIENT_HERO} p-5 text-white shadow-sm sm:p-6`}>
-      <div aria-hidden className="pointer-events-none absolute -right-12 -top-24 h-56 w-56 rounded-full border border-white/10 bg-white/5" />
-      <div aria-hidden className="pointer-events-none absolute -right-6 top-16 h-32 w-32 rounded-full border border-white/[0.07]" />
-      <div className="relative">
-        <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-white/70">
-          <FileText className="h-4 w-4" aria-hidden="true" /> Suivi mensuel
-        </p>
-        <h2 className="mt-1.5 font-display text-2xl font-bold tracking-tight">Mes rapports d’activité<span className="text-rose-300">.</span></h2>
-        <p className="mt-1.5 max-w-md text-xs leading-5 text-white/75">Les rapports validés par la Direction, dans la version qui vous a été remise. Le PDF joint à l’e-mail est identique à celui-ci.</p>
-      </div>
-    </section>
+    <p className="flex items-start gap-2.5 px-1 text-xs leading-5 text-muted-foreground">
+      <FileText className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+      <span>Les rapports validés par la Direction, dans la version qui vous a été remise. Le PDF joint à l’e-mail est identique à celui-ci.</span>
+    </p>
 
     <BrowserDocumentLink url={browserLink} />
     {error && <p role="alert" className="flex items-center gap-2 rounded-xl border border-red-500/25 bg-red-500/[0.07] p-3 text-sm text-red-700 dark:text-red-300"><AlertCircle className="h-4 w-4 shrink-0" />{error}</p>}
@@ -80,7 +72,7 @@ export function MyReports() {
           <p className="mt-0.5 text-xs text-muted-foreground">Remis le {longDate(latest.createdAt)}</p>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-          <CheckCircle2 className="h-3.5 w-3.5" /> Validé
+          <CheckCircle2 className="h-3.5 w-3.5" /> {latest.status === 'sent' ? 'Remis' : 'Validé'}
         </span>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-2.5">

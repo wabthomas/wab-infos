@@ -164,7 +164,7 @@ export function renderRhNotificationEmail(input: {
             <td align="right" style="vertical-align:bottom;font:400 10px/1.5 ${RH_FONTS.text};color:rgba(255,255,255,.5);">© ${year}</td>
           </tr></table>
           <div style="margin-top:16px;padding-top:13px;border-top:1px solid rgba(255,255,255,.14);font:400 10px/1.65 ${RH_FONTS.text};color:rgba(255,255,255,.55);">
-            Message automatique du service RH. Aucun montant, aucune donnée bancaire et aucune pièce jointe ne sont envoyés par e-mail. Pour toute question, écrivez à <a href="mailto:${escapeHtml(brand.email)}" style="color:rgba(255,255,255,.8);text-decoration:underline;">${escapeHtml(brand.email)}</a>.
+            Message automatique du service RH. Le rapport est joint en PDF ; aucune donnée bancaire n’est transmise par e-mail. Pour toute question, écrivez à <a href="mailto:${escapeHtml(brand.email)}" style="color:rgba(255,255,255,.8);text-decoration:underline;">${escapeHtml(brand.email)}</a>.
           </div>
         </td></tr>
 
@@ -191,7 +191,7 @@ export function renderRhNotificationEmail(input: {
     footerContact,
     brand.website,
     '',
-    'Message automatique du service RH. Aucun montant ni donnée bancaire n’est envoyé par e-mail.',
+    'Message automatique du service RH. Le rapport est joint en PDF ; aucune donnée bancaire n’est transmise par e-mail.',
   ].filter((line) => line !== undefined).join('\n');
   return { html, text };
 }
