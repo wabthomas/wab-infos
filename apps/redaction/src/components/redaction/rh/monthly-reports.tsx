@@ -1,15 +1,16 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Download, FileText, Loader2, Mail, RotateCcw, Save, Sparkles, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, FileText, History, Loader2, Mail, Paperclip, RotateCcw, Save, ShieldCheck, Sparkles, XCircle } from 'lucide-react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { loadCollaborators } from '@/lib/redaction/rh/collaborators-client';
 import { deliverRhDocument } from '@/lib/redaction/rh/browser-document';
 import type { Collaborator } from '@/lib/redaction/rh/collaborator';
 import { amountForScore, type ScoreGrid, type ScoreKey } from '@/lib/redaction/rh/score-grids';
 import {
-  minorToDecimal, monthLabel, MONTHLY_REPORT_STATUS_LABELS, previousMonth, reportGrid, totalForGrid,
-  type ComponentStatus, type MonthlyReportRecord, type MonthlyReportSummary,
+  DELIVERY_CHANNEL_LABELS, DELIVERY_STATUS_LABELS, minorToDecimal, monthLabel, MONTHLY_REPORT_STATUS_LABELS, previousMonth,
+  reportGrid, totalForGrid,
+  type ComponentStatus, type MonthlyReportRecord, type MonthlyReportSummary, type ReportDelivery,
 } from '@/lib/redaction/rh/monthly-report';
 import { BrowserDocumentLink } from './browser-document-link';
 import { useRhNotice } from './use-rh-notice';
@@ -31,12 +32,42 @@ async function readJson(response: Response) {
   return data;
 }
 
+function DeliveryHistory({ deliveries }: { deliveries: ReportDelivery[] }) {
+  if (deliveries.length === 0) return <div className="space-y-2 rounded-xl border border-border p-4">
+    <p className="flex items-center gap-2 text-sm font-semibold"><History className="h-4 w-4 text-primary" />Historique des envois</p>
+    <p className="text-xs text-muted-foreground">Aucune remise enregistrée pour ce collaborateur.</p>
+  </div>;
+  return <div className="space-y-2 rounded-xl border border-border p-4">
+    <p className="flex items-center gap-2 text-sm font-semibold"><History className="h-4 w-4 text-primary" />Historique des envois <span className="font-normal text-muted-foreground">({deliveries.length})</span></p>
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[560px] text-left text-xs">
+        <thead className="text-muted-foreground">
+          <tr><th className="py-1.5 pr-3 font-semibold">Date</th><th className="py-1.5 pr-3 font-semibold">Mois</th><th className="py-1.5 pr-3 font-semibold">Canal</th><th className="py-1.5 pr-3 font-semibold">Destinataire</th><th className="py-1.5 pr-3 font-semibold">Statut</th><th className="py-1.5 font-semibold">Par</th></tr>
+        </thead>
+        <tbody>
+          {deliveries.map((item) => <tr key={item.id} className="border-t border-border/70 align-top">
+            <td className="py-1.5 pr-3 whitespace-nowrap">{new Date(item.createdAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</td>
+            <td className="py-1.5 pr-3 whitespace-nowrap">{item.month}</td>
+            <td className="py-1.5 pr-3 whitespace-nowrap">{DELIVERY_CHANNEL_LABELS[item.channel]}</td>
+            <td className="py-1.5 pr-3 break-all">{item.recipient || '—'}</td>
+            <td className="py-1.5 pr-3">{DELIVERY_STATUS_LABELS[item.status]}{item.error ? <span className="block text-red-700 dark:text-red-300">{item.error}</span> : null}</td>
+            <td className="py-1.5 break-all">{item.actorEmail}</td>
+          </tr>)}
+        </tbody>
+      </table>
+    </div>
+    <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Paperclip className="h-3.5 w-3.5" />Les fichiers eux-mêmes ne sont pas conservés : seule la tentative et son empreinte sont journalisées.</p>
+  </div>;
+}
+
 export function MonthlyReports({ today }: { today: string }) {
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [collaboratorId, setCollaboratorId] = useState('');
   const [month, setMonth] = useState(previousMonth(today));
   const [instructions, setInstructions] = useState('');
   const [history, setHistory] = useState<MonthlyReportSummary[]>([]);
+  const [deliveries, setDeliveries] = useState<ReportDelivery[]>([]);
+  const [emailOverride, setEmailOverride] = useState('');
   const [report, setReport] = useState<MonthlyReportRecord | null>(null);
   const [reportText, setReportText] = useState('');
   const [internalNote, setInternalNote] = useState('');
@@ -86,6 +117,16 @@ export function MonthlyReports({ today }: { today: string }) {
   }, [applyReport, openReport, setError]);
 
   useEffect(() => { void refreshHistory(collaboratorId, month); }, [collaboratorId, month, refreshHistory]);
+
+  const refreshDeliveries = useCallback(async (person: string) => {
+    if (!person) { setDeliveries([]); return; }
+    try {
+      const data = await readJson(await fetchRedaction(`/api/redaction/rh/rapports-mensuels/historique?collaboratorId=${person}`, { cache: 'no-store' }));
+      setDeliveries((data.deliveries ?? []) as ReportDelivery[]);
+    } catch { setDeliveries([]); }
+  }, []);
+
+  useEffect(() => { void refreshDeliveries(collaboratorId); }, [collaboratorId, refreshDeliveries]);
 
   const analysis = report?.analysis;
   const editable = report?.status === 'draft';
@@ -147,7 +188,15 @@ export function MonthlyReports({ today }: { today: string }) {
   async function download() {
     if (!report) return;
     setBusy('pdf'); setError('');
-    try { setBrowserLink(await deliverRhDocument(await pdf(), `rapport-activite-${report.month}.pdf`)); }
+    try {
+      const content = await pdf();
+      setBrowserLink(await deliverRhDocument(content, `rapport-activite-${report.month}.pdf`));
+      await readJson(await fetchRedaction(`/api/redaction/rh/rapports-mensuels/${report.id}/remise`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ version: report.version, fileName: `rapport-activite-${report.month}.pdf`, byteSize: content.size }),
+      })).catch(() => null);
+      void refreshDeliveries(collaboratorId);
+    }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'PDF impossible.'); }
     finally { setBusy(null); }
   }
@@ -169,7 +218,9 @@ export function MonthlyReports({ today }: { today: string }) {
       }));
       applyReport(data.report);
       setMessage(`Rapport envoyé à ${data.email}.`);
+      setEmailOverride('');
       void refreshHistory(collaboratorId);
+      void refreshDeliveries(collaboratorId);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Envoi impossible.'); }
     finally { setBusy(null); }
   }
@@ -314,6 +365,17 @@ export function MonthlyReports({ today }: { today: string }) {
         {(report.status === 'validated' || report.status === 'sent') && <button type="button" onClick={() => void send()} disabled={!!busy} className={`${button} bg-primary text-primary-foreground`}>{busy === 'send' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}{report.status === 'sent' ? 'Renvoyer par e-mail' : 'Envoyer au collaborateur'}</button>}
         <button type="button" onClick={() => void act('cancel')} disabled={!!busy} className={`${button} text-red-700 dark:text-red-300`}><XCircle className="h-4 w-4" />Annuler le rapport</button>
       </div>
+
+      <div className="space-y-3 rounded-xl border border-border p-4">
+        <p className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4 text-primary" />Contrôle du document envoyé</p>
+        <p className="text-xs leading-5 text-muted-foreground">Le PDF porte une empreinte calculée par le serveur à partir du texte et des notes enregistrés. S’il est retouché après validation, l’empreinte disparaît et l’envoi est refusé. Un PDF sans empreinte (ancien rapport, document modifié à la main) ne peut pas être transmis depuis cet écran.</p>
+        <ul className="space-y-1 text-xs leading-5 text-muted-foreground">
+          <li>• Empreinte de cette version : <span className="font-mono">{report.version}</span> — {report.documentProof ? <>scellée le {new Date(report.documentProof.verifiedAt).toLocaleString('fr-FR')} par {report.documentProof.verifiedBy}</> : 'pas encore scellée (scellement au premier envoi accepté).'}</li>
+          <li>• Générations de PDF enregistrées : {deliveries.filter((item) => item.channel !== 'email').length}</li>
+        </ul>
+      </div>
+
+      <DeliveryHistory deliveries={deliveries} />
     </div>}
     {!report && collaboratorId && busy !== 'generate' && <p className="flex items-center gap-2 text-xs text-muted-foreground"><FileText className="h-4 w-4" />Aucun rapport actif pour {monthLabel(month)}.</p>}
   </section>;

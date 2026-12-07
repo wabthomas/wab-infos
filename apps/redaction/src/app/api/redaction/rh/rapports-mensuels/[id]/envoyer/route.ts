@@ -1,7 +1,8 @@
+import { inflateSync } from 'node:zlib';
 import { requireRhPermission } from '@/lib/redaction/rh/authorization';
 import { handleError, json, readBody, validOrigin } from '@/lib/redaction/rh/api';
-import { monthLabel } from '@/lib/redaction/rh/monthly-report';
-import { getMonthlyReport, markMonthlyReportSent, monthlyReportRecipient } from '@/lib/redaction/rh/monthly-report-db';
+import { monthLabel, PDF_PROOF_PREFIX, reportContentHash, reportDocumentHash } from '@/lib/redaction/rh/monthly-report';
+import { getMonthlyReport, markMonthlyReportSent, monthlyReportRecipient, recordMonthlyReportDelivery, setMonthlyReportDocumentProof } from '@/lib/redaction/rh/monthly-report-db';
 import { escapeHtml, rhMailFrom, rhMailTransport } from '@/lib/redaction/rh/rh-mailer';
 import { enqueueWhatsApp } from '@/lib/redaction/rh/whatsapp-outbox';
 
@@ -9,6 +10,35 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Nombre de pages annoncé par le catalogue PDF (traces « /Type /Page »). */
+function pageCount(bytes: Buffer): number {
+  const matches = bytes.toString('latin1').match(/\/Type\s*\/Page[^s]/g);
+  return matches ? matches.length : 0;
+}
+
+/**
+ * Le générateur compresse ses flux : l'empreinte n'apparaît donc pas en clair.
+ * On décompresse chaque flux avant de conclure à l'absence du sceau.
+ */
+function hasProofMark(bytes: Buffer, sha256: string): boolean {
+  const needle = Buffer.from(`${PDF_PROOF_PREFIX}${sha256}`, 'latin1');
+  if (bytes.includes(needle)) return true;
+  const text = bytes.toString('latin1');
+  let index = 0;
+  while ((index = text.indexOf('stream', index)) !== -1) {
+    let start = index + 6;
+    if (text[start] === '\r') start += 1;
+    if (text[start] === '\n') start += 1;
+    const end = text.indexOf('endstream', start);
+    if (end === -1) break;
+    try {
+      if (inflateSync(bytes.subarray(start, end)).includes(needle)) return true;
+    } catch { /* flux non compressé, image ou fin de fichier : sans objet */ }
+    index = end + 9;
+  }
+  return false;
+}
 
 /** Seul un rapport validé par la Direction peut être envoyé au collaborateur. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -29,13 +59,38 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (report.version !== v.version) return json({ error: 'Le rapport a été modifié entre-temps. Rechargez-le.' }, 409);
     if (report.status !== 'validated' && report.status !== 'sent') return json({ error: 'Validez le rapport avant de l’envoyer au collaborateur.' }, 409);
 
-    const recipient = await monthlyReportRecipient(report.collaboratorId);
-    if (!recipient) return json({ error: 'Aucune adresse e-mail renseignée pour ce collaborateur.' }, 400);
-    const mail = rhMailTransport();
-    if (!mail) return json({ error: 'Envoi e-mail non configuré (SMTP_PASS manquant).' }, 503);
-
     const period = monthLabel(report.month);
     const filename = `rapport-activite-${report.month}.pdf`;
+    const attempt = {
+      reportId: id, channel: 'email' as const, recipient: '', status: 'failed' as const, fileName: filename, byteSize: bytes.length,
+      reportVersion: report.version, amountMinor: report.amountMinor, currency: report.currency, total: report.total,
+    };
+
+    const recipient = await monthlyReportRecipient(report.collaboratorId);
+    const email = recipient?.email ?? '';
+
+    const expected = reportDocumentHash(report);
+    const embedded = hasProofMark(bytes, expected);
+    const previousProof = report.documentProof;
+    if (previousProof && previousProof.contentSha256 !== reportContentHash(report) && !embedded) {
+      await recordMonthlyReportDelivery({ ...attempt, recipient: email, error: 'PDF non conforme à la version validée.' }, actor.email).catch(() => null);
+      return json({ error: 'Le PDF ne correspond pas au rapport validé (contenu ou notes modifiés). Régénérez-le depuis l’écran du rapport avant l’envoi.' }, 409);
+    }
+    if (!embedded) {
+      await recordMonthlyReportDelivery({ ...attempt, recipient: email, error: 'PDF sans empreinte de conformité.' }, actor.email).catch(() => null);
+      return json({ error: 'Ce PDF n’a pas été produit par l’application pour cette version du rapport : l’envoi est refusé. Ouvrez le rapport et utilisez « Télécharger le PDF » puis « Envoyer au collaborateur ».' }, 409);
+    }
+
+    if (!recipient) {
+      await recordMonthlyReportDelivery({ ...attempt, error: 'Aucune adresse e-mail renseignée pour ce collaborateur.' }, actor.email).catch(() => null);
+      return json({ error: 'Aucune adresse e-mail renseignée pour ce collaborateur. Renseignez l’adresse professionnelle dans son dossier RH, puis renvoyez le rapport.' }, 400);
+    }
+    const mail = rhMailTransport();
+    if (!mail) {
+      await recordMonthlyReportDelivery({ ...attempt, recipient: recipient.email, error: 'Envoi e-mail non configuré (SMTP_PASS manquant).' }, actor.email).catch(() => null);
+      return json({ error: 'Envoi e-mail non configuré sur ce serveur (SMTP_PASS manquant). Le rapport reste validé : vous pouvez le télécharger et le transmettre, ou rétablir la configuration SMTP.' }, 503);
+    }
+
     try {
       await mail.sendMail({
         from: rhMailFrom(),
@@ -47,12 +102,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 <p>Wab-infos — Ressources humaines</p>`,
         attachments: [{ filename, content: bytes, contentType: 'application/pdf' }],
       });
-    } catch {
+    } catch (cause) {
+      await recordMonthlyReportDelivery({ ...attempt, recipient: recipient.email, error: cause instanceof Error ? cause.message : 'Envoi e-mail impossible.' }, actor.email).catch(() => null);
       return json({ error: 'Envoi de l’e-mail impossible. Vérifiez la configuration SMTP ou réessayez.' }, 502);
     }
+    const proof = {
+      sha256: expected, contentSha256: reportContentHash(report), byteSize: bytes.length, pageCount: pageCount(bytes),
+      verifiedAt: report.documentProof?.verifiedAt ?? new Date().toISOString(), verifiedBy: report.documentProof?.verifiedBy ?? actor.email,
+    };
     const sent = await markMonthlyReportSent(id, report.version, recipient.email, actor.email);
     if (!sent) return json({ error: 'E-mail envoyé, mais le rapport a été modifié entre-temps : rechargez-le pour vérifier son statut.' }, 409);
+    await setMonthlyReportDocumentProof(id, sent.version, proof).catch(() => false);
+    const delivery = await recordMonthlyReportDelivery({ ...attempt, recipient: recipient.email, status: 'sent', error: '' }, actor.email).catch(() => null);
+    const latest = await getMonthlyReport(id);
     await enqueueWhatsApp({ collaboratorId: report.collaboratorId, event: 'rapport_disponible', source: { id, kind: 'document', version: report.version, amount: null, currency: null, currencyFirst: true } }).catch(() => undefined);
-    return json({ report: sent, email: recipient.email });
+    return json({ report: latest ?? sent, email: recipient.email, delivery });
   } catch (error) { return handleError(error); }
 }

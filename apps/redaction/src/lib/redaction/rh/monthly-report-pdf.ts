@@ -1,5 +1,5 @@
 import { loadRhBranding } from './record-sheet-pdf';
-import { minorToDecimal, monthLabel, MONTHLY_REPORT_STATUS_LABELS, reportGrid, type MonthlyReportRecord } from './monthly-report';
+import { minorToDecimal, monthLabel, MONTHLY_REPORT_STATUS_LABELS, PDF_PROOF_PREFIX, reportContentHash, reportDocumentHash, reportGrid, type MonthlyReportRecord } from './monthly-report';
 
 const SECTION_TITLES = new Set(['synthèse', 'activités du mois', 'présence et absences', 'performances numériques', 'appréciation du mois', 'à vérifier ou à compléter', 'objet']);
 
@@ -18,7 +18,28 @@ function frDate(value: string | null): string {
 }
 const shown = (value: number | string | null) => value === null ? 'non communiqué' : String(value);
 
+/**
+ * Le sceau n'est apposé que si le contenu affiché correspond exactement à la dernière version validée.
+ * Toute retouche du texte ou des notes après validation rend donc le PDF inutilisable pour l'envoi.
+ */
+export function reportPdfProof(report: MonthlyReportRecord): { sha256: string; sealed: boolean } {
+  const expected = reportDocumentHash(report);
+  const stored = report.documentProof;
+  const sealed = !!stored && !!stored.contentSha256 && stored.contentSha256 === reportContentHash(report);
+  return { sha256: expected, sealed };
+}
+
+let memo: { key: string; blob: Blob } | null = null;
+
 export async function buildMonthlyReportPdf(report: MonthlyReportRecord): Promise<Blob> {
+  const key = `${report.id}:${report.version}:${reportDocumentHash(report)}`;
+  if (memo?.key === key) return memo.blob;
+  const blob = await renderMonthlyReportPdf(report);
+  memo = { key, blob };
+  return blob;
+}
+
+async function renderMonthlyReportPdf(report: MonthlyReportRecord): Promise<Blob> {
   const [{ jsPDF }, brand] = await Promise.all([import('jspdf'), loadRhBranding()]);
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
   const width = 210, margin = 16, usable = width - margin * 2, bottom = 262;
@@ -145,10 +166,15 @@ export async function buildMonthlyReportPdf(report: MonthlyReportRecord): Promis
   y += 2;
   paragraph('Le paiement est traité séparément par le service Finance. Ce rapport s\'appuie sur les enregistrements de Wab-Redaction ; en cas d\'erreur ou d\'omission, vous pouvez formuler une contestation depuis votre espace RH (rubrique Contestations) dans un délai de cinq jours ouvrables suivant sa remise.', { size: 8, color: [95, 95, 105] });
 
+  const { sha256, sealed } = reportPdfProof(report);
   const pages = pdf.getNumberOfPages();
   for (let page = 1; page <= pages; page++) {
     pdf.setPage(page); pdf.setFont('helvetica', 'normal'); pdf.setTextColor(130); pdf.setFontSize(7);
     pdf.text(`Rapport ${report.month} · Page ${page}/${pages}`, width - margin, 292, { align: 'right' });
+    if (sealed) {
+      pdf.setTextColor(150); pdf.setFontSize(5.5);
+      pdf.text(`${PDF_PROOF_PREFIX}${sha256}`, margin, 292);
+    }
   }
   return pdf.output('blob');
 }

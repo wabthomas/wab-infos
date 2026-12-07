@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { EMISSION_TYPES, EMISSION_TYPE_LABELS, type EmissionType } from './emission-types';
 import {
   amountForScore, gridForKey, JOURNALIST_GRID, maxOf, totalForScores,
@@ -12,6 +13,30 @@ export const REPORT_COMPONENTS = JOURNALIST_GRID.components;
 export type MonthlyReportStatus = 'draft' | 'validated' | 'sent' | 'cancelled';
 export type ComponentStatus = 'valide_humain' | 'propose_ia' | 'estimation_ia' | 'a_completer' | 'non_applicable';
 const COMPONENT_STATUSES: readonly ComponentStatus[] = ['valide_humain', 'propose_ia', 'estimation_ia', 'a_completer', 'non_applicable'];
+
+/**
+ * Empreinte du contenu destiné au collaborateur. Le client ne peut pas forger un PDF :
+ * le serveur recalcule cette empreinte à partir du rapport enregistré en base.
+ */
+export function reportContentHash(report: {
+  reportText: string; scores: Partial<Record<ScoreKey, number | null>> | null;
+  scoreNotes: Partial<Record<ScoreKey, string>> | null; total: number | null; amountMinor: string | null; currency: string | null;
+}): string {
+  const scores = report.scores ?? {};
+  const notes = report.scoreNotes ?? {};
+  const canonical = JSON.stringify({
+    text: report.reportText.trim(),
+    scores: Object.keys(scores).sort().map((key) => [key, scores[key as ScoreKey] ?? null]),
+    notes: Object.keys(notes).sort().map((key) => [key, (notes[key as ScoreKey] ?? '').trim()]),
+    total: report.total, amountMinor: report.amountMinor, currency: report.currency,
+  });
+  return createHash('sha256').update(canonical, 'utf8').digest('hex');
+}
+
+/** Contenu + version : sert de preuve de conformité du PDF envoyé. */
+export function reportDocumentHash(report: Parameters<typeof reportContentHash>[0] & { id: string; version: number }): string {
+  return createHash('sha256').update(`v${report.version}:${reportContentHash(report)}`, 'utf8').digest('hex');
+}
 
 export function isReportMonth(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return false;
@@ -546,11 +571,58 @@ export interface MonthlyReportRecord {
   validatedAt: string | null;
   sentTo: string | null;
   sentAt: string | null;
+  documentProof: DocumentProof | null;
+  remunerationId: string | null;
+  remunerationAction: 'created' | 'updated' | 'skipped_validated' | 'none' | null;
   version: number;
   createdAt: string;
   updatedAt: string;
 }
 export type MonthlyReportSummary = Pick<MonthlyReportRecord, 'id' | 'month' | 'status' | 'total' | 'amountMinor' | 'currency' | 'version' | 'updatedAt'>;
+
+export interface DocumentProof {
+  sha256: string;
+  contentSha256: string;
+  byteSize: number;
+  pageCount: number;
+  verifiedAt: string;
+  verifiedBy: string;
+}
+
+export type DeliveryChannel = 'email' | 'download' | 'link';
+export type DeliveryStatus = 'sent' | 'failed' | 'ready';
+
+export interface ReportDelivery {
+  id: string;
+  reportId: string;
+  month: string;
+  channel: DeliveryChannel;
+  recipient: string;
+  status: DeliveryStatus;
+  error: string;
+  fileName: string;
+  byteSize: number;
+  reportVersion: number;
+  amountMinor: string | null;
+  currency: 'CDF' | 'USD' | null;
+  total: number | null;
+  actorEmail: string;
+  createdAt: string;
+}
+
+export const DELIVERY_CHANNEL_LABELS: Record<DeliveryChannel, string> = {
+  email: 'E-mail',
+  download: 'Téléchargement',
+  link: 'Lien de téléchargement',
+};
+export const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {
+  sent: 'Envoyé',
+  failed: 'Échec',
+  ready: 'Fichier prêt',
+};
+
+/** Empreinte SHA-256 attendue de tout PDF de rapport généré par l'application (pied de page interne). */
+export const PDF_PROOF_PREFIX = 'WAB-RH-PDF:';
 
 export const MONTHLY_REPORT_STATUS_LABELS: Record<MonthlyReportStatus, string> = {
   draft: 'Brouillon',

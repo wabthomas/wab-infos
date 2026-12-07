@@ -8,7 +8,8 @@ import { MISSING_JUSTIFICATION } from '../apps/redaction/src/lib/redaction/rh/mo
 import { MONTHLY_REPORT_SYSTEM_PROMPT } from '../apps/redaction/src/lib/redaction/rh/monthly-report-prompt.ts';
 import {
   assessFraming, buildGrid, computeMonthlyFacts, deriveBareme, humanScoresFrom, indicativeExpectedDays, isReportMonth,
-  minorToDecimal, monthLabel, parseHumanDraft, previousMonth, reportGrid, totalForGrid, validateAiAnalysis, validReportText,
+  minorToDecimal, monthLabel, parseHumanDraft, previousMonth, reportContentHash, reportDocumentHash, reportGrid, totalForGrid,
+  validateAiAnalysis, validReportText,
 } from '../apps/redaction/src/lib/redaction/rh/monthly-report.ts';
 
 const contract = { type: 'CDD', statut: 'accepted', dateEffet: '2026-01-15', dateFin: '2027-01-14' };
@@ -394,4 +395,26 @@ test('la grille décide quelles tuiles et rubriques montrer au collaborateur', (
   });
   assert.equal(result.grille.youtube, false);
   assert.equal(result.grille.cle, 'cdd-technicien');
+});
+
+test('l’empreinte du document change dès qu’un texte ou une note est retouché', () => {
+  const base = {
+    id: '11111111-1111-4111-8111-111111111111', version: 4, reportText: 'Synthèse\nTexte validé.',
+    scores: { youtube: 30, quality: 21 }, scoreNotes: { youtube: 'Bonne audience', quality: 'Régulier' },
+    total: 51, amountMinor: '6500', currency: 'USD',
+  };
+  const reference = reportDocumentHash(base);
+  assert.equal(reportDocumentHash({ ...base }), reference);
+  assert.match(reference, /^[0-9a-f]{64}$/);
+  assert.notEqual(reportDocumentHash({ ...base, reportText: 'Synthèse\nTexte modifié.' }), reference);
+  assert.notEqual(reportDocumentHash({ ...base, scores: { youtube: 31 } }), reference);
+  assert.notEqual(reportDocumentHash({ ...base, amountMinor: '8000' }), reference);
+  assert.notEqual(reportDocumentHash({ ...base, version: 5 }), reference);
+  assert.match(reportContentHash(base), /^[0-9a-f]{64}$/);
+  assert.notEqual(reportContentHash(base), reference);
+});
+
+test('le contenu seul ignore la version, ce qui permet de sceller la preuve après le changement de statut', () => {
+  const content = { reportText: 'Texte', scores: { youtube: 20 }, scoreNotes: { youtube: 'Note' }, total: 20, amountMinor: '4000', currency: 'USD' };
+  assert.equal(reportContentHash({ ...content, version: 2 }), reportContentHash({ ...content, version: 7 }));
 });
