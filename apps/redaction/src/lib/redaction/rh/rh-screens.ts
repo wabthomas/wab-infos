@@ -39,6 +39,7 @@ export const RH_SCREENS: Record<string, RhScreen> = {
   '/mon-rh/retraits': { eyebrow: 'SUIVI FINANCIER', title: 'Mes retraits' },
   '/mon-rh/contrats': { eyebrow: 'ACCORD PERSONNEL', title: 'Mes contrats' },
   '/mon-rh/cv': { eyebrow: 'IDENTIFICATION', title: 'Mon CV' },
+  '/mon-rh/rapports': { eyebrow: 'SUIVI MENSUEL', title: 'Mes rapports d’activité' },
   '/mon-rh/documents': { eyebrow: 'ESPACE CONFIDENTIEL', title: 'Mes documents' },
   '/mon-rh/contestations': { eyebrow: 'ÉCOUTE & RECOURS', title: 'Mes contestations' },
   '/mon-rh/notifications': { eyebrow: 'SUIVI', title: 'Mes notifications' },

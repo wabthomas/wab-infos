@@ -330,6 +330,7 @@ export async function storeMonthlyReportDocument(reportId: string, bytes: Buffer
     const month = (await client.query(`SELECT to_char(period,'YYYY-MM') AS month FROM redaction_rh.monthly_reports WHERE id=$1`, [reportId])).rows[0]?.month;
     if (!month) { await client.query('ROLLBACK'); return null; }
     const id = await storeReportDocument(client, { reportId, bytes, month }, actor);
+    if (id) await client.query('UPDATE redaction_rh.monthly_reports SET document_id=$2 WHERE id=$1', [reportId, id]);
     await client.query('COMMIT');
     return id;
   } catch (error) { await client.query('ROLLBACK'); throw error; }

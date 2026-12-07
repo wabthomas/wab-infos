@@ -10,6 +10,7 @@ import {
   Bell,
   CalendarDays,
   ClipboardList,
+  FileCheck2,
   FileLock2,
   FileSpreadsheet,
   FileText,
@@ -109,7 +110,7 @@ export function RhSectionShell({
         ] satisfies Item[])
       : []),
     ...(flags.documentsEnabled
-      ? ([{ href: '/mon-rh/documents', label: 'Documents', icon: FileLock2 }] satisfies Item[])
+      ? ([{ href: '/mon-rh/rapports', label: 'Rapports', icon: FileCheck2 }, { href: '/mon-rh/documents', label: 'Documents', icon: FileLock2 }] satisfies Item[])
       : []),
     ...(flags.disputesEnabled
       ? ([{ href: '/mon-rh/contestations', label: 'Contestations', icon: MessageSquare }] satisfies Item[])
