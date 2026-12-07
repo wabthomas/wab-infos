@@ -45,13 +45,13 @@ async function renderMonthlyReportPdf(report: MonthlyReportRecord): Promise<Blob
   const [{ jsPDF }, brand] = await Promise.all([import('jspdf'), loadRhBranding()]);
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
   const width = 210, margin = 16, usable = width - margin * 2, bottom = 262;
-  const { settings, header, footer } = brand;
+  const { settings, header, footer, seal, signature } = brand;
   const official = report.status === 'validated' || report.status === 'sent';
 
   function image(img: { data: string; width: number; height: number } | null | undefined, x: number, y: number, maxW: number, maxH: number) {
     if (!img) return;
     const ratio = Math.min(maxW / img.width, maxH / img.height);
-    pdf.addImage(img.data, 'JPEG', x, y, img.width * ratio, img.height * ratio, undefined, 'FAST');
+    pdf.addImage(img.data, img.data.startsWith('data:image/png') ? 'PNG' : 'JPEG', x, y, img.width * ratio, img.height * ratio, undefined, 'FAST');
   }
   function frame() {
     // En-tête blanc, sobre, avec un fin trait de la charte.
@@ -189,6 +189,15 @@ async function renderMonthlyReportPdf(report: MonthlyReportRecord): Promise<Blob
   pdf.text(payLabel, margin + half + 4, y + 16.5);
   if (effectiveAmount === null) pdf.text('Montant à arrêter par la Direction.', margin + 6, y + 16.5);
   y += 24;
+  }
+  if (official && (seal || signature)) {
+    ensure(34);
+    const signX = width - margin - 82;
+    if (seal) image(seal, signX + 34, y - 1, 38, 22);
+    if (signature) image(signature, signX + 6, y + 6, 42, 12);
+    pdf.setFont(RH_FONTS.pdfText, 'normal'); pdf.setFontSize(6.4); pdf.setTextColor(...hexToRgb(RH_PALETTE.muted));
+    pdf.text('Signature et sceau de l’entreprise', signX + 6, y + 29);
+    y += 34;
   }
   y += 2;
   paragraph('Le paiement est traité séparément par le service Finance. En cas d’erreur ou d’omission, la contestation se fait dans l’espace RH, rubrique Contestations, dans les cinq jours ouvrables suivant la remise.', { size: 7.8, color: hexToRgb(RH_PALETTE.muted) });

@@ -17,14 +17,36 @@ async function jpeg(source: string | undefined): Promise<{data:string;width:numb
   });
 }
 
+async function png(source: string | undefined): Promise<{data:string;width:number;height:number}|null> {
+  if (!source?.startsWith('data:image/')) return null;
+  return new Promise((resolve)=>{
+    const image=new Image();
+    image.onerror=()=>resolve(null);
+    image.onload=()=>{ try {const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;const ctx=canvas.getContext('2d');if(!ctx) return resolve(null);ctx.drawImage(image,0,0);resolve({data:canvas.toDataURL('image/png'),width:canvas.width,height:canvas.height});} catch {resolve(null);} };
+    image.src=source;
+  });
+}
+
 export async function loadRhBranding() {
   const response = await fetchRedaction('/api/redaction/rh/organisation',{cache:'no-store'});
   if (!response.ok) throw new Error('Entête de l’entreprise indisponible : PDF non créé.');
   const settings = { ...DEFAULT_ORGANIZATION_SETTINGS, ...((await response.json()).settings??{}) } as OrganizationSettings;
-  const assets = await Promise.all(['document-header','company-logo','document-footer'].map(async(key)=>{
-    try {const r=await fetchRedaction(`/api/redaction/rh/organisation/assets/${key}`,{cache:'no-store'});if(!r.ok)return null;const data=await r.json();return await jpeg(data.asset);} catch {return null;}
-  }));
-  return { settings, header: assets[0]??assets[1], footer: assets[2] };
+  const readAsset = async (key: string, query = '') => {
+    try {const r=await fetchRedaction(`/api/redaction/rh/organisation/assets/${key}${query}`,{cache:'no-store'});if(!r.ok)return null;const data=await r.json();return await jpeg(data.asset);} catch {return null;}
+  };
+  const readTransparentAsset = async (key: string, query = '') => {
+    try {const r=await fetchRedaction(`/api/redaction/rh/organisation/assets/${key}${query}`,{cache:'no-store'});if(!r.ok)return null;const data=await r.json();return await png(data.asset);} catch {return null;}
+  };
+  const [header, logo, footer, companySeal, rhSeal, directorSignature, activeSignature] = await Promise.all([
+    readAsset('document-header'), readAsset('company-logo'), readAsset('document-footer'),
+    readTransparentAsset('company-seal'), readTransparentAsset('rh-seal'), readTransparentAsset('director-signature'),
+    readTransparentAsset('director-signature', '?signataire=actif'),
+  ]);
+  return {
+    settings, header: header ?? logo, footer,
+    seal: companySeal ?? rhSeal,
+    signature: directorSignature ?? activeSignature,
+  };
 }
 
 export async function buildRecordSheetPdf(data: SheetData): Promise<Blob> {
