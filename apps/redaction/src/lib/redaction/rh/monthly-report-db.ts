@@ -130,7 +130,7 @@ const reportColumns = `r.id, r.collaborator_id AS "collaboratorId",
   to_char(r.period,'YYYY-MM') AS month, r.status, r.analysis, r.ai_provider AS "aiProvider", r.ai_model AS "aiModel",
   r.report_text AS "reportText", r.internal_note AS "internalNote", r.scores, r.score_notes AS "scoreNotes", r.total,
   r.amount_minor::text AS "amountMinor", r.currency, r.generated_by AS "generatedBy", r.validated_by AS "validatedBy",
-  r.validated_at AS "validatedAt", r.sent_to AS "sentTo", r.sent_at AS "sentAt",
+  r.validated_at AS "validatedAt", r.sent_to AS "sentTo", r.sent_at AS "sentAt", r.sent_by AS "sentBy",
   r.document_proof AS "documentProof", r.remuneration_id AS "remunerationId", r.remuneration_action AS "remunerationAction",
   r.version, r.created_at AS "createdAt", r.updated_at AS "updatedAt"`;
 const reportFrom = `FROM redaction_rh.monthly_reports r JOIN redaction_rh.collaborators c ON c.id=r.collaborator_id`;

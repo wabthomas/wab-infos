@@ -3,7 +3,9 @@ import { requireRhPermission } from '@/lib/redaction/rh/authorization';
 import { handleError, json, readBody, validOrigin } from '@/lib/redaction/rh/api';
 import { monthLabel, PDF_PROOF_PREFIX, reportContentHash, reportDocumentHash } from '@/lib/redaction/rh/monthly-report';
 import { getMonthlyReport, markMonthlyReportSent, monthlyReportRecipient, recordMonthlyReportDelivery, setMonthlyReportDocumentProof, storeMonthlyReportDocument } from '@/lib/redaction/rh/monthly-report-db';
-import { escapeHtml, rhMailFrom, rhMailTransport } from '@/lib/redaction/rh/rh-mailer';
+import { rhMailFrom, rhMailTransport } from '@/lib/redaction/rh/rh-mailer';
+import { loadRhEmailBrand, renderRhNotificationEmail } from '@/lib/redaction/rh/email-template';
+import { minorToDecimal } from '@/lib/redaction/rh/monthly-report';
 import { enqueueWhatsApp } from '@/lib/redaction/rh/whatsapp-outbox';
 
 export const dynamic = 'force-dynamic';
@@ -91,15 +93,37 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return json({ error: 'Envoi e-mail non configuré sur ce serveur (SMTP_PASS manquant). Le rapport reste validé : vous pouvez le télécharger et le transmettre, ou rétablir la configuration SMTP.' }, 503);
     }
 
+    const brand = await loadRhEmailBrand();
+    const note = report.total !== null ? `${report.total} / 100` : null;
+    const montant = report.amountMinor !== null && report.currency
+      ? `${minorToDecimal(report.amountMinor).replace('.', ',')} ${report.currency}`
+      : null;
+    const alreadySent = report.status === 'sent';
+    const { html, text } = renderRhNotificationEmail({
+      title: `${alreadySent ? 'Nouvelle version de votre' : 'Votre'} rapport d’activité de ${period}`,
+      body: alreadySent
+        ? 'Une version actualisée de votre rapport d’activité vous est transmise. Elle remplace la précédente dans votre espace RH.'
+        : 'Votre rapport d’activité a été validé par la Direction. Vous le trouverez en pièce jointe et, à tout moment, dans votre espace RH.',
+      link: `${brand.siteUrl}/mon-rh/rapports`,
+      brand,
+      eyebrow: 'Rapport d’activité',
+      greetingName: recipient.firstName,
+      ctaLabel: 'Voir mon rapport',
+      sections: [
+        { label: 'Période', value: period },
+        ...(note ? [{ label: 'Note retenue', value: note }] : []),
+        ...(montant ? [{ label: 'Rémunération', value: montant }] : []),
+      ],
+      footnote: 'Le paiement est traité séparément par le service Finance. En cas d’erreur ou d’omission, vous pouvez formuler une contestation depuis votre espace RH (rubrique Contestations) dans un délai de cinq jours ouvrables suivant sa remise.',
+      audience: 'employee',
+    });
     try {
       await mail.sendMail({
         from: rhMailFrom(),
         to: recipient.email,
-        subject: `Votre rapport d’activité — ${period}`,
-        html: `<p>Bonjour ${escapeHtml(recipient.firstName)},</p>
-<p>Veuillez trouver ci-joint votre rapport d’activité pour ${escapeHtml(period)}, validé par la Direction.</p>
-<p>Si vous constatez une erreur, vous pouvez formuler une contestation depuis votre espace RH (rubrique Contestations) dans un délai de cinq jours ouvrables.</p>
-<p>Wab-infos — Ressources humaines</p>`,
+        subject: `[WAB RH] ${alreadySent ? 'Nouvelle version de votre' : 'Votre'} rapport d’activité — ${period}`,
+        html,
+        text,
         attachments: [{ filename, content: bytes, contentType: 'application/pdf' }],
       });
     } catch (cause) {
