@@ -4,9 +4,9 @@ import type { PoolClient } from 'pg';
 import { db } from './database';
 import { gridForRole, type ScoreGrid, type ScoreKey } from './score-grids';
 import {
-  assessFraming, buildGrid, indicativeExpectedDays, minorToDecimal, monthBounds,
-  type MonthlyAnalysis, type MonthlyReportInput, type MonthlyReportRecord, type MonthlyReportStatus,
-  type MonthlyReportSummary, type ReportContract,
+  assessFraming, buildGrid, indicativeExpectedDays, minorToDecimal, monthBounds, monthLabel, reportContentHash, reportDocumentHash,
+  type DeliveryChannel, type DeliveryStatus, type DocumentProof, type MonthlyAnalysis, type MonthlyReportInput,
+  type MonthlyReportRecord, type MonthlyReportStatus, type MonthlyReportSummary, type ReportContract, type ReportDelivery,
 } from './monthly-report';
 
 async function optionalRows<T>(query: Promise<{ rows: T[] }>): Promise<T[] | null> {
@@ -130,7 +130,9 @@ const reportColumns = `r.id, r.collaborator_id AS "collaboratorId",
   to_char(r.period,'YYYY-MM') AS month, r.status, r.analysis, r.ai_provider AS "aiProvider", r.ai_model AS "aiModel",
   r.report_text AS "reportText", r.internal_note AS "internalNote", r.scores, r.score_notes AS "scoreNotes", r.total,
   r.amount_minor::text AS "amountMinor", r.currency, r.generated_by AS "generatedBy", r.validated_by AS "validatedBy",
-  r.validated_at AS "validatedAt", r.sent_to AS "sentTo", r.sent_at AS "sentAt", r.version, r.created_at AS "createdAt", r.updated_at AS "updatedAt"`;
+  r.validated_at AS "validatedAt", r.sent_to AS "sentTo", r.sent_at AS "sentAt",
+  r.document_proof AS "documentProof", r.remuneration_id AS "remunerationId", r.remuneration_action AS "remunerationAction",
+  r.version, r.created_at AS "createdAt", r.updated_at AS "updatedAt"`;
 const reportFrom = `FROM redaction_rh.monthly_reports r JOIN redaction_rh.collaborators c ON c.id=r.collaborator_id`;
 
 export async function listMonthlyReports(collaboratorId: string): Promise<MonthlyReportSummary[]> {
@@ -190,6 +192,45 @@ const allowedFrom: Record<ReportUpdate['action'], MonthlyReportStatus[]> = {
   save: ['draft'], validate: ['draft'], reopen: ['validated'], cancel: ['draft', 'validated', 'sent'],
 };
 
+/**
+ * Alimente le brouillon de rémunération du mois à partir du montant validé.
+ * - aucune ligne : création en brouillon ;
+ * - brouillon existant : montant mis à jour ;
+ * - rémunération déjà validée : intouchée, le rapport le signale ;
+ * - période déjà couverte par un solde initial : rien n'est écrit.
+ */
+async function transferToRemuneration(
+  client: PoolClient,
+  args: { id: string; actor: string; amountMinor: string; currency: 'CDF' | 'USD' },
+): Promise<{ id: string | null; action: 'created' | 'updated' | 'skipped_validated' | 'none' }> {
+  const owner = await client.query(`SELECT collaborator_id, to_char(period,'YYYY-MM') AS month FROM redaction_rh.monthly_reports WHERE id=$1`, [args.id]);
+  if (!owner.rowCount) return { id: null, action: 'none' };
+  const { collaborator_id: collaboratorId, month } = owner.rows[0] as { collaborator_id: string; month: string };
+  const period = `${month}-01`;
+  const existing = await client.query(`SELECT id, status, currency, amount_minor::text AS "amountMinor", version FROM redaction_rh.remunerations
+    WHERE collaborator_id=$1 AND period=$2::date AND status IN ('draft','validated') ORDER BY (status='validated') DESC, created_at DESC LIMIT 1`, [collaboratorId, period]);
+  const row = existing.rows[0];
+  if (row) {
+    if (row.status === 'validated') return { id: row.id, action: 'skipped_validated' };
+    if (row.currency !== args.currency) return { id: row.id, action: 'skipped_validated' };
+    const updated = await client.query(`UPDATE redaction_rh.remunerations SET amount_minor=$2, version=version+1, updated_at=now()
+      WHERE id=$1 AND version=$3`, [row.id, args.amountMinor, row.version]);
+    if (!updated.rowCount) return { id: row.id, action: 'none' };
+    await client.query('INSERT INTO redaction_rh.audit_log (actor_email,action,collaborator_id,remuneration_id) VALUES ($1,$2,$3,$4)',
+      [args.actor, 'remuneration_from_report', collaboratorId, row.id]);
+    return { id: row.id, action: 'updated' };
+  }
+  const opened = await client.query(`SELECT 1 FROM redaction_rh.opening_balances WHERE collaborator_id=$1 AND currency=$2 AND through_month >= $3::date`, [collaboratorId, args.currency, period]).catch(() => null);
+  if (opened?.rowCount) return { id: null, action: 'none' };
+  const created = await client.query(`INSERT INTO redaction_rh.remunerations (id,collaborator_id,period,currency,amount_minor)
+    VALUES ($1,$2,$3::date,$4,$5) ON CONFLICT (collaborator_id,period,currency) WHERE status IN ('draft','validated') DO NOTHING RETURNING id`,
+    [randomUUID(), collaboratorId, period, args.currency, args.amountMinor]);
+  if (!created.rowCount) return { id: null, action: 'none' };
+  await client.query('INSERT INTO redaction_rh.audit_log (actor_email,action,collaborator_id,remuneration_id) VALUES ($1,$2,$3,$4)',
+    [args.actor, 'remuneration_from_report', collaboratorId, created.rows[0].id]);
+  return { id: created.rows[0].id, action: 'created' };
+}
+
 export async function updateMonthlyReport(id: string, version: number, update: ReportUpdate, actor: string): Promise<MonthlyReportRecord | null> {
   const client = await db().connect();
   try {
@@ -203,13 +244,31 @@ export async function updateMonthlyReport(id: string, version: number, update: R
         [id, update.reportText, update.internalNote, JSON.stringify(update.scores), JSON.stringify(update.notes)]);
       await event(client, id, actor, 'update');
     } else if (update.action === 'validate') {
+      const linked = update.amountMinor && update.currency
+        ? await transferToRemuneration(client, { id, actor, amountMinor: update.amountMinor, currency: update.currency })
+        : { id: null, action: 'none' as const };
+      // Le sceau atteste du contenu validé : il est posé ici, avant tout envoi.
+      const sealed = {
+        reportText: update.reportText, scores: update.scores, scoreNotes: update.notes,
+        total: update.total, amountMinor: update.amountMinor, currency: update.currency,
+      };
+      const proof = {
+        contentSha256: reportContentHash(sealed),
+        sha256: '',
+        byteSize: 0, pageCount: 0,
+        verifiedAt: new Date().toISOString(),
+        verifiedBy: actor,
+      };
       await client.query(`UPDATE redaction_rh.monthly_reports SET status='validated', report_text=$2, internal_note=$3, scores=$4, score_notes=$5, total=$6,
-          amount_minor=$7, currency=$8, validated_by=$9, validated_at=now(), version=version+1, updated_at=now() WHERE id=$1`,
-        [id, update.reportText, update.internalNote, JSON.stringify(update.scores), JSON.stringify(update.notes), update.total, update.amountMinor, update.currency, actor]);
+          amount_minor=$7, currency=$8, validated_by=$9, validated_at=now(), remuneration_id=$10, remuneration_action=$11,
+          version=version+1, updated_at=now() WHERE id=$1`,
+        [id, update.reportText, update.internalNote, JSON.stringify(update.scores), JSON.stringify(update.notes), update.total, update.amountMinor, update.currency, actor,
+          linked.id, linked.action]);
+      await client.query(`UPDATE redaction_rh.monthly_reports SET document_proof=$2::jsonb WHERE id=$1`, [id, JSON.stringify(proof)]);
       await event(client, id, actor, 'validate');
     } else if (update.action === 'reopen') {
       await client.query(`UPDATE redaction_rh.monthly_reports SET status='draft', total=NULL, amount_minor=NULL, currency=NULL, validated_by=NULL, validated_at=NULL,
-          version=version+1, updated_at=now() WHERE id=$1`, [id]);
+          document_proof=NULL, remuneration_id=NULL, remuneration_action=NULL, version=version+1, updated_at=now() WHERE id=$1`, [id]);
       await event(client, id, actor, 'reopen');
     } else {
       await client.query(`UPDATE redaction_rh.monthly_reports SET status='cancelled', version=version+1, updated_at=now() WHERE id=$1`, [id]);
@@ -230,6 +289,118 @@ export async function monthlyReportRecipient(collaboratorId: string): Promise<{ 
     WHERE c.id=$1 AND NOT c.archived`, [collaboratorId]);
   const row = result.rows[0];
   return row?.email ? { email: row.email, firstName: row.firstName } : null;
+}
+
+/**
+ * Dépose le PDF exact remis au collaborateur dans ses documents RH partagés,
+ * pour qu'il le retrouve aussi dans son espace. Une nouvelle version archvie la précédente.
+ */
+export async function storeReportDocument(
+  client: PoolClient,
+  args: { reportId: string; bytes: Buffer; month: string },
+  actor: string,
+): Promise<string | null> {
+  const owner = await client.query('SELECT collaborator_id FROM redaction_rh.monthly_reports WHERE id=$1', [args.reportId]);
+  if (!owner.rowCount) return null;
+  const collaboratorId = owner.rows[0].collaborator_id as string;
+  const title = `Rapport d’activité ${monthLabel(args.month)}`;
+  await client.query(`UPDATE redaction_rh.documents SET archived=true, version=version+1
+    WHERE collaborator_id=$1 AND category='rapport' AND NOT archived AND title=$2`, [collaboratorId, title]);
+  const link = await client.query('SELECT account_id, account_email FROM redaction_rh.account_links WHERE collaborator_id=$1', [collaboratorId]);
+  const documentId = randomUUID();
+  await client.query(`INSERT INTO redaction_rh.documents (id,collaborator_id,title,category,file_type,file_bytes) VALUES ($1,$2,$3,'rapport','pdf',$4)`,
+    [documentId, collaboratorId, title, args.bytes]);
+  if (link.rowCount) {
+    await client.query('INSERT INTO redaction_rh.document_shares (document_id,collaborator_id,account_id,account_email) VALUES ($1,$2,$3,$4)',
+      [documentId, collaboratorId, link.rows[0].account_id, link.rows[0].account_email]);
+    await client.query(`INSERT INTO redaction_rh.notifications (id,collaborator_id,account_id,account_email,event_type,source_id,source_version)
+      SELECT $1,l.collaborator_id,l.account_id,l.account_email,'document_available',$3,1 FROM redaction_rh.account_links l
+      WHERE l.collaborator_id=$2 ON CONFLICT (collaborator_id,event_type,source_id,source_version) DO NOTHING`,
+      [randomUUID(), collaboratorId, documentId]);
+  }
+  await client.query('INSERT INTO redaction_rh.audit_log (actor_email,action,collaborator_id,document_id) VALUES ($1,$2,$3,$4)',
+    [actor, 'document_create', collaboratorId, documentId]);
+  return documentId;
+}
+
+export async function storeMonthlyReportDocument(reportId: string, bytes: Buffer, actor: string): Promise<string | null> {
+  const client = await db().connect();
+  try {
+    await client.query('BEGIN');
+    const month = (await client.query(`SELECT to_char(period,'YYYY-MM') AS month FROM redaction_rh.monthly_reports WHERE id=$1`, [reportId])).rows[0]?.month;
+    if (!month) { await client.query('ROLLBACK'); return null; }
+    const id = await storeReportDocument(client, { reportId, bytes, month }, actor);
+    if (id) await client.query('UPDATE redaction_rh.monthly_reports SET document_id=$2 WHERE id=$1', [reportId, id]);
+    await client.query('COMMIT');
+    return id;
+  } catch (error) { await client.query('ROLLBACK'); throw error; }
+  finally { client.release(); }
+}
+
+export interface DeliveryInput {
+  reportId: string;
+  channel: DeliveryChannel;
+  recipient: string;
+  status: DeliveryStatus;
+  error?: string;
+  fileName: string;
+  byteSize: number;
+  reportVersion: number;
+  amountMinor: string | null;
+  currency: 'CDF' | 'USD' | null;
+  total: number | null;
+}
+
+/** Journalise une tentative de remise (envoyée, échouée ou simple fichier généré). */
+export async function recordMonthlyReportDelivery(input: DeliveryInput, actor: string): Promise<ReportDelivery | null> {
+  const client = await db().connect();
+  try {
+    const owner = await client.query('SELECT collaborator_id, to_char(period,\'YYYY-MM\') AS month FROM redaction_rh.monthly_reports WHERE id=$1', [input.reportId]);
+    if (!owner.rowCount) return null;
+    const result = await client.query(`INSERT INTO redaction_rh.monthly_report_deliveries
+      (id,report_id,collaborator_id,period,channel,recipient,status,error,file_name,byte_size,report_version,amount_minor,currency,total,actor_email)
+      VALUES ($1,$2,$3,$4::date,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING ${deliveryColumns}`,
+      [randomUUID(), input.reportId, owner.rows[0].collaborator_id, `${owner.rows[0].month}-01`, input.channel, input.recipient.slice(0, 320),
+        input.status, (input.error ?? '').slice(0, 500), input.fileName.slice(0, 160), input.byteSize, input.reportVersion,
+        input.amountMinor, input.currency, input.total, actor]);
+    return result.rows[0];
+  } finally { client.release(); }
+}
+
+const deliveryColumns = `id, report_id AS "reportId", to_char(period,'YYYY-MM') AS month, channel, recipient, status, error,
+  file_name AS "fileName", byte_size AS "byteSize", report_version AS "reportVersion", amount_minor::text AS "amountMinor",
+  currency, total, actor_email AS "actorEmail", created_at AS "createdAt"`;
+
+export async function listMonthlyReportDeliveries(collaboratorId: string, reportId?: string | null): Promise<ReportDelivery[]> {
+  return (await db().query(`SELECT ${deliveryColumns} FROM redaction_rh.monthly_report_deliveries
+    WHERE collaborator_id=$1 AND ($2::uuid IS NULL OR report_id=$2::uuid) ORDER BY created_at DESC LIMIT 80`, [collaboratorId, reportId ?? null])).rows;
+}
+
+export async function setMonthlyReportDocumentProof(id: string, version: number, proof: DocumentProof): Promise<boolean> {
+  const result = await db().query(`UPDATE redaction_rh.monthly_reports SET document_proof=$3::jsonb WHERE id=$1 AND version=$2`, [id, version, JSON.stringify(proof)]);
+  return (result.rowCount ?? 0) > 0;
+}
+
+export interface RemunerationLink { id: string; action: 'created' | 'updated' | 'skipped_validated' | 'none' }
+
+/** La colonne action est limitée à 12 caractères : codes courts et explicites. */
+function eventForRemuneration(action: RemunerationLink['action']): string {
+  return { created: 'remu_creat', updated: 'remu_updat', skipped_validated: 'remu_skip', none: 'remu_none' }[action];
+}
+
+export async function markMonthlyReportRemuneration(id: string, version: number, link: RemunerationLink, actor: string): Promise<MonthlyReportRecord | null> {
+  const client = await db().connect();
+  try {
+    await client.query('BEGIN');
+    const updated = await client.query(`UPDATE redaction_rh.monthly_reports SET remuneration_id=$3, remuneration_action=$4, version=version+1, updated_at=now()
+      WHERE id=$1 AND version=$2 AND status='validated' RETURNING id`, [id, version, link.id, link.action]);
+    if (!updated.rowCount) { await client.query('ROLLBACK'); return null; }
+    await event(client, id, actor, eventForRemuneration(link.action));
+    const report = (await client.query(`SELECT ${reportColumns} ${reportFrom} WHERE r.id=$1`, [id])).rows[0];
+    await client.query('COMMIT');
+    return report;
+  } catch (error) { await client.query('ROLLBACK'); throw error; }
+  finally { client.release(); }
 }
 
 export async function markMonthlyReportSent(id: string, version: number, email: string, actor: string): Promise<MonthlyReportRecord | null> {

@@ -819,7 +819,21 @@ export async function listDocuments(collaboratorId: string): Promise<import('./d
   return (await db().query(`SELECT ${documentCols} FROM redaction_rh.documents WHERE collaborator_id=$1 AND NOT archived AND EXISTS (SELECT 1 FROM redaction_rh.collaborators c WHERE c.id=collaborator_id AND NOT c.archived) ORDER BY created_at DESC,id LIMIT 500`, [collaboratorId])).rows;
 }
 export async function listMyDocuments(principal: import('./principal').RhPrincipal): Promise<import('./documents').DocumentMeta[]> {
-  return (await db().query(`SELECT d.id,d.title,d.category,d.file_type AS "fileType",octet_length(d.file_bytes) AS size,d.created_at AS "createdAt",d.version FROM redaction_rh.documents d JOIN redaction_rh.collaborators c ON c.id=d.collaborator_id JOIN redaction_rh.document_shares s ON s.document_id=d.id AND s.collaborator_id=c.id JOIN redaction_rh.account_links l ON l.collaborator_id=s.collaborator_id AND l.account_id=s.account_id AND l.account_email=s.account_email WHERE l.account_id=$1 AND l.account_email=$2 AND NOT c.archived AND NOT d.archived ORDER BY d.created_at DESC,d.id LIMIT 500`, [principal.id, principal.email])).rows;
+  return (await db().query(`SELECT d.id,d.title,d.category,d.file_type AS "fileType",octet_length(d.file_bytes) AS size,d.created_at AS "createdAt",d.version FROM redaction_rh.documents d JOIN redaction_rh.collaborators c ON c.id=d.collaborator_id JOIN redaction_rh.document_shares s ON s.document_id=d.id AND s.collaborator_id=c.id JOIN redaction_rh.account_links l ON l.collaborator_id=s.collaborator_id AND l.account_id=s.account_id AND l.account_email=s.account_email WHERE l.account_id=$1 AND l.account_email=$2 AND NOT c.archived AND NOT d.archived AND d.category <> 'rapport' ORDER BY d.created_at DESC,d.id LIMIT 500`, [principal.id, principal.email])).rows;
+}
+
+/** Rapports d'activité déposés pour le collaborateur : page dédiée, séparée des autres documents. */
+export async function listMyReports(principal: import('./principal').RhPrincipal): Promise<Array<{ id: string; month: string; title: string; size: number; createdAt: string; total: number | null; amountMinor: string | null; currency: 'CDF' | 'USD' | null; status: string | null }>> {
+  return (await db().query(`SELECT d.id, COALESCE(to_char(r.period,'YYYY-MM'), to_char(d.created_at AT TIME ZONE 'Africa/Kinshasa','YYYY-MM')) AS month, d.title, octet_length(d.file_bytes) AS size,
+      d.created_at AS "createdAt", r.total, r.amount_minor::text AS "amountMinor", r.currency,
+      CASE WHEN r.status IN ('validated','sent') THEN r.status ELSE NULL END AS status
+    FROM redaction_rh.documents d
+    JOIN redaction_rh.collaborators c ON c.id=d.collaborator_id
+    JOIN redaction_rh.document_shares s ON s.document_id=d.id AND s.collaborator_id=c.id
+    JOIN redaction_rh.account_links l ON l.collaborator_id=s.collaborator_id AND l.account_id=s.account_id AND l.account_email=s.account_email
+    LEFT JOIN redaction_rh.monthly_reports r ON r.document_id = d.id
+    WHERE l.account_id=$1 AND l.account_email=$2 AND NOT c.archived AND NOT d.archived AND d.category='rapport'
+    ORDER BY d.created_at DESC,d.id LIMIT 120`, [principal.id, principal.email])).rows;
 }
 export async function createDocument(input: { collaboratorId: string; title: string; category: import('./documents').DocumentCategory; fileType: import('./documents').DocumentFileType; bytes: Buffer; share: boolean }, actor: string): Promise<import('./documents').DocumentMeta | null> {
   const client = await db().connect();

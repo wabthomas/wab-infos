@@ -79,6 +79,7 @@ export function buildMyAccountGroups({ flags, rhOnly, hasPerson = true, canManag
     ] },
     { title: 'Documents et suivi', items: [
       ...when(flags.contractsEnabled, { href: '/mon-rh/contrats', label: 'Mes contrats', text: 'Lire et accepter mes contrats CDD/CDI', icon: 'lock', tone: 'violet' }),
+      ...when(flags.documentsEnabled, { href: '/mon-rh/rapports', label: 'Mes rapports', text: 'Rapports mensuels validés', icon: 'sheet', tone: 'green' }),
       ...when(flags.documentsEnabled, { href: '/mon-rh/documents', label: 'Mes documents', text: 'Contrats et attestations', icon: 'sheet', tone: 'blue' }),
       ...when(flags.disputesEnabled, { href: '/mon-rh/contestations', label: 'Mes contestations', text: 'Signaler un désaccord', icon: 'message', tone: 'rose' }),
     ] },

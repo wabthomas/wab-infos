@@ -74,7 +74,19 @@ Le jeton n'est jamais renvoyé au navigateur (`tokenSet` seulement), et chaque e
 
 Trois niveaux, du moins risqué au plus réel.
 
-### 9.1 Numéro de test Meta (aucun coût, aucun client touché)
+### 9.1 Où trouver chaque valeur
+
+| Valeur | Où | Lien direct |
+|---|---|---|
+| Jeton temporaire (essai, ~24 h, commence par `EAA`) | Tableau de bord de l’application → **WhatsApp → API Setup** → bouton **Generate access token** | https://developers.facebook.com/apps/ puis l’application, onglet WhatsApp → API Setup |
+| Jeton permanent (utilisateur système) | **Business settings → Utilisateurs → Utilisateurs système** → *Assign assets* → **Generate token** | https://business.facebook.com/latest/settings/system_users |
+| Identifiant du numéro (*phone number ID*) | **API Setup**, sous la liste **From** (ce n’est pas le numéro de téléphone) | — |
+| Compte WhatsApp Business (*WABA ID*) | **API Setup**, en haut du panneau ; ou **Business settings → Comptes → Comptes WhatsApp Business** | https://business.facebook.com/latest/settings/whatsapp_accounts |
+| Vérification par API | `GET /{WABA_ID}/phone_numbers` renvoie l’identifiant à côté du numéro lisible | https://developers.facebook.com/tools/explorer/ |
+
+Le jeton temporaire de la page API Setup est régénéré à chaque visite et expire en ~24 h : il ne sert qu’au premier essai. Pour la production, créer un **utilisateur système**, lui donner **Full control** sur l’application *et* sur le compte WhatsApp, puis générer un jeton avec les permissions `business_management`, `whatsapp_business_messaging` et `whatsapp_business_management`, expiration **Jamais**.
+
+### 9.2 Numéro de test Meta (aucun coût, aucun client touché)
 
 Dans le tableau de bord Meta, **WhatsApp → API Setup**, Meta fournit un numéro de test, son *phone number ID*, un WABA de test et un jeton temporaire (valable environ 24 h).
 
@@ -86,7 +98,7 @@ Dans le tableau de bord Meta, **WhatsApp → API Setup**, Meta fournit un numér
 
 Le numéro de test ne peut pas devenir le numéro de production : ses identifiants sont remplacés à la mise en service, sans changement de code.
 
-### 9.2 Vérification et envoi de test dans l'application
+### 9.3 Vérification et envoi de test dans l'application
 
 **Paramètres RH → WhatsApp → Vérifier chez Meta** appelle `GET /{phone_number_id}` et `GET /{WABA}/message_templates` :
 
@@ -95,13 +107,13 @@ Le numéro de test ne peut pas devenir le numéro de production : ses identifian
 
 **Envoyer le test** envoie un vrai modèle à un numéro choisi. Le message est facturé (environ 0,004 USD). Les paramètres de test sont le prénom « Test » et, pour les variantes `_montant`, « 0,00 USD ». Le refus de Meta est affiché tel quel.
 
-### 9.3 Parcours réel de bout en bout
+### 9.4 Parcours réel de bout en bout
 
 1. Le collaborateur donne son accord depuis Mon espace RH → Paramètres → Notifications WhatsApp.
 2. Un gestionnaire provoque l'événement : approuver puis payer un retrait, refuser un retrait, envoyer un rapport mensuel, écrire dans le Chat RH.
 3. Vérifier la ligne dans `whatsapp_outbox` (statut, modèle, numéro masqué) et l'arrivée sur le téléphone.
 
-### 9.4 Codes d'erreur Meta les plus fréquents
+### 9.5 Codes d'erreur Meta les plus fréquents
 
 | Code | Signification | Ce qu'il faut faire |
 |---|---|---|

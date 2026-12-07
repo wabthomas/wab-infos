@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { MyRhTopbarActions } from './my-rh-topbar';
-import { AlertTriangle, ArrowDownUp, Banknote, Bell, CalendarDays, ChevronRight, CircleCheck, ClipboardList, Eye, EyeOff, FileLock2, FileText, IdCard, MessageSquare, WalletCards } from 'lucide-react';
+import { AlertTriangle, ArrowDownUp, Banknote, Bell, CalendarDays, ChevronRight, CircleCheck, ClipboardList, Eye, EyeOff, FileCheck2, FileLock2, FileText, IdCard, MessageSquare, WalletCards } from 'lucide-react';
 import { RhGreeting } from '@/components/redaction/rh/rh-greeting';
 import { StatsBarChart } from './stats-charts';
 import { RH_GRADIENT_HERO } from '@/lib/redaction/rh/brand';
@@ -71,6 +71,7 @@ export function MyRhDashboard({
     { href: '/mon-rh/retraits', label: 'Retraits', icon: ArrowDownUp, show: flags.financeEnabled && flags.withdrawalsEnabled },
     { href: '/mon-rh/remunerations', label: 'Rémunérations', icon: Banknote, show: flags.financeEnabled },
     { href: '/mon-rh/releve', label: 'Relevé', icon: FileText, show: flags.financeEnabled && flags.withdrawalsEnabled },
+    { href: '/mon-rh/rapports', label: 'Rapports', icon: FileCheck2, show: flags.documentsEnabled },
     { href: '/mon-rh/documents', label: 'Documents', icon: FileLock2, show: flags.documentsEnabled },
     { href: '/mon-rh/carte-service', label: 'Carte de service', icon: IdCard, show: flags.serviceCardsEnabled },
     { href: '/mon-rh/contestations', label: 'Contestations', icon: MessageSquare, show: flags.disputesEnabled },
