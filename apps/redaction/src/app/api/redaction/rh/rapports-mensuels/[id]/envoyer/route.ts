@@ -2,7 +2,7 @@ import { inflateSync } from 'node:zlib';
 import { requireRhPermission } from '@/lib/redaction/rh/authorization';
 import { handleError, json, readBody, validOrigin } from '@/lib/redaction/rh/api';
 import { monthLabel, PDF_PROOF_PREFIX, reportContentHash, reportDocumentHash } from '@/lib/redaction/rh/monthly-report';
-import { getMonthlyReport, markMonthlyReportSent, monthlyReportRecipient, recordMonthlyReportDelivery, setMonthlyReportDocumentProof } from '@/lib/redaction/rh/monthly-report-db';
+import { getMonthlyReport, markMonthlyReportSent, monthlyReportRecipient, recordMonthlyReportDelivery, setMonthlyReportDocumentProof, storeMonthlyReportDocument } from '@/lib/redaction/rh/monthly-report-db';
 import { escapeHtml, rhMailFrom, rhMailTransport } from '@/lib/redaction/rh/rh-mailer';
 import { enqueueWhatsApp } from '@/lib/redaction/rh/whatsapp-outbox';
 
@@ -114,8 +114,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!sent) return json({ error: 'E-mail envoyé, mais le rapport a été modifié entre-temps : rechargez-le pour vérifier son statut.' }, 409);
     await setMonthlyReportDocumentProof(id, sent.version, proof).catch(() => false);
     const delivery = await recordMonthlyReportDelivery({ ...attempt, recipient: recipient.email, status: 'sent', error: '' }, actor.email).catch(() => null);
+    const documentId = await storeMonthlyReportDocument(id, bytes, actor.email).catch(() => null);
     const latest = await getMonthlyReport(id);
     await enqueueWhatsApp({ collaboratorId: report.collaboratorId, event: 'rapport_disponible', source: { id, kind: 'document', version: report.version, amount: null, currency: null, currencyFirst: true } }).catch(() => undefined);
-    return json({ report: latest ?? sent, email: recipient.email, delivery });
+    return json({ report: latest ?? sent, email: recipient.email, delivery, documentId });
   } catch (error) { return handleError(error); }
 }

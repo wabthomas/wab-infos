@@ -1,5 +1,5 @@
 export const MAX_RH_DOCUMENT_BYTES = 5 * 1024 * 1024;
-export type DocumentCategory = 'contrat' | 'attestation' | 'autre';
+export type DocumentCategory = 'contrat' | 'attestation' | 'autre' | 'rapport';
 export type DocumentFileType = 'pdf' | 'jpeg' | 'png';
 export interface DocumentMeta { id: string; title: string; category: DocumentCategory; fileType: DocumentFileType; size: number; createdAt: string; version: number; visibleTo?: string | null }
 export function validateDocumentTitle(value: unknown): string | null {
@@ -8,7 +8,7 @@ export function validateDocumentTitle(value: unknown): string | null {
   return title && title.length <= 120 && !/[\u0000-\u001f\u007f]/.test(title) ? title : null;
 }
 export function isDocumentCategory(value: unknown): value is DocumentCategory {
-  return value === 'contrat' || value === 'attestation' || value === 'autre';
+  return value === 'contrat' || value === 'attestation' || value === 'autre' || value === 'rapport';
 }
 /** Vérification de signature de base ; ne remplace pas une analyse antivirus. */
 export function documentFileType(bytes: Uint8Array): DocumentFileType | null {

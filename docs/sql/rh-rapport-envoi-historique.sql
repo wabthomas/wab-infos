@@ -24,6 +24,10 @@ CREATE INDEX IF NOT EXISTS monthly_report_deliveries_report_idx
 CREATE INDEX IF NOT EXISTS monthly_report_deliveries_person_idx
   ON redaction_rh.monthly_report_deliveries (collaborator_id, period DESC, created_at DESC);
 
+ALTER TABLE redaction_rh.documents DROP CONSTRAINT IF EXISTS documents_category_check;
+ALTER TABLE redaction_rh.documents ADD CONSTRAINT documents_category_check
+  CHECK (category IN ('contrat','attestation','autre','rapport'));
+
 ALTER TABLE redaction_rh.monthly_reports ADD COLUMN IF NOT EXISTS document_proof jsonb;
 
 ALTER TABLE redaction_rh.monthly_report_events DROP CONSTRAINT IF EXISTS monthly_report_events_action_check;
@@ -33,5 +37,8 @@ ALTER TABLE redaction_rh.monthly_reports
   ADD COLUMN IF NOT EXISTS remuneration_id uuid REFERENCES redaction_rh.remunerations(id);
 ALTER TABLE redaction_rh.monthly_reports
   ADD COLUMN IF NOT EXISTS remuneration_action varchar(24);
+
+ALTER TABLE redaction_rh.monthly_reports
+  ADD COLUMN IF NOT EXISTS document_id uuid REFERENCES redaction_rh.documents(id);
 
 COMMIT;

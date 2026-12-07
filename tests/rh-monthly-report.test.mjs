@@ -418,3 +418,13 @@ test('le contenu seul ignore la version, ce qui permet de sceller la preuve apr�
   const content = { reportText: 'Texte', scores: { youtube: 20 }, scoreNotes: { youtube: 'Note' }, total: 20, amountMinor: '4000', currency: 'USD' };
   assert.equal(reportContentHash({ ...content, version: 2 }), reportContentHash({ ...content, version: 7 }));
 });
+
+test('le rapport déposé chez le collaborateur porte une catégorie dédiée et un titre unique par mois', async () => {
+  const { isDocumentCategory } = await import('../apps/redaction/src/lib/redaction/rh/documents.ts');
+  assert.equal(isDocumentCategory('rapport'), true);
+  assert.equal(isDocumentCategory('contrat'), true);
+  assert.equal(isDocumentCategory('facture'), false);
+  const sql = await readFile(new URL('../docs/sql/rh-rapport-envoi-historique.sql', import.meta.url), 'utf8');
+  assert.match(sql, /'autre','rapport'/);
+  assert.match(sql, /ADD COLUMN IF NOT EXISTS document_id uuid/);
+});

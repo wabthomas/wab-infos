@@ -8,7 +8,7 @@ import { fetchRedaction } from '@/lib/redaction/public-path';
 import type { Collaborator } from '@/lib/redaction/rh/collaborator';
 import type { DocumentCategory, DocumentMeta } from '@/lib/redaction/rh/documents';
 
-const categoryLabel: Record<DocumentCategory, string> = { contrat: 'Contrat', attestation: 'Attestation', autre: 'Autre' };
+const categoryLabel: Record<DocumentCategory, string> = { contrat: 'Contrat', attestation: 'Attestation', autre: 'Autre', rapport: 'Rapport mensuel' };
 const extensions = { pdf: 'pdf', jpeg: 'jpg', png: 'png' } as const;
 async function downloadDocument(path: string, type: DocumentMeta['fileType']):Promise<string|null> {
   const response = await fetchRedaction(path, { cache: 'no-store' });
@@ -57,7 +57,7 @@ export function Documents({ enabled }: { enabled: boolean }) {
   }
   async function download(doc: DocumentMeta) { setBusy(true); setError(''); try { setBrowserLink(await downloadDocument(`/api/redaction/rh/documents/${doc.id}`, doc.fileType)); } catch (e) { setError(e instanceof Error ? e.message : 'Téléchargement impossible.'); } finally { setBusy(false); } }
   return <section className="space-y-5 rounded-2xl border border-border bg-card p-5 sm:p-6">
-    <div className="flex items-start gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/[0.07] text-primary"><FileLock2 className="h-5 w-5" /></span><div><h3 className="font-semibold">Documents privés</h3><p className="mt-1 text-sm text-muted-foreground">Contrats et attestations, hors de la bibliothèque publique du CMS.</p></div></div>
+    <div className="flex items-start gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/[0.07] text-primary"><FileLock2 className="h-5 w-5" /></span><div><h3 className="font-semibold">Documents privés</h3><p className="mt-1 text-sm text-muted-foreground">Contrats, attestations et rapports d’activité, hors de la bibliothèque publique du CMS. Les rapports sont déposés automatiquement à l’envoi.</p></div></div>
     {!enabled ? <p className="rounded-xl bg-amber-500/10 p-3 text-sm text-muted-foreground">Fonction désactivée par défaut. Configurez le stockage privé et effectuez les vérifications indiquées dans le guide.</p> : <>
       <p className="rounded-xl bg-amber-500/10 p-3 text-xs leading-5 text-muted-foreground">Réservé aux super-administrateurs. Partagez uniquement après vérification de l’identité du compte lié. Pas de données médicales. Les fichiers ne sont pas analysés par antivirus.</p>
       <BrowserDocumentLink url={browserLink}/>

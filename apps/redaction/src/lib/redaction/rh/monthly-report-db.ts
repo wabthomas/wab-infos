@@ -4,7 +4,7 @@ import type { PoolClient } from 'pg';
 import { db } from './database';
 import { gridForRole, type ScoreGrid, type ScoreKey } from './score-grids';
 import {
-  assessFraming, buildGrid, indicativeExpectedDays, minorToDecimal, monthBounds, reportContentHash, reportDocumentHash,
+  assessFraming, buildGrid, indicativeExpectedDays, minorToDecimal, monthBounds, monthLabel, reportContentHash, reportDocumentHash,
   type DeliveryChannel, type DeliveryStatus, type DocumentProof, type MonthlyAnalysis, type MonthlyReportInput,
   type MonthlyReportRecord, type MonthlyReportStatus, type MonthlyReportSummary, type ReportContract, type ReportDelivery,
 } from './monthly-report';
@@ -289,6 +289,51 @@ export async function monthlyReportRecipient(collaboratorId: string): Promise<{ 
     WHERE c.id=$1 AND NOT c.archived`, [collaboratorId]);
   const row = result.rows[0];
   return row?.email ? { email: row.email, firstName: row.firstName } : null;
+}
+
+/**
+ * Dépose le PDF exact remis au collaborateur dans ses documents RH partagés,
+ * pour qu'il le retrouve aussi dans son espace. Une nouvelle version archvie la précédente.
+ */
+export async function storeReportDocument(
+  client: PoolClient,
+  args: { reportId: string; bytes: Buffer; month: string },
+  actor: string,
+): Promise<string | null> {
+  const owner = await client.query('SELECT collaborator_id FROM redaction_rh.monthly_reports WHERE id=$1', [args.reportId]);
+  if (!owner.rowCount) return null;
+  const collaboratorId = owner.rows[0].collaborator_id as string;
+  const title = `Rapport d’activité ${monthLabel(args.month)}`;
+  await client.query(`UPDATE redaction_rh.documents SET archived=true, version=version+1
+    WHERE collaborator_id=$1 AND category='rapport' AND NOT archived AND title=$2`, [collaboratorId, title]);
+  const link = await client.query('SELECT account_id, account_email FROM redaction_rh.account_links WHERE collaborator_id=$1', [collaboratorId]);
+  const documentId = randomUUID();
+  await client.query(`INSERT INTO redaction_rh.documents (id,collaborator_id,title,category,file_type,file_bytes) VALUES ($1,$2,$3,'rapport','pdf',$4)`,
+    [documentId, collaboratorId, title, args.bytes]);
+  if (link.rowCount) {
+    await client.query('INSERT INTO redaction_rh.document_shares (document_id,collaborator_id,account_id,account_email) VALUES ($1,$2,$3,$4)',
+      [documentId, collaboratorId, link.rows[0].account_id, link.rows[0].account_email]);
+    await client.query(`INSERT INTO redaction_rh.notifications (id,collaborator_id,account_id,account_email,event_type,source_id,source_version)
+      SELECT $1,l.collaborator_id,l.account_id,l.account_email,'document_available',$3,1 FROM redaction_rh.account_links l
+      WHERE l.collaborator_id=$2 ON CONFLICT (collaborator_id,event_type,source_id,source_version) DO NOTHING`,
+      [randomUUID(), collaboratorId, documentId]);
+  }
+  await client.query('INSERT INTO redaction_rh.audit_log (actor_email,action,collaborator_id,document_id) VALUES ($1,$2,$3,$4)',
+    [actor, 'document_create', collaboratorId, documentId]);
+  return documentId;
+}
+
+export async function storeMonthlyReportDocument(reportId: string, bytes: Buffer, actor: string): Promise<string | null> {
+  const client = await db().connect();
+  try {
+    await client.query('BEGIN');
+    const month = (await client.query(`SELECT to_char(period,'YYYY-MM') AS month FROM redaction_rh.monthly_reports WHERE id=$1`, [reportId])).rows[0]?.month;
+    if (!month) { await client.query('ROLLBACK'); return null; }
+    const id = await storeReportDocument(client, { reportId, bytes, month }, actor);
+    await client.query('COMMIT');
+    return id;
+  } catch (error) { await client.query('ROLLBACK'); throw error; }
+  finally { client.release(); }
 }
 
 export interface DeliveryInput {
