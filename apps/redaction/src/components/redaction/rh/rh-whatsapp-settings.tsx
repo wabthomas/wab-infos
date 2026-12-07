@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, CircleDashed, Loader2, MessageCircle, RefreshCw, Save, Send, ShieldCheck, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, CircleDashed, ExternalLink, KeyRound, Loader2, MessageCircle, RefreshCw, Save, Send, ShieldCheck, XCircle } from 'lucide-react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { readApiJsonResponse } from '@/lib/redaction/api-response';
 import { useToast } from '@/components/ui/toast';
@@ -152,6 +152,15 @@ export function RhWhatsAppSettings() {
     </div>
 
     {loading ? <p className="mt-4 text-sm text-muted-foreground">Chargement…</p> : <form onSubmit={save} className="mt-4 space-y-4">
+      <div className="rounded-lg border border-border bg-muted/20 p-3 text-xs leading-5">
+        <p className="flex items-center gap-2 text-sm font-semibold"><KeyRound className="h-4 w-4 text-primary" /> Où trouver chaque valeur</p>
+        <ul className="mt-1 space-y-1">
+          <li><a className="font-semibold text-primary hover:underline" href="https://developers.facebook.com/apps/" target="_blank" rel="noreferrer">Tableau de bord de l’application <ExternalLink className="inline h-3 w-3" /></a> → WhatsApp → API Setup : jeton temporaire (~24 h, commence par <span className="font-mono">EAA</span>), identifiant du numéro et WABA ID.</li>
+          <li><a className="font-semibold text-primary hover:underline" href="https://business.facebook.com/latest/settings/system_users" target="_blank" rel="noreferrer">Utilisateurs système <ExternalLink className="inline h-3 w-3" /></a> : jeton permanent. Assigner « Full control » sur l’application et le compte WhatsApp, permissions <span className="font-mono">business_management</span>, <span className="font-mono">whatsapp_business_messaging</span>, <span className="font-mono">whatsapp_business_management</span>, expiration « Jamais ».</li>
+          <li><a className="font-semibold text-primary hover:underline" href="https://business.facebook.com/latest/settings/whatsapp_accounts" target="_blank" rel="noreferrer">Comptes WhatsApp Business <ExternalLink className="inline h-3 w-3" /></a> : le WABA ID, si l’écran API Setup ne l’affiche pas.</li>
+        </ul>
+      </div>
+
       <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm">
         <label className="inline-flex items-center gap-2 font-semibold"><input type="checkbox" checked={settings.enabled} onChange={(event) => patch({ enabled: event.target.checked })} /> Activer l’envoi WhatsApp</label>
         <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><ShieldCheck className="h-3.5 w-3.5" /> Source : {settings.source === 'database' ? 'Paramètres RH' : settings.source === 'environment' ? 'Variables serveur' : 'non configuré'}</span>
