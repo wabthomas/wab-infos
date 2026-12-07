@@ -8,6 +8,11 @@ export async function readApiJsonResponse<T>(res: Response): Promise<T> {
   try {
     return JSON.parse(text) as T;
   } catch {
+    if (/^\s*<!doctype html|<html/i.test(text)) {
+      throw new Error(
+        `Réponse serveur non JSON (HTTP ${res.status}). Réessayez ; si le problème persiste, consultez les journaux.`
+      );
+    }
     const snippet = text.replace(/\s+/g, ' ').trim().slice(0, 160);
     throw new Error(
       res.ok ? 'Réponse serveur invalide' : snippet || `Erreur serveur (${res.status})`
