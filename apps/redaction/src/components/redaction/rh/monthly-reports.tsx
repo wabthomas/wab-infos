@@ -12,6 +12,7 @@ import {
   reportGrid, stripReportCaveats, totalForGrid,
   type ComponentStatus, type MonthlyReportRecord, type MonthlyReportSummary, type ReportDelivery,
 } from '@/lib/redaction/rh/monthly-report';
+import { RH_GRADIENT_HERO } from '@/lib/redaction/rh/brand';
 import { BrowserDocumentLink } from './browser-document-link';
 import { useRhNotice } from './use-rh-notice';
 
@@ -252,14 +253,17 @@ export function MonthlyReports({ today }: { today: string }) {
   const facts = analysis?.faits;
   const alerts = analysis ? [...analysis.cadrage.motifs] : [];
 
-  return <section className="space-y-5 rounded-2xl border border-border bg-card p-5 sm:p-6">
-    <div className="flex items-start gap-3">
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/[0.07] text-primary"><Sparkles className="h-5 w-5" /></span>
-      <div><h3 className="font-semibold">Rapport mensuel et rémunération</h3>
-        <p className="mt-1 text-sm leading-6 text-muted-foreground">L’assistant IA analyse les activités du mois, rédige le rapport et estime la rémunération selon le contrat. Vous relisez, saisissez les notes, validez, puis envoyez le rapport au collaborateur.</p></div>
+  return <section className="space-y-5 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <div className={`relative overflow-hidden rounded-xl ${RH_GRADIENT_HERO} p-4 text-white sm:p-5`}>
+      <div aria-hidden className="pointer-events-none absolute -right-8 -top-16 h-40 w-40 rounded-full border border-white/10 bg-white/5" />
+      <div className="relative flex items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/[0.14] text-white"><Sparkles className="h-5 w-5" /></span>
+        <div>
+          <h3 className="font-display text-lg font-bold">Rapport mensuel et rémunération</h3>
+          <p className="mt-1 text-xs leading-5 text-white/75">Analysez le mois, saisissez les notes, validez, puis envoyez le rapport au collaborateur.</p>
+        </div>
+      </div>
     </div>
-    <div className="flex gap-3 rounded-xl bg-amber-500/[0.08] p-4"><AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
-      <p className="text-xs leading-5 text-muted-foreground">Les propositions de l’IA sont indicatives. Seules les notes saisies et justifiées par un responsable sont retenues ; le total et le montant sont recalculés par l’application selon le barème du contrat. Aucune retenue ni sanction n’est appliquée automatiquement, et le paiement reste traité séparément par Finance.</p></div>
     <BrowserDocumentLink url={browserLink} />
     {error && <p role="alert" className="rounded-xl bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
     {message && <p role="status" className="text-sm text-primary">{message}</p>}

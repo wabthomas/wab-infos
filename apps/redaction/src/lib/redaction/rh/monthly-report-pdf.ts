@@ -1,4 +1,5 @@
 import { loadRhBranding } from './record-sheet-pdf';
+import { RH_PALETTE, RH_FONTS, RH_GRADIENT_STOPS, hexToRgb, mixHex } from './rh-charte';
 import { minorToDecimal, monthLabel, MONTHLY_REPORT_STATUS_LABELS, PDF_PROOF_PREFIX, reportContentHash, reportDocumentHash, reportGrid, stripReportCaveats, totalForGrid, type MonthlyReportRecord } from './monthly-report';
 import { amountForScore } from './score-grids';
 
@@ -52,30 +53,45 @@ async function renderMonthlyReportPdf(report: MonthlyReportRecord): Promise<Blob
     const ratio = Math.min(maxW / img.width, maxH / img.height);
     pdf.addImage(img.data, 'JPEG', x, y, img.width * ratio, img.height * ratio, undefined, 'FAST');
   }
+  // Dégradé de la charte, découpé en bandes verticales (jsPDF ne dégrade pas les fonds).
+  function gradientBand(top: number, height: number, from: string, via: string, to: string) {
+    const steps = 90;
+    const bandWidth = width / steps;
+    for (let step = 0; step < steps; step += 1) {
+      const ratio = step / (steps - 1);
+      const color = ratio < 0.6 ? mixHex(from, via, ratio / 0.6) : mixHex(via, to, (ratio - 0.6) / 0.4);
+      pdf.setFillColor(...hexToRgb(color));
+      pdf.rect(step * bandWidth, top, bandWidth + 0.25, height, 'F');
+    }
+  }
   function frame() {
-    pdf.setFillColor(23, 29, 43); pdf.rect(0, 0, width, 34, 'F');
-    image(header, margin, 6, 52, 19);
-    const headingX = header ? 74 : margin;
-    pdf.setTextColor(255); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10);
+    gradientBand(0, 30, RH_PALETTE.red, RH_PALETTE.wine, RH_PALETTE.navy);
+    pdf.setFillColor(...hexToRgb(RH_PALETTE.wine)); pdf.rect(0, 30, width, 1.2, 'F');
+    image(header, margin, 6, 46, 17);
+    const headingX = header ? 68 : margin;
+    pdf.setTextColor(255);
+    pdf.setFont(RH_FONTS.pdfDisplay, 'bold'); pdf.setFontSize(12);
     pdf.text(pdf.splitTextToSize(pdfText(settings.companyName || 'Wab-infos'), width - headingX - margin).slice(0, 1), headingX, 15);
-    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8);
-    pdf.text(pdf.splitTextToSize(pdfText(settings.documentHeader || 'Ressources humaines'), width - headingX - margin).slice(0, 2), headingX, 22);
-    pdf.setDrawColor(215); pdf.line(margin, 270, width - margin, 270);
-    image(footer, margin, 273, 46, 11);
-    const footX = footer ? 66 : margin;
-    pdf.setTextColor(100); pdf.setFontSize(7);
-    pdf.text(pdf.splitTextToSize(pdfText(settings.documentFooter || 'Document émis par Wab-infos.'), width - margin - footX).slice(0, 2), footX, 277);
-    pdf.text(pdf.splitTextToSize(pdfText([settings.companyAddress, settings.companyPhone, settings.companyEmail].filter(Boolean).join(' · ')), width - margin - footX).slice(0, 1), footX, 286);
+    pdf.setFont(RH_FONTS.pdfText, 'normal'); pdf.setFontSize(7.5);
+    pdf.text(pdf.splitTextToSize(pdfText(settings.documentHeader || 'Ressources humaines'), width - headingX - margin).slice(0, 1), headingX, 21.5);
+    pdf.setDrawColor(...hexToRgb(RH_PALETTE.line)); pdf.line(margin, 268, width - margin, 268);
+    image(footer, margin, 271, 42, 10);
+    const footX = footer ? 62 : margin;
+    pdf.setTextColor(...hexToRgb(RH_PALETTE.muted)); pdf.setFont(RH_FONTS.pdfText, 'normal'); pdf.setFontSize(6.8);
+    pdf.text(pdf.splitTextToSize(pdfText(settings.documentFooter || 'Document émis par Wab-infos.'), width - margin - footX).slice(0, 1), footX, 275);
+    pdf.text(pdf.splitTextToSize(pdfText([settings.companyAddress, settings.companyPhone, settings.companyEmail].filter(Boolean).join(' · ')), width - margin - footX).slice(0, 1), footX, 280.5);
     if (!official) {
-      pdf.setTextColor(200, 40, 40); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9);
-      pdf.text('BROUILLON — NON VALIDÉ, NE PAS TRANSMETTRE', width - margin, 40, { align: 'right' });
+      pdf.setFillColor(...hexToRgb(RH_PALETTE.amberWash)); pdf.setDrawColor(...hexToRgb(RH_PALETTE.amberLine));
+      pdf.roundedRect(width - margin - 62, 35, 62, 7, 1.6, 1.6, 'FD');
+      pdf.setTextColor(...hexToRgb(RH_PALETTE.amberText)); pdf.setFont(RH_FONTS.pdfText, 'bold'); pdf.setFontSize(6.5);
+      pdf.text('BROUILLON · NE PAS TRANSMETTRE', width - margin - 31, 39.6, { align: 'center' });
     }
   }
   let y = 46;
   function ensure(height: number) { if (y + height > bottom) { pdf.addPage(); frame(); y = 46; } }
-  function paragraph(text: string, options: { size?: number; bold?: boolean; color?: [number, number, number]; gap?: number; indent?: number } = {}) {
+  function paragraph(text: string, options: { size?: number; bold?: boolean; color?: [number, number, number]; gap?: number; indent?: number; serif?: boolean } = {}) {
     const size = options.size ?? 9.5;
-    pdf.setFont('helvetica', options.bold ? 'bold' : 'normal'); pdf.setFontSize(size);
+    pdf.setFont(options.serif ? RH_FONTS.pdfDisplay : RH_FONTS.pdfText, options.bold ? 'bold' : 'normal'); pdf.setFontSize(size);
     pdf.setTextColor(...(options.color ?? [35, 39, 48]));
     const lines = pdf.splitTextToSize(pdfText(text), usable - (options.indent ?? 0)) as string[];
     const lineHeight = size * 0.45;
@@ -85,12 +101,14 @@ async function renderMonthlyReportPdf(report: MonthlyReportRecord): Promise<Blob
 
   frame();
   const person = report.collaborator;
-  pdf.setTextColor(25, 29, 42); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(15);
-  pdf.text('RAPPORT D\'ACTIVITÉ MENSUEL', margin, y); y += 7;
-  paragraph(`${monthLabel(report.month).replace(/^./, (c) => c.toUpperCase())} · ${person.firstName} ${person.lastName} · ${person.jobTitle} · ${person.team}`, { size: 10.5, bold: true, gap: 1 });
+  pdf.setTextColor(...hexToRgb(RH_PALETTE.ink)); pdf.setFont(RH_FONTS.pdfDisplay, 'bold'); pdf.setFontSize(17);
+  pdf.text('Rapport d’activité mensuel', margin, y); y += 6;
+  pdf.setFillColor(...hexToRgb(RH_PALETTE.red)); pdf.rect(margin, y, 16, 1.1, 'F'); y += 9;
+  paragraph(`${monthLabel(report.month).replace(/^./, (c) => c.toUpperCase())} · ${person.firstName} ${person.lastName}`, { size: 12, bold: true, color: hexToRgb(RH_PALETTE.navy), gap: 1.2, serif: true });
+  paragraph(`${person.jobTitle} · ${person.team}`, { size: 8.6, color: hexToRgb(RH_PALETTE.muted), gap: 1 });
   paragraph(official
-    ? `Statut : ${MONTHLY_REPORT_STATUS_LABELS[report.status]} · validé par la Direction le ${frDate(report.validatedAt)}`
-    : 'Statut : brouillon en cours de revue', { size: 8.5, color: [100, 100, 110], gap: 4 });
+    ? `${MONTHLY_REPORT_STATUS_LABELS[report.status]} par la Direction le ${frDate(report.validatedAt)}`
+    : 'Brouillon en cours de revue', { size: 8.2, color: hexToRgb(RH_PALETTE.muted), gap: 4 });
 
   const facts = report.analysis.faits;
   const tiles: Array<[string, string]> = [
@@ -108,33 +126,33 @@ async function renderMonthlyReportPdf(report: MonthlyReportRecord): Promise<Blob
   const tileW = usable / 3;
   tiles.forEach(([label, value], index) => {
     const x = margin + (index % 3) * tileW; const top = y + Math.floor(index / 3) * 11;
-    pdf.setDrawColor(225); pdf.setFillColor(247, 248, 250); pdf.rect(x, top, tileW - 2, 9.5, 'FD');
-    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7); pdf.setTextColor(100);
-    pdf.text(pdfText(label), x + 2, top + 3.6);
-    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9.5); pdf.setTextColor(25, 29, 42);
+    pdf.setDrawColor(...hexToRgb(RH_PALETTE.line)); pdf.setFillColor(...hexToRgb(RH_PALETTE.wash)); pdf.rect(x, top, tileW - 2, 9.5, 'FD');
+    pdf.setFont(RH_FONTS.pdfText, 'bold'); pdf.setFontSize(6.2); pdf.setTextColor(...hexToRgb(RH_PALETTE.muted));
+    pdf.text(pdfText(label).toUpperCase(), x + 2, top + 3.6);
+    pdf.setFont(RH_FONTS.pdfText, 'bold'); pdf.setFontSize(9.5); pdf.setTextColor(...hexToRgb(RH_PALETTE.ink));
     pdf.text(pdfText(value), x + 2, top + 8);
   });
-  y += 26;
+  y += 30;
 
   for (const block of stripReportCaveats(report.reportText).split(/\n+/)) {
     const line = block.trim();
     if (!line) continue;
-    if (SECTION_TITLES.has(line.toLocaleLowerCase('fr').replace(/[:.]$/, ''))) { y += 1.5; ensure(12); paragraph(line, { size: 11, bold: true, color: [23, 29, 43], gap: 1.5 }); }
+    if (SECTION_TITLES.has(line.toLocaleLowerCase('fr').replace(/[:.]$/, ''))) { y += 3.2; ensure(14); paragraph(line, { size: 12.5, bold: true, color: hexToRgb(RH_PALETTE.navy), gap: 1.8, serif: true }); }
     else paragraph(line, { gap: 2.2 });
   }
 
   const grid = reportGrid(report);
   if (!grid) {
     y += 3; ensure(20);
-    paragraph('Appréciation du mois', { size: 11, bold: true, color: [23, 29, 43], gap: 2 });
+    paragraph('Appréciation du mois', { size: 11.5, bold: true, color: hexToRgb(RH_PALETTE.navy), gap: 2, serif: true });
     paragraph('La rémunération de ce mois ne fait pas l’objet d’une grille chiffrée : elle est arrêtée par la Direction et le paiement est traité séparément par le service Finance.', { size: 9, gap: 2 });
   } else {
   y += 3; ensure(30);
-  paragraph('Évaluation mensuelle', { size: 11, bold: true, color: [23, 29, 43], gap: 2 });
+  paragraph('Évaluation mensuelle', { size: 11.5, bold: true, color: hexToRgb(RH_PALETTE.navy), gap: 2, serif: true });
   const col = [62, 22, usable - 84];
   const headerRow = ['Composante', 'Note', 'Justification'];
-  pdf.setFillColor(34, 39, 51); pdf.rect(margin, y, usable, 7, 'F');
-  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8); pdf.setTextColor(255);
+  pdf.setFillColor(...hexToRgb(RH_PALETTE.navy)); pdf.rect(margin, y, usable, 7, 'F');
+  pdf.setFont(RH_FONTS.pdfText, 'bold'); pdf.setFontSize(7.6); pdf.setTextColor(255);
   headerRow.forEach((label, index) => pdf.text(label, margin + col.slice(0, index).reduce((a, b) => a + b, 0) + 2, y + 4.8));
   y += 7;
   for (const { key, label } of grid.components) {
@@ -142,42 +160,56 @@ async function renderMonthlyReportPdf(report: MonthlyReportRecord): Promise<Blob
     const max = component?.pointsMax ?? 0;
     const score = report.scores?.[key];
     const cells = [label, typeof score === 'number' ? `${score} / ${max}` : `— / ${max}`, report.scoreNotes?.[key] || 'Non renseignée.'];
-    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8);
+    pdf.setFont(RH_FONTS.pdfText, 'normal'); pdf.setFontSize(8);
     const wrapped = cells.map((cell, index) => (pdf.splitTextToSize(pdfText(cell), col[index] - 4) as string[]).slice(0, 8));
     const rowH = Math.max(7, ...wrapped.map((lines) => lines.length * 3.6 + 3));
     ensure(rowH);
     let x = margin;
     wrapped.forEach((lines, index) => {
-      pdf.setDrawColor(220); pdf.setFillColor(255, 255, 255); pdf.rect(x, y, col[index], rowH, 'FD');
-      pdf.setTextColor(35, 39, 48); pdf.setFont('helvetica', index === 1 ? 'bold' : 'normal');
+      pdf.setDrawColor(...hexToRgb(RH_PALETTE.line)); pdf.setFillColor(255, 255, 255); pdf.rect(x, y, col[index], rowH, 'FD');
+      pdf.setTextColor(...hexToRgb(index === 1 ? RH_PALETTE.red : RH_PALETTE.body)); pdf.setFont(RH_FONTS.pdfText, index === 1 ? 'bold' : 'normal');
       pdf.text(lines, x + 2, y + 4.5);
       x += col[index];
     });
     y += rowH;
   }
-  y += 4;
+  y += 5;
   const totalMax = report.analysis.evaluation.totalMax;
   // Un brouillon n'a pas encore de colonne total : le calculer à partir des notes saisies.
   const effectiveTotal = report.total ?? totalForGrid(grid, report.scores ?? null);
   const effectiveAmount = report.amountMinor ?? (effectiveTotal !== null ? amountForScore(grid, effectiveTotal) : null);
-  paragraph(`Note totale : ${effectiveTotal !== null ? `${effectiveTotal} / ${totalMax}` : 'non arrêtée'}`, { size: 10.5, bold: true, gap: 1.5 });
-  if (effectiveAmount !== null) {
-    paragraph(`${grid.rate.kind === 'cap' ? 'Rémunération mensuelle selon le plafond contractuel' : 'Rémunération variable selon le barème contractuel'} : ${minorToDecimal(effectiveAmount).replace('.', ',')} ${grid.currency}`, { size: 10.5, bold: true, gap: 1.5 });
-  } else {
-    paragraph('Rémunération variable : montant à arrêter par la Direction.', { size: 9.5, gap: 1.5 });
-  }
+  const payLabel = grid.rate.kind === 'cap' ? 'Plafond contractuel' : 'Barème contractuel';
+  const payValue = effectiveAmount !== null
+    ? `${minorToDecimal(effectiveAmount).replace('.', ',')} ${report.currency ?? grid.currency}`
+    : 'à arrêter par la Direction';
+  ensure(26);
+  pdf.setFillColor(...hexToRgb(RH_PALETTE.wash)); pdf.setDrawColor(...hexToRgb(RH_PALETTE.line));
+  pdf.roundedRect(margin, y, usable, 19, 2, 2, 'FD');
+  pdf.setFillColor(...hexToRgb(RH_PALETTE.red)); pdf.rect(margin, y, 1.4, 19, 'F');
+  const half = usable / 2;
+  pdf.setFont(RH_FONTS.pdfText, 'bold'); pdf.setFontSize(6.2); pdf.setTextColor(...hexToRgb(RH_PALETTE.muted));
+  pdf.text('NOTE TOTALE', margin + 6, y + 5.5);
+  pdf.text('RÉMUNÉRATION', margin + half + 4, y + 5.5);
+  pdf.setFont(RH_FONTS.pdfDisplay, 'bold'); pdf.setFontSize(15); pdf.setTextColor(...hexToRgb(RH_PALETTE.ink));
+  pdf.text(effectiveTotal !== null ? `${effectiveTotal} / ${totalMax}` : 'Non arrêtée', margin + 6, y + 12.5);
+  pdf.setTextColor(...hexToRgb(RH_PALETTE.red));
+  pdf.text(pdfText(payValue), margin + half + 4, y + 12.5);
+  pdf.setFont(RH_FONTS.pdfText, 'normal'); pdf.setFontSize(6.4); pdf.setTextColor(...hexToRgb(RH_PALETTE.muted));
+  pdf.text(payLabel, margin + half + 4, y + 16.5);
+  if (effectiveAmount === null) pdf.text('Montant à arrêter par la Direction.', margin + 6, y + 16.5);
+  y += 24;
   }
   y += 2;
-  paragraph('Le paiement est traité séparément par le service Finance. Ce rapport s\'appuie sur les enregistrements de Wab-Redaction ; en cas d\'erreur ou d\'omission, vous pouvez formuler une contestation depuis votre espace RH (rubrique Contestations) dans un délai de cinq jours ouvrables suivant sa remise.', { size: 8, color: [95, 95, 105] });
+  paragraph('Le paiement est traité séparément par le service Finance. En cas d’erreur ou d’omission, la contestation se fait dans l’espace RH, rubrique Contestations, dans les cinq jours ouvrables suivant la remise.', { size: 7.8, color: hexToRgb(RH_PALETTE.muted) });
 
   const { sha256, sealed } = reportPdfProof(report);
   const pages = pdf.getNumberOfPages();
   for (let page = 1; page <= pages; page++) {
-    pdf.setPage(page); pdf.setFont('helvetica', 'normal'); pdf.setTextColor(130); pdf.setFontSize(7);
-    pdf.text(`Rapport ${report.month} · Page ${page}/${pages}`, width - margin, 292, { align: 'right' });
+    pdf.setPage(page); pdf.setFont(RH_FONTS.pdfText, 'normal'); pdf.setTextColor(...hexToRgb(RH_PALETTE.muted)); pdf.setFontSize(6.8);
+    pdf.text(`Page ${page}/${pages}`, width - margin, 291, { align: 'right' });
     if (sealed) {
       pdf.setTextColor(150); pdf.setFontSize(5.5);
-      pdf.text(`${PDF_PROOF_PREFIX}${sha256}`, margin, 292);
+      pdf.text(`${PDF_PROOF_PREFIX}${sha256}`, margin, 291);
     }
   }
   return pdf.output('blob');

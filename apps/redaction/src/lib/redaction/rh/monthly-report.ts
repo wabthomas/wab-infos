@@ -571,6 +571,7 @@ export interface MonthlyReportRecord {
   validatedAt: string | null;
   sentTo: string | null;
   sentAt: string | null;
+  sentBy: string | null;
   documentProof: DocumentProof | null;
   remunerationId: string | null;
   remunerationAction: 'created' | 'updated' | 'skipped_validated' | 'none' | null;

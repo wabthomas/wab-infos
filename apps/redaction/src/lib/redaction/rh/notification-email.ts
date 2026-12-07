@@ -5,7 +5,7 @@ import { loadRhEmailBrand, renderRhNotificationEmail } from './email-template';
 import { db } from './database';
 import type { RhNotificationContent } from './notifications';
 
-type NotificationPayload = Pick<RhNotificationContent, 'title' | 'body' | 'url'> & Partial<Pick<RhNotificationContent, 'subject' | 'ctaLabel' | 'audience'>> & { greetingName?: string };
+type NotificationPayload = Pick<RhNotificationContent, 'title' | 'body' | 'url'> & Partial<Pick<RhNotificationContent, 'subject' | 'ctaLabel' | 'audience'>> & { greetingName?: string; sections?: Array<{ label: string; value: string }>; footnote?: string; eyebrow?: string };
 
 function absoluteUrl(path: string): string {
   const base = (process.env.REDACTION_APP_URL || process.env.NEXT_PUBLIC_REDACTION_URL || 'https://app.wab-infos.com').replace(/\/$/, '');
@@ -44,6 +44,9 @@ async function build(payload: NotificationPayload) {
     greetingName: payload.greetingName,
     ctaLabel: payload.ctaLabel,
     audience: payload.audience,
+    sections: payload.sections,
+    footnote: payload.footnote,
+    eyebrow: payload.eyebrow,
   });
 }
 

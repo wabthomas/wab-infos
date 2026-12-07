@@ -86,14 +86,14 @@ export function Reports({ today }: { today: string }) {
         for (let page = 1; page <= totalPages; page++) { pdf.setPage(page); pdf.setTextColor(130); pdf.setFontSize(7); pdf.text(`Lignes : ${data.rows.length} · Page ${page}/${totalPages}`, pageWidth - margin, pageHeight - 6, { align: 'right' }); }
         setBrowserLink(await saveReportPdf(pdf.output('blob'), `rh-${type}-${start || today}.pdf`));
       }
-      setMessage(`Rapport ${format.toUpperCase()} généré. Conservez le fichier dans un emplacement sécurisé.`);
+      setMessage(`Rapport ${format.toUpperCase()} généré.`);
     } catch (err) { setError(err instanceof Error ? err.message : 'Export impossible.'); }
     finally { setBusy(false); }
   }
   return <section className="space-y-5 rounded-2xl border border-border bg-card p-5 sm:p-6">
     <div className="flex items-start gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/[0.07] text-primary"><FileSpreadsheet className="h-5 w-5" /></span>
-      <div><h3 className="font-semibold">Exporter un rapport</h3><p className="mt-1 text-sm leading-6 text-muted-foreground">Téléchargez ou imprimez un rapport RH en CSV ou en PDF. Chaque génération est journalisée.</p></div></div>
-    <div className="flex gap-3 rounded-xl bg-amber-500/[0.08] p-4"><LockKeyhole className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" /><p className="text-xs leading-5 text-muted-foreground">Ces fichiers contiennent des informations personnelles. Chaque export est journalisé. Les rémunérations, références de paiement et descriptions d’activité sont exclus.</p></div>
+      <div><h3 className="font-semibold">Exporter un rapport</h3><p className="mt-1 text-sm leading-6 text-muted-foreground">Export CSV ou PDF des données RH, sur une période donnée.</p></div></div>
+    <div className="flex gap-3 rounded-xl bg-amber-500/[0.08] p-4"><LockKeyhole className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" /><p className="text-xs leading-5 text-muted-foreground">Fichiers nominatifs, journalisés. Rémunérations, références de paiement et descriptions d’activité sont exclus.</p></div>
     <BrowserDocumentLink url={browserLink}/>
     {error && <p role="alert" className="rounded-xl bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}{message && <p role="status" className="text-sm text-primary">{message}</p>}
     <form onSubmit={submit} className="space-y-4">
@@ -105,7 +105,7 @@ export function Reports({ today }: { today: string }) {
         <select value={format} onChange={(e) => setFormat(e.target.value as ReportFormat)} disabled={busy} className="mt-1.5 block w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm"><option value="csv">CSV (tableur)</option><option value="pdf">PDF (imprimable)</option></select>
       </label></div>
       {type !== 'collaborateurs' && <div className="grid gap-4 sm:grid-cols-2"><label className="block text-sm font-medium">Du<input type="date" min="1900-01-01" required value={start} onChange={(e) => setStart(e.target.value)} disabled={busy} className="mt-1.5 block w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm" /></label><label className="block text-sm font-medium">Au<input type="date" min={start || '1900-01-01'} required value={end} onChange={(e) => setEnd(e.target.value)} disabled={busy} className="mt-1.5 block w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm" /></label></div>}
-      <p className="text-xs leading-5 text-muted-foreground">Les absences qui chevauchent la période sont incluses. Les prestations sont les relevés enregistrés, pas les déclarations en attente. Maximum 5 000 lignes par export ; filtrez par équipe ou réduisez la période si nécessaire.</p>
+      <p className="text-xs leading-5 text-muted-foreground">Absences chevauchant la période incluses ; prestations enregistrées uniquement. 5 000 lignes maximum par export.</p>
       <button type="submit" disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"><Download className="h-4 w-4" />{busy ? 'Préparation…' : format === 'pdf' ? 'Télécharger le PDF' : 'Télécharger le CSV'}</button>
     </form>
   </section>;
