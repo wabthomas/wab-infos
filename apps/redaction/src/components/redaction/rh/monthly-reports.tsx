@@ -235,14 +235,11 @@ export function MonthlyReports({ today }: { today: string }) {
       <div className="relative flex items-start gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/[0.14] text-white"><Sparkles className="h-5 w-5" /></span>
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/70">Suivi mensuel</p>
-          <h3 className="mt-0.5 font-display text-lg font-bold">Rapport mensuel et rémunération</h3>
-          <p className="mt-1 text-xs leading-5 text-white/75">L’assistant analyse les activités du mois, rédige le rapport et estime la rémunération selon le contrat. Vous relisez, saisissez les notes, validez, puis envoyez le rapport au collaborateur.</p>
+          <h3 className="font-display text-lg font-bold">Rapport mensuel et rémunération</h3>
+          <p className="mt-1 text-xs leading-5 text-white/75">Analysez le mois, saisissez les notes, validez, puis envoyez le rapport au collaborateur.</p>
         </div>
       </div>
     </div>
-    <div className="flex gap-3 rounded-xl bg-amber-500/[0.08] p-4"><AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
-      <p className="text-xs leading-5 text-muted-foreground">Les propositions de l’IA sont indicatives. Seules les notes saisies et justifiées par un responsable sont retenues ; le total et le montant sont recalculés par l’application selon le barème du contrat. Aucune retenue ni sanction n’est appliquée automatiquement, et le paiement reste traité séparément par Finance.</p></div>
     <BrowserDocumentLink url={browserLink} />
     {error && <p role="alert" className="rounded-xl bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
     {message && <p role="status" className="text-sm text-primary">{message}</p>}
