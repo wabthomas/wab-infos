@@ -25,6 +25,10 @@ export function RhChat() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [people, setPeople] = useState<Person[]>([]);
   const [currentId, setCurrentId] = useState('');
+  const [superAdmin, setSuperAdmin] = useState(false);
+  const [targets, setTargets] = useState<Person[]>([]);
+  const [actingAs, setActingAs] = useState<string | null>(null);
+  const [switching, setSwitching] = useState(false);
   const [room, setRoom] = useState('');
   const [mobileView, setMobileView] = useState<'list' | 'conversation'>('list');
   const [mobileTab, setMobileTab] = useState<'discussions' | 'forum' | 'contacts' | 'settings'>('discussions');
@@ -71,6 +75,9 @@ export function RhChat() {
       setRooms(data.rooms ?? []);
       setPeople(data.people ?? []);
       setCurrentId(data.currentId ?? '');
+      setSuperAdmin(data.superAdmin === true);
+      setTargets(data.targets ?? []);
+      setActingAs(data.actingAs ?? null);
       setRoom(current => current || data.rooms?.[0]?.id || '');
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Chat indisponible.'); }
   }, [setError]);
@@ -136,6 +143,17 @@ export function RhChat() {
   }, []);
 
   function switchRoom(id: string) { if (id) { setRoom(id); setMobileView('conversation'); } }
+  async function switchIdentity(id: string) {
+    setSwitching(true); setError('');
+    try {
+      const response = await fetchRedaction(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'switch_identity', collaboratorId: id || null }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Compte indisponible.');
+      setRoom(''); setMessages([]); setOnline([]); setReply(null);
+      await loadRooms();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Compte indisponible.'); }
+    finally { setSwitching(false); }
+  }
   async function openContact() {
     if (!room || rooms.find(item => item.id === room)?.kind !== 'private') return;
     const requestedRoom = room;
@@ -241,6 +259,7 @@ export function RhChat() {
     <div className="grid h-[var(--rh-chat-height)] min-h-0 md:h-[min(75vh,820px)] md:min-h-[520px] md:grid-cols-[16rem_minmax(0,1fr)]" style={{ '--rh-chat-height': chatHeight } as React.CSSProperties}>
       <aside aria-label="Conversations" className="hidden min-h-0 flex-col border-r border-border bg-muted/20 p-3 md:flex">
         <h2 className="mb-3 flex items-center gap-2 px-2 text-sm font-bold"><MessageCircle className="h-4 w-4 text-primary" />Conversations</h2>
+        {superAdmin && targets.length > 0 && <select aria-label="Compte du chat" value={actingAs ?? ''} disabled={switching} onChange={event => void switchIdentity(event.target.value)} className="mb-2 block min-h-10 w-full rounded-xl border border-border bg-background px-2 text-sm text-foreground disabled:opacity-60"><option value="">Mon compte</option>{targets.map(target => <option key={target.id} value={target.id}>{target.firstName} {target.lastName}</option>)}</select>}
         {group && <button type="button" onClick={() => switchRoom(group.id)} aria-current={room === group.id ? 'page' : undefined} className={`mb-1 flex min-h-11 items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold ${room === group.id ? 'bg-primary/10 text-primary' : 'hover:bg-muted'}`}><Users className="h-4 w-4" />{group.title}</button>}
         <label className="mt-2 text-xs font-semibold text-muted-foreground">Nouvelle discussion
           <select aria-label="Nouvelle discussion privée" disabled={creating} value="" onChange={event => void newPrivate(event.target.value)} className="mt-1 block min-h-10 w-full rounded-xl border border-border bg-background px-2 text-sm text-foreground"><option value="">Choisir un collègue…</option>{people.map(person => <option key={person.id} value={person.id}>{person.firstName} {person.lastName}</option>)}</select>
@@ -251,6 +270,7 @@ export function RhChat() {
         <div className="shrink-0 border-b border-border px-4 py-4">
           <h2 className="text-xl font-bold tracking-tight">{mobileTab === 'settings' ? 'Paramètres' : mobileTab === 'contacts' ? 'Contacts' : 'Discussions'}</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">{mobileTab === 'settings' ? 'Préférences de votre chat RH' : 'Votre équipe, au même endroit'}</p>
+          {superAdmin && targets.length > 0 && mobileTab !== 'settings' && <select aria-label="Compte du chat" value={actingAs ?? ''} disabled={switching} onChange={event => void switchIdentity(event.target.value)} className="mt-3 block min-h-10 w-full rounded-xl border border-border bg-background px-2 text-sm text-foreground disabled:opacity-60"><option value="">Mon compte</option>{targets.map(target => <option key={target.id} value={target.id}>{target.firstName} {target.lastName}</option>)}</select>}
         </div>
         {mobileTab === 'settings' ? <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
           <button type="button" onClick={() => setThemeOpen(true)} className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left text-sm font-semibold"><Palette className="h-5 w-5 text-[#c41e3a] dark:text-rose-400" />Thème de la discussion<span className="ml-auto text-xs text-muted-foreground">{theme === 'classic' ? 'Classique' : theme === 'sand' ? 'Sable' : 'Nuit'}</span></button>

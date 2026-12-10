@@ -1,5 +1,5 @@
-import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
-import { getMyCollaborator, db } from '@/lib/redaction/rh/database';
+import { resolveChatIdentity } from '@/lib/redaction/rh/chat-identity';
+import { db } from '@/lib/redaction/rh/database';
 import { handleError, json } from '@/lib/redaction/rh/api';
 import { getRhFlags } from '@/lib/redaction/rh/flags';
 
@@ -9,8 +9,8 @@ export const dynamic = 'force-dynamic';
  * Sans la migration des accusés de lecture, aucun faux nombre « non lu » n'est affiché. */
 export async function GET() {
   try {
-    const principal = await requireRhPrincipal();
-    const person = await getMyCollaborator(principal);
+    const identity = await resolveChatIdentity();
+    const person = identity.person;
     if (!person) return json({ error: 'Dossier RH indisponible.' }, 403);
     if (!(await getRhFlags()).chatEnabled) return json({ error: 'Chat RH désactivé.' }, 503);
     const available = await db().query("SELECT to_regclass('redaction_rh.chat_room_reads') IS NOT NULL AS ready");
