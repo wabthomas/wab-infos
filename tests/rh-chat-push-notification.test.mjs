@@ -218,6 +218,8 @@ test('push chat : données seules pour le rendu natif, bannière pour le reste',
 test('APK : FcmService dessine un fil de discussion (photo ronde, groupe, un fil par conversation)', async () => {
   const service = await read('apps/reader-android/android/app/src/withFcm/java/com/wabinfos/app/FcmService.java');
   assert.match(service, /new NotificationCompat\.MessagingStyle\(/);
+  // Canal dédié : l'utilisateur peut couper ou garder le son des messages séparément.
+  assert.match(service, /new NotificationCompat\.Builder\(this, WabInfosApp\.CHAT_CHANNEL_ID\)/);
   assert.match(service, /setConversationTitle\(group \? title : null\)/);
   assert.match(service, /IconCompat\.createWithBitmap\(circleCrop\(photo\)\)/);
   // Messages de la même conversation empilés sous un identifiant stable.
@@ -229,4 +231,10 @@ test('APK : FcmService dessine un fil de discussion (photo ronde, groupe, un fil
   // Ouverture au clic sur la conversation transmise.
   assert.match(service, /pendingIntent|chatIntent\(url, conversation\)/);
   assert.match(service, /intent\.putExtra\("open_url", url\)/);
+
+  const app = await read('apps/reader-android/android/app/src/main/java/com/wabinfos/app/WabInfosApp.java');
+  assert.match(app, /public static final String CHAT_CHANNEL_ID = "wabredaction_chat";/);
+  assert.match(app, /if \(isRedactionApp\(this\)\) \{\s*createChatNotificationChannel\(\);/);
+  // Les abonnements aux sujets lecteurs ne sont pas créés dans l'APK Rédaction.
+  assert.match(app, /\} else \{\s*WabInfosFcmInit\.subscribeToDefaultTopics\(\);/);
 });

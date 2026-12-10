@@ -150,7 +150,7 @@ public class FcmService extends FirebaseMessagingService {
         }
 
         NotificationCompat.Builder builder =
-                new NotificationCompat.Builder(this, WabInfosApp.CHANNEL_ID)
+                new NotificationCompat.Builder(this, WabInfosApp.CHAT_CHANNEL_ID)
                         .setSmallIcon(R.mipmap.ic_launcher)
                         .setColor(Color.parseColor("#0f0f14"))
                         .setStyle(style)
