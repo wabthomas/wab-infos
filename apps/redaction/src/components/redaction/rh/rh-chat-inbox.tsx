@@ -9,6 +9,7 @@ import { RichMessage, UnreadBadge, type LinkPreviewData } from './chat-whatsapp'
 type Thread = {
   id: string;
   title: string;
+  kind?: 'group' | 'private';
   lastMessageAt: string | null;
   lastBody: string | null;
   unread?: number;
@@ -40,6 +41,8 @@ export function RhChatInbox() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useRhNotice('error');
   const [previews, setPreviews] = useState<Record<string, LinkPreviewData | null>>({});
+  const [people, setPeople] = useState<Array<{ id: string; firstName: string; lastName: string }>>([]);
+  const [starting, setStarting] = useState(false);
   const requested = useRef(new Set<string>());
   const bottom = useRef<HTMLDivElement>(null);
   const roomRef = useRef(room);
@@ -79,6 +82,26 @@ export function RhChatInbox() {
     const timer = window.setInterval(() => void loadThreads(), 20_000);
     return () => window.clearInterval(timer);
   }, [loadThreads]);
+
+  // Collaborateurs joignables : permet de démarrer une discussion depuis la boîte RH.
+  useEffect(() => {
+    void fetchRedaction('/api/redaction/rh/collaborateurs', { cache: 'no-store' })
+      .then(async response => { if (!response.ok) return; const data = await response.json(); setPeople((data.collaborators ?? []).filter((item: { archived?: boolean }) => !item.archived)); })
+      .catch(() => undefined);
+  }, []);
+
+  async function startWith(collaboratorId: string) {
+    if (!collaboratorId) return;
+    setStarting(true); setError('');
+    try {
+      const response = await fetchRedaction('/api/redaction/rh/mon-espace/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'private_room', collaboratorId }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Discussion impossible.');
+      await loadThreads();
+      if (data.room?.id) setRoom(data.room.id);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Discussion impossible.'); }
+    finally { setStarting(false); }
+  }
 
   useEffect(() => {
     setMessages([]);
@@ -128,6 +151,9 @@ export function RhChatInbox() {
         <p className="text-sm font-bold">Boîte RH</p>
         <p className="mt-0.5 text-xs text-muted-foreground">{threads.length} demande{threads.length > 1 ? 's' : ''} reçue{threads.length > 1 ? 's' : ''}</p>
       </div>
+      {people.length > 0 && <label className="block border-b border-border px-4 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Nouvelle discussion
+        <select aria-label="Écrire à un collaborateur" disabled={starting} value="" onChange={event => void startWith(event.target.value)} className="mt-1 block min-h-10 w-full rounded-xl border border-border bg-background px-2 text-sm font-normal normal-case tracking-normal text-foreground disabled:opacity-60"><option value="">Choisir un collaborateur…</option>{people.map(person => <option key={person.id} value={person.id}>{person.firstName} {person.lastName}</option>)}</select>
+      </label>}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {loading && <p className="px-4 py-4 text-sm text-muted-foreground">Chargement…</p>}
         {!loading && !threads.length && <p className="px-4 py-4 text-sm text-muted-foreground">Aucun message adressé au RH pour le moment.</p>}

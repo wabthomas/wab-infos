@@ -4,13 +4,14 @@
  * Module CV — champs d'une entrée de section (dates, titre, lieu, lien, niveau) + éditeur TipTap limité.
  * Aucun fait inventé par l'application ou l'IA : l'utilisateur écrit, l'IA ne propose qu'à la demande.
  */
+import { useEffect } from 'react';
 import { Link2, Trash2, X } from 'lucide-react';
 import { BubbleMenu, EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
 import Link from '@tiptap/extension-link';
 import { CV_AI_ACTION_LABELS, type CvAiAction } from '@/lib/redaction/rh/cv-ai-prompt';
-import type { CvEntry } from '@/lib/redaction/rh/cv';
+import { CV_SECTION_SHAPES, type CvEntry, type CvSectionKind } from '@/lib/redaction/rh/cv';
 
 export function CvField({ label, value, onChange, type = 'text', maxLength, placeholder }: {
   label: string; value: string; onChange: (value: string) => void; type?: 'text' | 'date' | 'email' | 'url'; maxLength?: number; placeholder?: string;
@@ -18,7 +19,7 @@ export function CvField({ label, value, onChange, type = 'text', maxLength, plac
   return (
     <label className="block text-xs">
       <span className="font-semibold text-muted-foreground">{label}</span>
-      <input type={type} value={value} maxLength={maxLength} placeholder={placeholder} disabled={type === 'date'}
+      <input type={type} value={value} maxLength={maxLength} placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
         className="mt-0.5 block w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-sm" />
     </label>
@@ -45,7 +46,15 @@ export function CvRichTextEditor({ value, onChange, placeholder, disabled }: {
         'aria-label': placeholder ?? 'Texte de la section',
       },
     },
-  }, [value === undefined ? '' : value]);
+  }, []);
+
+  useEffect(() => {
+    if (!editor) return;
+    editor.setEditable(!disabled);
+    const next = value || '';
+    if (!next && editor.isEmpty) return;
+    if (next !== editor.getHTML()) editor.commands.setContent(next, false);
+  }, [editor, value, disabled]);
 
   if (!editor) return <div className="min-h-[3.5rem] rounded-xl border border-border bg-muted/40" />;
 
@@ -88,13 +97,37 @@ export interface CvEntryFieldsProps {
   onAi?: (action: CvAiAction, text: string) => Promise<string | null>;
   aiEnabled: boolean;
 }
-export function CvEntryFields({ entry, kind, onChange, onRemove, onAi, aiEnabled }: CvEntryFieldsProps) {
-  const hasText = kind !== 'langues' && kind !== 'contact';
-  const isEducation = kind === 'formation';
+export function CvEntryFields({ entry, kind, language, onChange, onRemove, onAi, aiEnabled }: CvEntryFieldsProps) {
+  const shape = CV_SECTION_SHAPES[kind as CvSectionKind] ?? CV_SECTION_SHAPES.personnalisee;
+  const singleDate = kind === 'certificats' || kind === 'realisations';
+  const titleLabel = ({
+    experience: 'Poste occupé', formation: 'Diplôme ou formation', langues: 'Langue', competences: 'Compétence',
+    references: 'Nom et prénom', certificats: 'Certificat obtenu', realisations: 'Réalisation ou publication',
+    projets: 'Projet', benevolat: 'Rôle / mission', interets: 'Centre d’intérêt', liens: 'Libellé du lien',
+    personnalisee: 'Intitulé', profil: 'Intitulé',
+  } as Record<string, string>)[kind] ?? 'Intitulé';
+  const subtitleLabel = ({
+    experience: 'Entreprise', formation: 'Établissement', references: 'Fonction et organisation',
+    certificats: 'Organisme émetteur', realisations: 'Contexte / média', projets: 'Rôle ou contexte',
+    benevolat: 'Organisation', personnalisee: 'Sous-titre',
+  } as Record<string, string>)[kind] ?? 'Complément';
+  const textPlaceholder = ({
+    profil: 'Présentez en quelques lignes votre parcours, vos spécialités et vos objectifs.',
+    experience: 'Missions, réalisations, résultats mesurables…',
+    formation: 'Mention, options, travaux marquants…',
+    certificats: 'Précisions utiles sur la certification…',
+    realisations: 'Décrivez la réalisation, le média et votre contribution…',
+    projets: 'Objectif, votre rôle et les résultats du projet…',
+    benevolat: 'Missions et impact de votre engagement…',
+    interets: 'Quelques mots sur cet intérêt…',
+    references: 'Précisions de contact ou de disponibilité…',
+    personnalisee: 'Contenu de la rubrique…',
+  } as Record<string, string>)[kind] ?? 'Décrivez cette rubrique…';
+  const hasText = Boolean(shape.text);
   return (
     <div className="space-y-2 rounded-xl border border-border bg-card p-3">
       <div className="flex items-start justify-between gap-2">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Entrée {entry.title.trim() || '—'}</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{entry.title.trim() || 'Nouvelle entrée'}</p>
         <div className="flex gap-1">
           <button type="button" aria-label="Masquer cette entrée (non imprimée)" title="Masquer sans supprimer" disabled={entry.visible === false}
             onClick={() => onChange({ visible: false })} className="rounded-lg border border-border p-1.5 text-muted-foreground disabled:opacity-30"><X className="h-3.5 w-3.5" /></button>
@@ -103,22 +136,28 @@ export function CvEntryFields({ entry, kind, onChange, onRemove, onAi, aiEnabled
         </div>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
-        <CvField label={isEducation ? 'Diplôme ou formation' : kind === 'langues' ? 'Langue' : 'Poste / intitulé'} value={entry.title} maxLength={120} onChange={(title) => onChange({ title })} />
-        <CvField label={isEducation ? 'Établissement' : kind === 'langues' ? 'Pays (facultatif)' : 'Employeur / structure'} value={entry.subtitle} maxLength={150} onChange={(subtitle) => onChange({ subtitle })} />
-        {kind !== 'langues' && kind !== 'contact' && <>
-          <CvField label="Du" type="date" value={entry.start} onChange={(start) => onChange({ start })} />
-          <CvField label="Au" type="date" value={entry.current ? '' : entry.end} onChange={(end) => onChange({ end })} />
+        {shape.title ? <CvField label={titleLabel} value={entry.title} maxLength={160} onChange={(title) => onChange({ title })} /> : null}
+        {shape.subtitle ? <CvField label={subtitleLabel} value={entry.subtitle} maxLength={160} onChange={(subtitle) => onChange({ subtitle })} /> : null}
+        {shape.dates ? (singleDate ? (
+          <CvField label={kind === 'certificats' ? 'Date d’obtention' : 'Date'} type="date" value={entry.start} onChange={(start) => onChange({ start })} />
+        ) : (
+          <>
+            <CvField label="Début" type="date" value={entry.start} onChange={(start) => onChange({ start })} />
+            <CvField label="Fin" type="date" value={entry.current ? '' : entry.end} onChange={(end) => onChange({ end })} />
+          </>
+        )) : null}
+        {shape.current && !singleDate ? (
           <label className="flex items-center gap-2 text-xs sm:col-span-2">
             <input type="checkbox" checked={entry.current} onChange={(event) => onChange({ current: event.target.checked })} />
             <span>En cours</span>
           </label>
-        </>}
-        {kind !== 'langues' && <CvField label="Lieu (facultatif)" value={entry.location} maxLength={120} onChange={(location) => onChange({ location })} />}
-        {isEducation && <CvField label="Niveau ou mention (facultatif)" value={entry.level} maxLength={120} onChange={(level) => onChange({ level })} />}
-        {kind !== 'langues' && kind !== 'contact' && <CvField label="Lien (facultatif, https:// ou mailto:)" type="url" value={entry.link} maxLength={400} placeholder="https://…" onChange={(link) => onChange({ link })} />}
+        ) : null}
+        {shape.location ? <CvField label="Lieu (facultatif)" value={entry.location} maxLength={120} onChange={(location) => onChange({ location })} /> : null}
+        {shape.level ? <CvField label={kind === 'langues' ? 'Niveau (A1–C2, courant…)' : 'Niveau (facultatif)'} value={entry.level} maxLength={60} onChange={(level) => onChange({ level })} /> : null}
+        {shape.link ? <CvField label={shape.link === 'contact' ? 'Contact (mailto:… ou https://…)' : 'Lien (https://…)'} type={shape.link === 'url' ? 'url' : 'text'} value={entry.link} maxLength={400} placeholder={shape.link === 'url' ? 'https://…' : 'mailto:nom@exemple.com'} onChange={(link) => onChange({ link })} /> : null}
       </div>
       {hasText && <div className="space-y-1.5">
-        <CvRichTextEditor value={entry.text} placeholder="Décrivez vos missions, réalisations…" onChange={(text) => onChange({ text })} />
+        <CvRichTextEditor value={entry.text} placeholder={textPlaceholder} onChange={(text) => onChange({ text })} />
         {onAi && <div className="flex flex-wrap gap-1.5">
           {(['ameliorer', 'corriger', 'raccourcir', 'traduire'] as CvAiAction[]).map((action) => (
             <button key={action} type="button" disabled={!aiEnabled || !entry.text.trim()}

@@ -87,7 +87,7 @@ export function buildMyAccountGroups({ flags, rhOnly, hasPerson = true, canManag
 }
 
 /** Gestion RH (/rh/plus) : rubriques filtrées par droits et drapeaux. */
-export function buildAdminAccountGroups({ flags, capabilities, rhOnly, hasPerson }: { flags: RhFlags; capabilities: RhCapabilities; rhOnly: boolean; hasPerson: boolean }): AccountGroup[] {
+export function buildAdminAccountGroups({ flags, capabilities, rhOnly, hasPerson, isSuperAdmin = false }: { flags: RhFlags; capabilities: RhCapabilities; rhOnly: boolean; hasPerson: boolean; isSuperAdmin?: boolean }): AccountGroup[] {
   const hr = capabilities.hrManage && flags.rhEnabled;
   const finance = capabilities.financeRead && flags.financeEnabled;
   const admin = capabilities.accessManage;
@@ -102,6 +102,7 @@ export function buildAdminAccountGroups({ flags, capabilities, rhOnly, hasPerson
     ] },
     buildPreferencesGroup({ flags, hasPerson }),
     { title: 'Équipe et suivi', items: [
+      ...when(flags.chatEnabled && isSuperAdmin, { href: '/mon-rh/chat', label: 'Chat RH', icon: 'chat', tone: 'rose' }),
       { href: '/rh', label: 'Vue d’ensemble', text: 'Indicateurs RH du jour', icon: 'dashboard', tone: 'blue' },
       ...when(capabilities.teamRead && flags.rhEnabled, { href: '/rh/equipe', label: 'Collaborateurs', text: 'Dossiers et comptes liés', icon: 'users', tone: 'violet' }),
       ...when(hr, { href: '/rh/prestations', label: 'Prestations', text: 'Déclarations et journées', icon: 'clipboard', tone: 'sky' }),

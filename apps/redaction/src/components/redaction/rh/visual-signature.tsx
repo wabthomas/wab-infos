@@ -11,12 +11,14 @@ export function VisualSignature({ onChange, disabled }: { onChange: (png: string
     return { x:(event.clientX-bounds.left)*event.currentTarget.width/bounds.width, y:(event.clientY-bounds.top)*event.currentTarget.height/bounds.height };
   }
   function start(event: React.PointerEvent<HTMLCanvasElement>) {
+    event.preventDefault();
     if (disabled || (event.pointerType==='mouse' && event.button!==0)) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     const ctx=canvas.current?.getContext('2d');if(!ctx)return;
     const p=point(event);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x+.2,p.y+.2);ctx.strokeStyle='#1c2635';ctx.lineWidth=3;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();drawing.current=true;setHasInk(true);
   }
   function move(event: React.PointerEvent<HTMLCanvasElement>) {
+    event.preventDefault();
     if(!drawing.current || disabled)return;
     const ctx=canvas.current?.getContext('2d');if(!ctx)return;
     const p=point(event);ctx.lineTo(p.x,p.y);ctx.stroke();
@@ -49,5 +51,5 @@ export function VisualSignature({ onChange, disabled }: { onChange: (png: string
     const el=canvas.current;if(el)el.getContext('2d')?.clearRect(0,0,el.width,el.height);
     setHasInk(false);onChange(null);
   }
-  return <div><p className="font-semibold">Dessinez ou insérez votre signature dans le cadre :</p><canvas ref={canvas} width={560} height={160} role="img" aria-label="Zone de signature manuscrite, tactile ou à la souris" onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish} className="mt-2 h-40 w-full touch-none rounded-lg border border-amber-600 bg-white" style={{cursor:disabled?'not-allowed':'crosshair'}}/><label className="mt-2 block text-xs font-medium">Importer une image de signature (PNG ou JPEG, 200 Ko maximum)<input type="file" accept="image/png,image/jpeg" disabled={disabled} onChange={e=>{upload(e.target.files?.[0]);e.target.value='';}} className="mt-1 block w-full text-xs" /></label><button type="button" disabled={disabled||!hasInk} onClick={clear} className="mt-1 rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50">Effacer la signature</button></div>;
+  return <div className="overscroll-contain" style={{ overscrollBehavior: 'contain' }}><p className="font-semibold">Dessinez ou insérez votre signature dans le cadre :</p><canvas ref={canvas} width={560} height={160} role="img" aria-label="Zone de signature manuscrite, tactile ou à la souris" onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish} className="mt-2 h-40 w-full touch-none rounded-lg border border-amber-600 bg-white" style={{cursor:disabled?'not-allowed':'crosshair'}}/><label className="mt-2 block text-xs font-medium">Importer une image de signature (PNG ou JPEG, 200 Ko maximum)<input type="file" accept="image/png,image/jpeg" disabled={disabled} onChange={e=>{upload(e.target.files?.[0]);e.target.value='';}} className="mt-1 block w-full text-xs" /></label><button type="button" disabled={disabled||!hasInk} onClick={clear} className="mt-1 rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50">Effacer la signature</button></div>;
 }

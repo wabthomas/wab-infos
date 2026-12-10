@@ -1,6 +1,6 @@
 import { getRhCapabilities } from '@/lib/redaction/rh/authorization';
-import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
-import { db, getMyCollaborator } from '@/lib/redaction/rh/database';
+import { resolveChatIdentity } from '@/lib/redaction/rh/chat-identity';
+import { db } from '@/lib/redaction/rh/database';
 import { handleError, json, readBody, validOrigin } from '@/lib/redaction/rh/api';
 import { getRhFlags } from '@/lib/redaction/rh/flags';
 import { pushRhChatMessage } from '@/lib/redaction/rh/chat-push';
@@ -15,7 +15,7 @@ export async function GET(request: Request) {
   try {
     const capabilities = await getRhCapabilities();
     if (!capabilities.teamRead) return json({ error: 'Accès RH refusé.' }, 403);
-    const person = await getMyCollaborator(await requireRhPrincipal());
+    const person = (await resolveChatIdentity()).person;
     if (!person) return json({ error: 'Dossier RH indisponible.' }, 403);
     if (!(await getRhFlags()).chatEnabled) return json({ error: 'Chat RH désactivé.' }, 503);
     await purgeEphemeralChat();
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
   try {
     const capabilities = await getRhCapabilities();
     if (!capabilities.teamRead) return json({ error: 'Accès RH refusé.' }, 403);
-    const person = await getMyCollaborator(await requireRhPrincipal());
+    const person = (await resolveChatIdentity()).person;
     if (!person) return json({ error: 'Dossier RH indisponible.' }, 403);
     if (!(await getRhFlags()).chatEnabled) return json({ error: 'Chat RH désactivé.' }, 503);
     if (!validOrigin(request)) return json({ error: 'Origine non autorisée.' }, 403);

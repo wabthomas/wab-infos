@@ -22,12 +22,12 @@ export function sessionCookies(
 
 export async function readSessionToken(): Promise<string | null> {
   const jar = await cookies();
-  return jar.get(REDACTION_COOKIE)?.value ?? jar.get(`__Host-${REDACTION_COOKIE}`)?.value ?? null;
+  return jar.get(`__Host-${REDACTION_COOKIE}`)?.value ?? jar.get(REDACTION_COOKIE)?.value ?? null;
 }
 
 export async function readRememberCookie(): Promise<string | undefined> {
   const jar = await cookies();
   return (
-    jar.get(REDACTION_REMEMBER_COOKIE)?.value ?? jar.get(`__Host-${REDACTION_REMEMBER_COOKIE}`)?.value
+    jar.get(`__Host-${REDACTION_REMEMBER_COOKIE}`)?.value ?? jar.get(REDACTION_REMEMBER_COOKIE)?.value
   );
 }

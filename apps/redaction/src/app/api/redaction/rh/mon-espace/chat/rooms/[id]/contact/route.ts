@@ -1,5 +1,5 @@
-import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
-import { getMyCollaborator, db } from '@/lib/redaction/rh/database';
+import { resolveChatIdentity } from '@/lib/redaction/rh/chat-identity';
+import { db } from '@/lib/redaction/rh/database';
 import { handleError, json } from '@/lib/redaction/rh/api';
 import { getRhFlags } from '@/lib/redaction/rh/flags';
 
@@ -8,8 +8,8 @@ const uuid = (value: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.t
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const principal = await requireRhPrincipal();
-    const person = await getMyCollaborator(principal);
+    const identity = await resolveChatIdentity();
+    const person = identity.person;
     if (!person || !(await getRhFlags()).chatEnabled) return json({ error: 'Chat indisponible.' }, 403);
     const { id } = await params;
     if (!uuid(id)) return json({ error: 'Conversation introuvable.' }, 404);

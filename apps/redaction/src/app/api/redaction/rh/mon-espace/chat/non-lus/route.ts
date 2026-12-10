@@ -1,5 +1,5 @@
-import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
-import { getMyCollaborator, db } from '@/lib/redaction/rh/database';
+import { resolveChatIdentity } from '@/lib/redaction/rh/chat-identity';
+import { db } from '@/lib/redaction/rh/database';
 import { handleError, json } from '@/lib/redaction/rh/api';
 import { getRhFlags } from '@/lib/redaction/rh/flags';
 
@@ -9,10 +9,11 @@ export const dynamic = 'force-dynamic';
  * Sans la migration des accusés de lecture, aucun faux nombre « non lu » n'est affiché. */
 export async function GET() {
   try {
-    const principal = await requireRhPrincipal();
-    const person = await getMyCollaborator(principal);
-    if (!person) return json({ error: 'Dossier RH indisponible.' }, 403);
+    const identity = await resolveChatIdentity();
+    const person = identity.person;
     if (!(await getRhFlags()).chatEnabled) return json({ error: 'Chat RH désactivé.' }, 503);
+    // Un super-admin sans fiche RH n'a pas de compteur personnel : la bulle reste utilisable.
+    if (!person) return json({ count: 0, receiptsReady: true, superAdmin: identity.superAdmin === true });
     const available = await db().query("SELECT to_regclass('redaction_rh.chat_room_reads') IS NOT NULL AS ready");
     if (!available.rows[0].ready) return json({ count: 0, receiptsReady: false });
     const result = await db().query(`SELECT count(*)::int AS count FROM (

@@ -288,8 +288,18 @@ export async function sendWhatsAppTest(to: string, templateKey: string): Promise
     amountText: entry.hasAmount ? '0,00 USD' : null,
     url: '/mon-rh/notifications',
   };
-  const result = await sendViaMeta(settings, content, number);
-  if (!result.ok) return { ok: false, error: result.error ?? 'Envoi refusé par Meta.', templateKey: entry.key };
+  let result: WhatsAppSendResult;
+  try {
+    result = await sendViaMeta(settings, content, number);
+  } catch (error) {
+    return { ok: false, error: `Meta injoignable : ${error instanceof Error ? error.name : 'réseau indisponible'}.`, templateKey: entry.key };
+  }
+  if (!result.ok) {
+    const error = result.status === 404
+      ? `Le modèle « ${entry.key} » n'existe pas ou n'est pas approuvé chez Meta pour la langue « ${entry.language} ». Créez et faites approuver les modèles WhatsApp avant de tester.`
+      : result.error ?? 'Envoi refusé par Meta.';
+    return { ok: false, error, templateKey: entry.key };
+  }
   return { ok: true, templateKey: entry.key };
 }
 

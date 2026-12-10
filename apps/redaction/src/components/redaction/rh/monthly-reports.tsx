@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Download, FileText, History, Loader2, Mail, Paperclip, RotateCcw, Save, ShieldCheck, Sparkles, XCircle } from 'lucide-react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { loadCollaborators } from '@/lib/redaction/rh/collaborators-client';
@@ -8,8 +8,8 @@ import { deliverRhDocument } from '@/lib/redaction/rh/browser-document';
 import type { Collaborator } from '@/lib/redaction/rh/collaborator';
 import { amountForScore, type ScoreGrid, type ScoreKey } from '@/lib/redaction/rh/score-grids';
 import {
-  DELIVERY_CHANNEL_LABELS, DELIVERY_STATUS_LABELS, minorToDecimal, monthLabel, MONTHLY_REPORT_STATUS_LABELS, previousMonth,
-  reportGrid, totalForGrid,
+  buildCollaboratorReportText, DELIVERY_CHANNEL_LABELS, DELIVERY_STATUS_LABELS, minorToDecimal, monthLabel, MONTHLY_REPORT_STATUS_LABELS, previousMonth,
+  reportGrid, stripReportCaveats, totalForGrid,
   type ComponentStatus, type MonthlyReportRecord, type MonthlyReportSummary, type ReportDelivery,
 } from '@/lib/redaction/rh/monthly-report';
 import { RH_GRADIENT_HERO } from '@/lib/redaction/rh/brand';
@@ -80,6 +80,7 @@ export function MonthlyReports({ today }: { today: string }) {
   const [browserLink, setBrowserLink] = useState<string | null>(null);
   const [error, setError] = useRhNotice('error');
   const [message, setMessage] = useRhNotice('success');
+  const savedFingerprint = useRef('');
 
   useEffect(() => {
     loadCollaborators().then((list) => setCollaborators(list.filter((item) => !item.archived))).catch(() => setError('Liste des collaborateurs indisponible.'));
@@ -87,7 +88,7 @@ export function MonthlyReports({ today }: { today: string }) {
 
   const applyReport = useCallback((next: MonthlyReportRecord | null) => {
     setReport(next); setConfirm(false); setBrowserLink(null);
-    setReportText(next?.reportText ?? ''); setInternalNote(next?.internalNote ?? '');
+    setReportText(next ? stripReportCaveats(next.reportText) : ''); setInternalNote(next?.internalNote ?? '');
     const currentGrid = next ? reportGrid(next) : null;
     setGrid(currentGrid);
     const nextScores = emptyScores(currentGrid); const nextNotes = emptyScores(currentGrid);
@@ -140,7 +141,7 @@ export function MonthlyReports({ today }: { today: string }) {
     }
     return totalForGrid(grid, values);
   }, [grid, scores]);
-  const liveAmount = analysis?.cadrage.baremeApplicable && grid && liveTotal !== null ? amountForScore(grid, liveTotal) : null;
+  const liveAmount = grid && liveTotal !== null ? amountForScore(grid, liveTotal) : null;
 
   function payload() {
     const parsed: Partial<Record<ScoreKey, number | null>> = {};
@@ -165,21 +166,44 @@ export function MonthlyReports({ today }: { today: string }) {
     finally { setBusy(null); }
   }
 
-  async function act(action: 'save' | 'validate' | 'reopen' | 'cancel') {
+  function generateCollaboratorText() {
+    if (!report || !editable || busy) return;
+    const values: Partial<Record<ScoreKey, number | null>> = {};
+    for (const { key } of grid?.components ?? []) {
+      const raw = scores[key];
+      values[key] = raw === '' || raw === undefined ? null : Number(raw);
+    }
+    setReportText(buildCollaboratorReportText({ previousText: reportText, grid, scores: values, notes }));
+    setMessage('Texte destiné au collaborateur régénéré à partir des notes et justifications.');
+  }
+
+  async function act(action: 'save' | 'validate' | 'reopen' | 'cancel', silent = false) {
     if (!report) return;
     if (action === 'cancel' && !window.confirm('Annuler ce rapport ? Il restera consultable dans l’historique.')) return;
-    setBusy(action); setError(''); setMessage('');
+    setBusy(action); if (!silent) { setError(''); setMessage(''); }
     try {
       const body = action === 'save' || action === 'validate' ? { version: report.version, action, confirm, ...payload() } : { version: report.version, action };
       const data = await readJson(await fetchRedaction(`/api/redaction/rh/rapports-mensuels/${report.id}`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       }));
       applyReport(action === 'cancel' ? null : data.report);
-      setMessage({ save: 'Brouillon enregistré.', validate: 'Rapport validé. Vous pouvez le télécharger ou l’envoyer.', reopen: 'Rapport rouvert en brouillon.', cancel: 'Rapport annulé.' }[action]);
+      if (!silent) setMessage({ save: 'Brouillon enregistré.', validate: 'Rapport validé. Vous pouvez le télécharger ou l’envoyer.', reopen: 'Rapport rouvert en brouillon.', cancel: 'Rapport annulé.' }[action]);
       void refreshHistory(collaboratorId);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Action impossible.'); }
+    } catch (cause) { if (!silent) setError(cause instanceof Error ? cause.message : 'Action impossible.'); }
     finally { setBusy(null); }
   }
+
+  // Enregistrement automatique des notes, appréciations et textes du rapport.
+  useEffect(() => {
+    if (!report || report.status !== 'draft' || busy) return;
+    const fingerprint = JSON.stringify({ scores, notes, reportText, internalNote });
+    if (fingerprint === savedFingerprint.current) return;
+    const timer = window.setTimeout(() => {
+      savedFingerprint.current = fingerprint;
+      void act('save', true);
+    }, 1_500);
+    return () => window.clearTimeout(timer);
+  }, [scores, notes, reportText, internalNote, report, busy]);
 
   async function pdf(): Promise<Blob> {
     const { buildMonthlyReportPdf } = await import('@/lib/redaction/rh/monthly-report-pdf');
@@ -348,10 +372,17 @@ export function MonthlyReports({ today }: { today: string }) {
         <p className="text-xs leading-5 text-muted-foreground">{analysis.remuneration.detailCalcul} {analysis.remuneration.reserve}</p>
       </div>}
 
-      <label className="block text-sm font-medium">Rapport destiné au collaborateur
+      <div className="block text-sm font-medium">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>Rapport destiné au collaborateur</span>
+          {editable && <button type="button" onClick={generateCollaboratorText} disabled={!!busy}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-primary hover:bg-muted disabled:opacity-50">
+            <Sparkles className="h-3.5 w-3.5" /> Générer le texte
+          </button>}
+        </div>
         <textarea rows={14} maxLength={8000} value={reportText} disabled={!editable || !!busy} onChange={(e) => setReportText(e.target.value)} className={`${input} leading-6`} />
         <span className="mt-1 block text-xs font-normal text-muted-foreground">{grid ? 'Le PDF ajoute l’en-tête, les chiffres clés, le tableau des notes validées, le montant retenu et la mention du délai de contestation.' : 'Le PDF ajoute l’en-tête, les chiffres clés et la mention du délai de contestation — sans note ni montant.'}</span>
-      </label>
+      </div>
       <label className="block text-sm font-medium">Note interne <span className="font-normal text-muted-foreground">(jamais transmise au collaborateur)</span>
         <textarea rows={4} maxLength={4000} value={internalNote} disabled={!editable || !!busy} onChange={(e) => setInternalNote(e.target.value)} className={input} />
       </label>

@@ -18,10 +18,6 @@ export default async function MonCvPage() {
     <div className="space-y-4">
       <header>
         <h1 className="text-xl font-bold sm:text-2xl">Mon CV</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          CV administratif (validé par la RH, référence et QR de vérification) et CV libres (documents personnels).
-          Seul vous écrivez et certifiez votre CV ; la RH le valide ou demande une correction motivée.
-        </p>
       </header>
       <CvWorkspace overview={overview} />
     </div>

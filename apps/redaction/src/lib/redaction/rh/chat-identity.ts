@@ -1,0 +1,83 @@
+import 'server-only';
+import { cookies } from 'next/headers';
+import { requireRhPrincipal } from './identity';
+import { getMyCollaborator, db } from './database';
+import { isRedactionSuperAdmin, requireRedactionUser } from '@/lib/redaction/strapi-editor';
+
+export const CHAT_ACT_AS_COOKIE = 'redaction_rh_chat_as';
+
+export type ChatPerson = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  jobTitle?: string | null;
+  team?: string | null;
+  startDate?: string | null;
+  hasPhoto?: boolean;
+};
+
+export type ChatIdentity = {
+  person: ChatPerson | null;
+  superAdmin: boolean;
+  actingAs: string | null;
+  own: { id: string; firstName: string; lastName: string } | null;
+  targets: Array<{ id: string; firstName: string; lastName: string }>;
+  /** Comptes consultables : gestionnaires RH d'abord, puis le dossier RH du super-admin. */
+  switchable: boolean;
+};
+
+async function rhManagers(): Promise<ChatIdentity['targets']> {
+  const rows = await db().query(`SELECT c.id,c.first_name AS "firstName",c.last_name AS "lastName"
+    FROM redaction_rh.role_grants g
+    JOIN redaction_rh.collaborators c ON c.id=g.collaborator_id AND NOT c.archived
+    WHERE g.role IN ('rh_manager','rh_viewer')
+    GROUP BY c.id,c.first_name,c.last_name
+    ORDER BY c.last_name,c.first_name`);
+  return rows.rows;
+}
+
+/**
+ * Un super-admin peut lire et écrire dans le chat d'un gestionnaire RH même
+ * lorsqu'il n'a pas de fiche RH propre. La bascule vit dans un cookie dédié au
+ * chat ; sans bascule valide, on retombe sur son propre dossier s'il existe,
+ * sinon sur le premier gestionnaire RH (l'interface signale le compte utilisé).
+ */
+export async function resolveChatIdentity(requested?: string | null): Promise<ChatIdentity> {
+  const user = await requireRedactionUser();
+  const superAdmin = isRedactionSuperAdmin(user);
+  const jar = await cookies();
+
+  let own: ChatPerson | null = null;
+  try {
+    own = (await getMyCollaborator(await requireRhPrincipal())) as ChatPerson | null;
+  } catch {
+    // Le super-admin peut ne pas avoir de dossier RH : on interroge la fiche liée au compte.
+    const linked = await db().query(`SELECT c.id,c.first_name AS "firstName",c.last_name AS "lastName"
+      FROM redaction_rh.account_links l JOIN redaction_rh.collaborators c ON c.id=l.collaborator_id AND NOT c.archived
+      WHERE l.account_id=$1 AND lower(l.account_email)=lower($2) LIMIT 1`, [user.id, user.email]).catch(() => null);
+    own = (linked?.rows[0] as ChatPerson | undefined) ?? null;
+  }
+
+  const targets = superAdmin ? await rhManagers() : [];
+  const known = new Set(targets.map((target) => target.id));
+  const requestedId = requested || (superAdmin ? jar.get(CHAT_ACT_AS_COOKIE)?.value ?? null : null);
+
+  const ownSummary = own ? { id: own.id, firstName: own.firstName, lastName: own.lastName } : null;
+  if (!superAdmin) {
+    return { person: own, superAdmin: false, actingAs: null, own: ownSummary, targets: [], switchable: false };
+  }
+
+  // Le cookie peut viser un gestionnaire RH ; un dossier RH propre reste toujours acceptable.
+  let actingAs = requestedId && (known.has(requestedId) || requestedId === own?.id) ? requestedId : null;
+  if (!actingAs && !own && targets.length) actingAs = targets[0].id;
+
+  if (actingAs && actingAs !== own?.id) {
+    const result = await db().query(`SELECT c.id,c.first_name AS "firstName",c.last_name AS "lastName",c.job_title AS "jobTitle",c.team,
+        to_char(c.start_date,'YYYY-MM-DD') AS "startDate",
+        EXISTS(SELECT 1 FROM redaction_rh.employee_profiles p WHERE p.collaborator_id=c.id AND p.photo_bytes IS NOT NULL) AS "hasPhoto"
+      FROM redaction_rh.collaborators c WHERE c.id=$1 AND NOT c.archived`, [actingAs]);
+    if (!result.rows[0]) return { person: own, superAdmin, actingAs: null, own: ownSummary, targets, switchable: targets.length > 0 };
+    return { person: result.rows[0], superAdmin, actingAs, own: ownSummary, targets, switchable: true };
+  }
+  return { person: own, superAdmin, actingAs: null, own: ownSummary, targets, switchable: targets.length > 0 };
+}

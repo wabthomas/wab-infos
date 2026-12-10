@@ -7,6 +7,9 @@ import { RedactionShell } from '@/components/redaction/redaction-shell';
 import { RedactionPushSetup } from '@/components/redaction/redaction-push-setup';
 import { SIDEBAR_COOKIE } from '@/lib/redaction/sidebar-pref';
 import { isRhOnlyUser } from '@/lib/redaction/editorial-access';
+import { getRhCapabilities } from '@/lib/redaction/rh/authorization';
+import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
+import { getMyCollaborator } from '@/lib/redaction/rh/database';
 import {
   countPendingComments,
   getEditorProfile,
@@ -54,6 +57,18 @@ export default async function RedactionEditorLayout({
     redirect('/login');
   }
 
+  // Accès RH pour la navigation desktop : espace personnel lié et/ou gestion RH.
+  let rhAccess = false;
+  let rhAdmin = false;
+  try {
+    const principal = await requireRhPrincipal();
+    rhAccess = Boolean(await getMyCollaborator(principal));
+  } catch { /* pas de dossier RH personnel */ }
+  try {
+    const capabilities = await getRhCapabilities();
+    rhAdmin = Boolean(capabilities.hrManage || capabilities.financeManage || capabilities.accessManage || capabilities.teamRead);
+  } catch { /* pas d'accès gestion RH */ }
+
   const cookieStore = await cookies();
   const sidebarCollapsed = cookieStore.get(SIDEBAR_COOKIE)?.value === '1';
 
@@ -68,6 +83,8 @@ export default async function RedactionEditorLayout({
         avatarUrl={shellProps.avatarUrl}
         isSuperAdmin={shellProps.isSuperAdmin}
         rhOnly={shellProps.rhOnly}
+        rhAccess={rhAccess}
+        rhAdmin={rhAdmin}
         initialPendingComments={shellProps.pendingComments}
         initialSidebarCollapsed={sidebarCollapsed}
       >

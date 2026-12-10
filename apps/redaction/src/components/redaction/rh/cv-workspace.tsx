@@ -48,6 +48,8 @@ export function CvWorkspace(props: {
   const [saveState, setSaveState] = useState<'idle' | 'saved' | 'stale' | 'error'>('idle');
   const [submitting, setSubmitting] = useState(false);
   const [tab, setTab] = useState<Tab>('contenu');
+  const [showPreview, setShowPreview] = useState(true);
+  const [signature, setSignature] = useState(overview.signature);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [dragging, setDragging] = useState<string | null>(null);
   const [aiEnabled, setAiEnabled] = useState(false);
@@ -84,11 +86,11 @@ export function CvWorkspace(props: {
       content, settings,
       language: document.language,
       kind: document.kind,
-      signature: overview.signature ? { mode: overview.signature.mode, image: overview.signature.dataUrl, text: overview.signature.text, place: signaturePlace || 'Kinshasa', date: kinshasaToday() } : null,
+      signature: signature ? { mode: signature.mode, image: signature.dataUrl, text: signature.text, place: signaturePlace || 'Kinshasa', date: kinshasaToday() } : null,
       footer: { kind: document.kind, status: document.status === 'soumis' ? 'soumis' : 'brouillon', reference: null, validatedLabel: null, qr: null },
       organization,
     });
-  }, [content, document, settings, workspace?.identity, overview.signature, signaturePlace, organization]);
+  }, [content, document, settings, workspace?.identity, signature, signaturePlace, organization]);
 
   const coherence = useMemo(() => (content ? cvCoherenceNotes(content) : []), [content]);
   const completeness = workspace?.completeness ?? null;
@@ -99,12 +101,14 @@ export function CvWorkspace(props: {
     try {
       if (!id) { setWorkspace(null); return; }
       const response = await fetch(`/api/redaction/rh/cv/${id}`);
-      const data = await response.json() as { workspace?: CvWorkspaceData; error?: string };
-      if (!response.ok || !data.workspace) { setError(data.error ?? 'Chargement impossible.'); setWorkspace(null); return; }
+      const raw = await response.text();
+      let data: { workspace?: CvWorkspaceData; error?: string } = {};
+      try { data = JSON.parse(raw) as typeof data; } catch { setError(`Chargement impossible (${response.status}, ${response.headers.get('content-type') || 'sans type'}, ${raw.length} octets : ${raw.slice(0, 120)}).`); setWorkspace(null); return; }
+      if (!response.ok || !data.workspace) { setError(`${data.error ?? 'Réponse sans espace de travail'} (${response.status}, ${raw.length} octets : ${raw.slice(0, 120)})`); setWorkspace(null); return; }
       setWorkspace(data.workspace);
       contentRef.current = { content: data.workspace.document.content, settings: data.workspace.document.settings, version: data.workspace.document.version };
       setSaveState('idle');
-    } catch { setError('Chargement impossible.'); setWorkspace(null); }
+    } catch (cause) { setError(cause instanceof Error ? `Chargement impossible (${cause.message.slice(0, 160)}).` : 'Chargement impossible (réseau).'); setWorkspace(null); }
     finally { setLoading(false); }
   }, []);
 
@@ -145,6 +149,12 @@ export function CvWorkspace(props: {
   function scheduleSave(nextContent: CvContent, nextSettings: CvSettings) {
     if (readOnly) return;
     if (contentRef.current) { contentRef.current.content = nextContent; contentRef.current.settings = nextSettings; }
+    // Le document contrôlé doit être mis à jour immédiatement, sinon les champs
+    // restent sur leur ancienne valeur et la saisie semble impossible.
+    setWorkspace((previous) => previous ? {
+      ...previous,
+      document: { ...previous.document, content: nextContent, settings: nextSettings },
+    } : previous);
     setSaveState('idle');
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => { void save(nextContent, nextSettings); }, 1200);
@@ -155,6 +165,12 @@ export function CvWorkspace(props: {
     const merged = { content: next, settings: contentRef.current.settings, version: contentRef.current.version };
     contentRef.current = merged;
     scheduleSave(next, merged.settings);
+  }
+
+  async function saveDraftNow() {
+    if (!contentRef.current || readOnly || saving) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    await save(contentRef.current.content, contentRef.current.settings);
   }
 
   function updateSettings(patch: Partial<CvSettings>) {
@@ -238,6 +254,16 @@ export function CvWorkspace(props: {
     updateContent({ sections: content.sections.map((section) => section.id !== sectionId ? section : ({ ...section, entries: section.entries.filter((entry) => entry.id !== entryId) })) });
   }
 
+  function moveSection(sectionId: string, direction: -1 | 1) {
+    if (!content) return;
+    const index = content.sections.findIndex((section) => section.id === sectionId);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= content.sections.length) return;
+    const sections = [...content.sections];
+    [sections[index], sections[target]] = [sections[target], sections[index]];
+    updateContent({ sections });
+  }
+
   function addCustomSection() {
     if (!content || !newSectionKind) return;
     const title = DEFAULT_TITLES[newSectionKind] ?? 'Section';
@@ -273,14 +299,20 @@ export function CvWorkspace(props: {
 
   // ------------------------------------------------------------------ Signature
   async function saveSignature(mode: 'dessin' | 'import' | 'texte', png: string | null, text: string) {
-    setSignatureDraft(null);
     setSubmitting(false);
-    const response = await fetch('/api/redaction/rh/cv/signature', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode, png, text }),
-    });
-    if (response.ok) window.location.reload();
-    else setError('Signature non enregistrée.');
+    try {
+      const response = await fetch('/api/redaction/rh/cv/signature', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode, image: png, text }),
+      });
+      const data = await response.json() as { signature?: typeof signature; error?: string };
+      if (!response.ok) { setError(data.error ?? 'Signature non enregistrée.'); return; }
+      setSignature(data.signature ?? null);
+      setSignatureDraft(null);
+      setError(null);
+    } catch {
+      setError('Signature non enregistrée.');
+    }
   }
 
   // ------------------------------------------------------------------ Pièces justificatives
@@ -333,9 +365,14 @@ export function CvWorkspace(props: {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           version,
-          signatureMode: overview.signature?.mode ?? 'texte',
-          signaturePlace: signaturePlace || '',
-          declarationAccepted,
+          certify: declarationAccepted,
+          place: signaturePlace || workspace?.identity.city || 'Kinshasa',
+          date: kinshasaToday(),
+          signature: {
+            mode: signature?.mode ?? 'texte',
+            image: signature?.dataUrl ?? null,
+            text: signature?.text ?? null,
+          },
         }),
       });
       const data = await response.json() as { versionId?: string; error?: string };
@@ -349,7 +386,7 @@ export function CvWorkspace(props: {
 
   // ------------------------------------------------------------------ Rendu
   const activeAdmin = document?.kind === 'administratif';
-  const canSubmit = Boolean(document && overview.signature && activeAdmin && !readOnly);
+  const canSubmit = Boolean(document && signature && activeAdmin && !readOnly);
   const isDirty = saveState === 'stale';
 
   return (
@@ -433,14 +470,26 @@ export function CvWorkspace(props: {
       )}
 
       {workspace && document && model && (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className={`grid gap-4 ${showPreview ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]' : ''}`}>
           {/* Colonne édition */}
           <div className="space-y-3">
-            <div role="tablist" aria-label="Étapes du CV" className="flex flex-wrap gap-1">
-              {([['contenu', 'Contenu'], ['apparence', 'Apparence'], ['signature', 'Signature'], ['pieces', 'Pièces'], ['versions', 'Versions']] as [Tab, string][]).map(([value, label]) => (
-                <button key={value} role="tab" aria-selected={tab === value} type="button" onClick={() => setTab(value)}
-                  className={`rounded-xl px-3 py-1.5 text-sm font-semibold ${tab === value ? 'bg-primary text-primary-foreground' : 'border border-border'}`}>{label}</button>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div role="tablist" aria-label="Étapes du CV" className="flex flex-wrap gap-1">
+                {([['contenu', 'Contenu'], ['apparence', 'Apparence'], ['signature', 'Signature'], ['pieces', 'Pièces'], ['versions', 'Versions']] as [Tab, string][]).map(([value, label]) => (
+                  <button key={value} role="tab" aria-selected={tab === value} type="button" onClick={() => setTab(value)}
+                    className={`rounded-xl px-3 py-1.5 text-sm font-semibold ${tab === value ? 'bg-primary text-primary-foreground' : 'border border-border'}`}>{label}</button>
+                ))}
+              </div>
+              <button type="button" onClick={() => setShowPreview((value) => !value)} aria-pressed={showPreview}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground">
+                {showPreview ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                {showPreview ? 'Masquer l’aperçu' : 'Afficher l’aperçu'}
+              </button>
+              {!readOnly && <button type="button" onClick={() => void saveDraftNow()} disabled={saving || !workspace}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground disabled:opacity-50">
+                {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                Enregistrer le brouillon
+              </button>}
             </div>
 
             {tab === 'contenu' && content && <div className="space-y-3">
@@ -449,8 +498,8 @@ export function CvWorkspace(props: {
                 <ul className="mt-1 list-inside list-disc space-y-0.5">{coherence.map((note, index) => <li key={index}>{note.message}</li>)}</ul>
               </div>}
 
-              {content.sections.map((section) => {
-                const isCollapsed = collapsed[section.id] ?? false;
+              {content.sections.map((section, sectionIndex) => {
+                const isCollapsed = collapsed[section.id] ?? true;
                 const sectionTitle = section.title || DEFAULT_TITLES[section.kind] || 'Section';
                 return (
                   <section key={section.id} className={`rounded-2xl border bg-card ${section.visible ? 'border-border' : 'border-dashed opacity-70'}`}>
@@ -465,6 +514,14 @@ export function CvWorkspace(props: {
                         {section.visible === false && <span className="text-[11px] text-muted-foreground">(masquée)</span>}
                       </button>
                       {!readOnly && <div className="flex gap-1">
+                        <button type="button" aria-label="Monter la section" title="Monter la section" disabled={sectionIndex === 0}
+                          onClick={() => moveSection(section.id, -1)} className="rounded-lg border border-border p-1.5 text-muted-foreground disabled:opacity-30">
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </button>
+                        <button type="button" aria-label="Descendre la section" title="Descendre la section" disabled={sectionIndex === content.sections.length - 1}
+                          onClick={() => moveSection(section.id, 1)} className="rounded-lg border border-border p-1.5 text-muted-foreground disabled:opacity-30">
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </button>
                         <button type="button" aria-label={section.visible === false ? 'Afficher la section' : 'Masquer la section'} title={section.visible === false ? 'Afficher' : 'Masquer'}
                           onClick={() => patchSection(section.id, { visible: !section.visible })} className="rounded-lg border border-border p-1.5 text-muted-foreground">
                           {section.visible === false ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
@@ -590,21 +647,21 @@ export function CvWorkspace(props: {
               <h3 className="text-sm font-bold">Signature manuscrite</h3>
               {readOnly ? (
                 <p className="text-sm text-muted-foreground">Signature du document : mode « {workspace.signature?.mode ?? '—'} », enregistrée le {workspace.signature?.updatedAt ?? '—'}.</p>
-              ) : overview.signature ? (
+              ) : signature ? (
                 <div className="flex flex-wrap items-center gap-3">
-                  {overview.signature.dataUrl
+                  {signature.dataUrl
                     // eslint-disable-next-line @next/next/no-img-element
-                    ? <img src={overview.signature.dataUrl} alt="Ma signature enregistrée" className="max-h-24 rounded-xl border border-border bg-white object-contain p-2" />
-                    : <p className="rounded-xl border border-border bg-white px-4 py-3 font-serif italic">{overview.signature.text}</p>}
+                    ? <img src={signature.dataUrl} alt="Ma signature enregistrée" className="max-h-24 rounded-xl border border-border bg-white object-contain p-2" />
+                    : <p className="rounded-xl border border-border bg-white px-4 py-3 font-serif italic">{signature.text}</p>}
                   <div className="text-xs text-muted-foreground">
-                    <p>Mode : {overview.signature.mode === 'dessin' ? 'dessin' : overview.signature.mode === 'import' ? 'photo importée' : 'nom dactylographié'}</p>
+                    <p>Mode : {signature.mode === 'dessin' ? 'dessin' : signature.mode === 'import' ? 'photo importée' : 'nom dactylographié'}</p>
                     <p className="mt-1">Réutilisée dans tous vos CV. Jamais appliquée automatiquement à vos contrats.</p>
                   </div>
                 </div>
               ) : <p className="text-sm text-muted-foreground">Aucune signature enregistrée. Dessinez, importez une photo (détourage automatique sur nos serveurs) ou dactylographiez votre nom en écriture manuscrite.</p>}
               {!readOnly && !signatureOpen && <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => setSignatureDraft({ mode: 'dessin', png: null, text: '' })} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold">
-                  <PenLine className="h-4 w-4" /> {overview.signature ? 'Remplacer' : 'Dessiner'}</button>
+                  <PenLine className="h-4 w-4" /> {signature ? 'Remplacer' : 'Dessiner'}</button>
                 <button type="button" onClick={() => setSignatureDraft({ mode: 'import', png: null, text: '' })} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold">
                   <ImageIcon className="h-4 w-4" /> Importer une photo</button>
                 <button type="button" onClick={() => setSignatureDraft({ mode: 'texte', png: null, text: '' })} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold">
@@ -689,10 +746,10 @@ export function CvWorkspace(props: {
                   </p>
                   <label className="block text-xs">
                     <span className="font-semibold text-muted-foreground">Signature</span>
-                    <span className="mt-1 block">{overview.signature?.dataUrl
+                    <span className="mt-1 block">{signature?.dataUrl
                       // eslint-disable-next-line @next/next/no-img-element
-                      ? <img src={overview.signature.dataUrl} alt="Signature" className="max-h-16 rounded-lg border border-border bg-white object-contain p-1" />
-                      : overview.signature ? <span className="font-serif italic">{overview.signature.text}</span>
+                      ? <img src={signature.dataUrl} alt="Signature" className="max-h-16 rounded-lg border border-border bg-white object-contain p-1" />
+                      : signature ? <span className="font-serif italic">{signature.text}</span>
                       : <em className="text-red-700">Aucune signature enregistrée — enregistrez-en une avant de soumettre.</em>}</span>
                   </label>
                   <label className="block text-xs">
@@ -710,7 +767,7 @@ export function CvWorkspace(props: {
                       {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Soumettre signée</button>
                     <button type="button" onClick={() => setShowSubmit(false)} className="rounded-xl border border-border px-3 py-2 text-sm">Annuler</button>
                   </div>
-                  {!overview.signature && <p className="text-xs text-muted-foreground">Enregistrez d&apos;abord une signature (onglet Signature).</p>}
+                  {!signature && <p className="text-xs text-muted-foreground">Enregistrez d&apos;abord une signature (onglet Signature).</p>}
                 </div>
               ) : (
                 <button type="button" disabled={!canSubmit} onClick={() => setShowSubmit(true)}
@@ -726,7 +783,7 @@ export function CvWorkspace(props: {
           </div>
 
           {/* Colonne aperçu */}
-          <div className="lg:sticky lg:top-4 lg:self-start">
+          {showPreview && <div className="lg:sticky lg:top-4 lg:self-start">
             <CvPreview
               model={model}
               fileNameBase={cvFileNameBase({ identity: { firstName: model.identity.firstName, lastName: model.identity.lastName }, kind: document.kind })}
@@ -734,7 +791,7 @@ export function CvWorkspace(props: {
               statusBadge={document.status === 'soumis' ? { label: 'Soumis — en validation', tone: 'sky' } : { label: labels.brouillon, tone: 'amber' }}
             />
             {readOnly && <p className="mt-2 text-xs text-muted-foreground">Consultation RH : le contenu n&apos;est pas modifiable. Les exports ci-dessus sont journalisés.</p>}
-          </div>
+          </div>}
         </div>
       )}
 

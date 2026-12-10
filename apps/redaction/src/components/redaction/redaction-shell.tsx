@@ -170,6 +170,8 @@ interface RedactionShellProps {
   initialSidebarCollapsed?: boolean;
   managementNotificationsEnabled?: boolean;
   rhOnly?: boolean;
+  rhAccess?: boolean;
+  rhAdmin?: boolean;
 }
 
 function Avatar({ name, src, size = 36 }: { name?: string; src?: string; size?: number }) {
@@ -319,6 +321,8 @@ function SidebarNavItem({
 function RedactionSidebar({
   pathname,
   isSuperAdmin,
+  rhAccess = false,
+  rhAdmin = false,
   draftCount,
   pendingComments,
   collapsed,
@@ -326,6 +330,8 @@ function RedactionSidebar({
 }: {
   pathname: string;
   isSuperAdmin: boolean;
+  rhAccess?: boolean;
+  rhAdmin?: boolean;
   draftCount: number;
   pendingComments: number;
   collapsed: boolean;
@@ -380,6 +386,24 @@ function RedactionSidebar({
           />
         ))}
 
+        {(rhAccess || rhAdmin) ? (
+          <>
+            {collapsed ? (
+              <span className="mx-auto my-2 h-px w-8 bg-border" aria-hidden />
+            ) : (
+              <p className="px-3 pb-1 pt-4 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground/80">
+                RH
+              </p>
+            )}
+            {rhAdmin && !isSuperAdmin ? (
+              <SidebarNavItem item={{ href: '/rh', label: 'Ressources humaines', icon: Users }} collapsed={collapsed} active={isNavActive(pathname, '/rh')} />
+            ) : null}
+            {rhAccess ? (
+              <SidebarNavItem item={{ href: '/mon-rh', label: 'Mon espace RH', icon: UserCheck, exact: true }} collapsed={collapsed} active={isNavActive(pathname, '/mon-rh', true)} />
+            ) : null}
+          </>
+        ) : null}
+
         {isSuperAdmin ? (
           <>
             {collapsed ? (
@@ -389,6 +413,7 @@ function RedactionSidebar({
                 Administration
               </p>
             )}
+            {isSuperAdmin && <SidebarNavItem item={{ href: '/mon-rh/chat', label: 'Chat RH', icon: MessageSquare }} collapsed={collapsed} active={isNavActive(pathname, '/mon-rh/chat')} />}
             {NAV_ADMIN.map((item) => (
               <SidebarNavItem
                 key={item.href}
@@ -568,7 +593,7 @@ function DesktopTopbar({
     ? { title: 'Espace RH', eyebrow: 'Ressources humaines' }
     : getDesktopPageTitle(pathname);
   return (
-    <header className="redaction-desktop-topbar hidden h-16 shrink-0 items-center gap-4 border-b border-border bg-card/80 px-6 backdrop-blur supports-[backdrop-filter]:bg-card/70 lg:flex">
+    <header className="redaction-desktop-topbar relative z-40 hidden h-16 shrink-0 items-center gap-4 border-b border-border bg-card/80 px-6 backdrop-blur supports-[backdrop-filter]:bg-card/70 lg:flex">
       {!rhOnly && <button
         type="button"
         onClick={onToggleSidebar}
@@ -609,6 +634,8 @@ export function RedactionShell({
   initialSidebarCollapsed = false,
   managementNotificationsEnabled = false,
   rhOnly = false,
+  rhAccess = false,
+  rhAdmin = false,
 }: RedactionShellProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -708,6 +735,8 @@ export function RedactionShell({
     <RedactionSidebar
       pathname={pathname}
       isSuperAdmin={isSuperAdmin}
+      rhAccess={rhAccess}
+      rhAdmin={rhAdmin}
       draftCount={draftCount}
       pendingComments={effectivePending}
       collapsed={collapsed}
@@ -832,7 +861,8 @@ export function RedactionShell({
           </>
         ) : null}
 
-        {(inRh || inMyRh) && !inChat && <RhChatFab />}
+        {/* Bulle Chat RH : partout dans la rédaction pour un compte qui a accès au chat (super-admin compris). */}
+        {!inChat && !rhOnly && <RhChatFab enabled={rhAccess || isSuperAdmin} stacked={!inRh && !inMyRh} />}
 
         <AiEditorChat
           open={aiOpen && !inRh && !inMyRh}

@@ -1,0 +1,12 @@
+﻿import fs from 'node:fs';
+const file = 'apps/redaction/src/components/redaction/rh/visual-signature.tsx';
+const eol = fs.readFileSync(file, 'utf8').includes('\r\n') ? '\r\n' : '\n';
+const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+const start = lines.findIndex(line => line.includes('function start(event: React.PointerEvent'));
+const move = lines.findIndex(line => line.includes('function move(event: React.PointerEvent'));
+lines.splice(move + 1, 0, '    event.preventDefault();');
+lines.splice(start + 1, 0, '    event.preventDefault();');
+const ret = lines.findIndex(line => line.includes('return <div><p className="font-semibold">Dessinez'));
+if (ret >= 0) lines[ret] = lines[ret].replace('return <div><p className="font-semibold">', 'return <div className="overscroll-contain" style={{ overscrollBehavior: \'contain\' }}><p className="font-semibold">');
+fs.writeFileSync(file, lines.join(eol), 'utf8');
+console.log('OK');

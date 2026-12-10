@@ -144,9 +144,6 @@ export function MyRemunerations({
       <section className="rounded-2xl border border-border bg-card p-5">
         <div>
           <h2 className="font-display text-lg font-bold">Mes rémunérations validées</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Montants validés par l’administration, mois par mois. Aucun calcul de paie automatique.
-          </p>
         </div>
         {error && (
           <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-300">

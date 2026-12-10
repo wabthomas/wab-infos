@@ -1,13 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
-import { getMyCollaborator, db } from '@/lib/redaction/rh/database';
+import { resolveChatIdentity, CHAT_ACT_AS_COOKIE } from '@/lib/redaction/rh/chat-identity';
+import { db } from '@/lib/redaction/rh/database';
 import { handleError, json, readBody, validOrigin } from '@/lib/redaction/rh/api';
 import { pushRhChatMessage } from '@/lib/redaction/rh/chat-push';
 import { getRhFlags } from '@/lib/redaction/rh/flags';
 import { ensureRhThread } from '@/lib/redaction/rh/chat-rh';
 import { purgeEphemeralChat } from '@/lib/redaction/rh/chat-ephemeral';
 import { linkPreview } from '@/lib/redaction/rh/chat-links';
-import { unreadByRoom } from '@/lib/redaction/rh/chat-unread';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,12 +29,21 @@ async function rhThread(client: any, person: string) {
   return (result.rows[0]?.id as string) ?? null;
 }
 
+/**
+ * Lecture d'un fil : soit les conversations, soit les messages d'une pièce.
+ * Le super-admin sans fiche RH propre rebascule sur un gestionnaire RH mémorisé
+ * dans un cookie (`redaction_rh_chat_as`) ; sans bascule, il reçoit la liste des
+ * comptes qu'il peut consulter pour choisir.
+ */
 export async function GET(request: Request) {
   try {
-    const principal = await requireRhPrincipal();
-    const person = await getMyCollaborator(principal);
-    if (!person) return json({ error: 'Dossier RH indisponible.' }, 403);
+    const identity = await resolveChatIdentity();
+    if (!identity.person && !identity.superAdmin) return json({ error: 'Dossier RH indisponible.' }, 403);
     if (!(await getRhFlags()).chatEnabled) return json({ error: 'Chat RH désactivé.' }, 503);
+    const person = identity.person;
+    const base = { superAdmin: identity.superAdmin, actingAs: identity.actingAs, targets: identity.targets, own: identity.own };
+    if (!person) return json({ rooms: [], people: [], currentId: null, ...base });
+
     await purgeEphemeralChat();
     const client = await db().connect();
     try {
@@ -61,8 +69,7 @@ export async function GET(request: Request) {
             WHERE c.id<>$1 AND NOT c.archived ORDER BY c.first_name,c.last_name LIMIT 500`, [person.id]),
           rhThread(client, person.id),
         ]);
-        const unread = await unreadByRoom(person.id);
-        return json({ rooms: rooms.rows, people: people.rows, currentId: person.id, rhRoom: thread, unreadTotal: unread.total, receiptsReady: unread.ready });
+        return json({ rooms: rooms.rows, people: people.rows, currentId: person.id, rhRoom: thread, ...base });
       }
       if (!uuid(roomId) || !await canAccess(client, roomId, person.id)) return json({ error: 'Conversation indisponible.' }, 404);
       const receiptsReady = (await client.query("SELECT to_regclass('redaction_rh.chat_room_reads') IS NOT NULL AS ready")).rows[0].ready;
@@ -75,26 +82,36 @@ export async function GET(request: Request) {
             WHERE NOT recipient.archived AND recipient.id<>m.sender_id AND (read.read_at IS NULL OR read.read_at<m.created_at)) END
           ELSE false END AS "read"`
         : 'false AS "read"';
-      const [messages, presence] = await Promise.all([
+      const [messages, presence, room] = await Promise.all([
         client.query(`SELECT m.id,m.sender_id AS "senderId",m.body,m.reply_to AS "replyTo",m.created_at AS "createdAt",m.file_name AS "fileName",m.file_mime AS "fileMime",
+            m.file_expires_at AS "fileExpiresAt",
             s.first_name AS "firstName",s.last_name AS "lastName",
             EXISTS(SELECT 1 FROM redaction_rh.role_grants gr WHERE gr.collaborator_id=m.sender_id) AS rh,
-            r.body AS "replyBody",r.sender_id AS "replySenderId",m.file_expires_at AS "fileExpiresAt",${readSql}
+            r.body AS "replyBody",r.sender_id AS "replySenderId",${readSql}
           FROM redaction_rh.chat_messages m
           JOIN redaction_rh.collaborators s ON s.id=m.sender_id
           LEFT JOIN redaction_rh.chat_messages r ON r.id=m.reply_to
           WHERE m.room_id=$1 ORDER BY m.created_at DESC LIMIT 100`, [roomId, person.id]),
+        // Dans le groupe, la présence couvre toute la rédaction, pas seulement les membres déclarés.
         client.query(`SELECT c.id,c.first_name AS "firstName",c.last_name AS "lastName",
             (p.last_seen>now()-interval '45 seconds') AS online,(p.typing_until>now() AND p.typing_room=$1) AS typing
           FROM redaction_rh.chat_room_members rm
           JOIN redaction_rh.collaborators c ON c.id=rm.collaborator_id
           LEFT JOIN redaction_rh.chat_presence p ON p.collaborator_id=c.id
-          WHERE rm.room_id=$1 AND c.id<>$2`, [roomId, person.id]),
+          WHERE rm.room_id=$1 AND c.id<>$2
+          UNION ALL
+          SELECT c.id,c.first_name AS "firstName",c.last_name AS "lastName",
+            (p.last_seen>now()-interval '45 seconds') AS online,(p.typing_until>now() AND p.typing_room=$1) AS typing
+          FROM redaction_rh.chat_rooms r
+          JOIN redaction_rh.collaborators c ON c.id<>$2
+          JOIN redaction_rh.account_links l ON l.collaborator_id=c.id
+          LEFT JOIN redaction_rh.chat_presence p ON p.collaborator_id=c.id
+          WHERE r.id=$1 AND r.kind='group' AND NOT c.archived`, [roomId, person.id]),
+        client.query(`SELECT r.title,r.kind,r.expires_at AS "expiresAt",
+            CASE WHEN r.kind='private' THEN (SELECT x.collaborator_id FROM redaction_rh.chat_room_members x WHERE x.room_id=r.id AND x.collaborator_id<>$2 LIMIT 1) ELSE NULL END AS "photoId"
+          FROM redaction_rh.chat_rooms r WHERE r.id=$1`, [roomId, person.id]),
       ]);
-      const room = await client.query(`SELECT r.title,r.kind,r.expires_at AS "expiresAt",
-          CASE WHEN r.kind='private' THEN (SELECT x.collaborator_id FROM redaction_rh.chat_room_members x WHERE x.room_id=r.id AND x.collaborator_id<>$2 LIMIT 1) ELSE NULL END AS "photoId"
-        FROM redaction_rh.chat_rooms r WHERE r.id=$1`, [roomId, person.id]);
-      return json({ messages: messages.rows.reverse(), presence: presence.rows, currentId: person.id, receiptsReady, room: room.rows[0] ?? null });
+      return json({ messages: messages.rows.reverse(), presence: presence.rows, currentId: person.id, receiptsReady, room: room.rows[0] ?? null, ...base });
     } finally {
       client.release();
     }
@@ -105,15 +122,33 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const principal = await requireRhPrincipal();
-    const person = await getMyCollaborator(principal);
-    if (!person) return json({ error: 'Dossier RH indisponible.' }, 403);
+    const identity = await resolveChatIdentity();
+    if (!identity.person && !identity.superAdmin) return json({ error: 'Dossier RH indisponible.' }, 403);
     if (!(await getRhFlags()).chatEnabled) return json({ error: 'Chat RH désactivé.' }, 503);
     if (!validOrigin(request)) return json({ error: 'Origine non autorisée.' }, 403);
     let body: unknown;
     try { body = await readBody(request); } catch { return json({ error: 'Requête invalide.' }, 400); }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'Requête invalide.' }, 400);
     const d = body as Record<string, unknown>;
+
+    // Bascule de compte (super-admin) : traitée avant toute connexion à la base de préversion.
+    if (d.action === 'switch_identity') {
+      if (!identity.superAdmin) return json({ error: 'Action indisponible.' }, 403);
+      const targetId = typeof d.collaboratorId === 'string' && uuid(d.collaboratorId) ? d.collaboratorId : null;
+      if (targetId && !identity.targets.some((target) => target.id === targetId)) return json({ error: 'Compte indisponible.' }, 400);
+      const response = json({ ok: true, actingAs: targetId });
+      if (targetId) response.cookies.set(CHAT_ACT_AS_COOKIE, targetId, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 60 * 60 * 12 });
+      else response.cookies.delete(CHAT_ACT_AS_COOKIE);
+      return response;
+    }
+    // Aperçu de lien : aucune connexion base nécessaire.
+    if (d.action === 'link_preview') {
+      const preview = typeof d.url === 'string' ? await linkPreview(d.url) : null;
+      return json({ preview });
+    }
+
+    const person = identity.person;
+    if (!person) return json({ error: 'Dossier RH indisponible.' }, 403);
 
     // Traité avant toute prise de connexion : la base de préversion n'accepte qu'un client à la fois.
     if (d.action === 'rh_room') {
@@ -164,11 +199,6 @@ export async function POST(request: Request) {
         await client.query('COMMIT');
         return json({ expiresAt: updated.rows[0].expiresAt });
       }
-      if (d.action === 'link_preview') {
-        await client.query('ROLLBACK');
-        const preview = typeof d.url === 'string' ? await linkPreview(d.url) : null;
-        return json({ preview });
-      }
       if (d.action === 'private_room') {
         if (!uuid(d.collaboratorId) || d.collaboratorId === person.id) { await client.query('ROLLBACK'); return json({ error: 'Destinataire invalide.' }, 400); }
         const target = await client.query(`SELECT c.id FROM redaction_rh.collaborators c JOIN redaction_rh.account_links l ON l.collaborator_id=c.id
@@ -204,7 +234,7 @@ export async function POST(request: Request) {
         return json({ ok: true });
       }
       if (d.action === 'message') {
-        if (!uuid(d.roomId) || typeof d.body !== 'string' || d.body.length > 4000 || (!d.body.trim() && !d.fileId)) {
+        if (!uuid(d.roomId) || typeof d.body !== 'string' || d.body.length > 4000 || !d.body.trim()) {
           await client.query('ROLLBACK');
           return json({ error: 'Message vide ou trop long.' }, 400);
         }

@@ -65,10 +65,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         const evaluation = validateContractEvaluation({ scores, notes }, grid);
         if (!evaluation) return json({ error: `Pour valider, saisissez les ${grid.components.length} notes et une justification pour chacune.` }, 400);
         // Le barème ne s’applique que si le cadrage serveur l’autorise (contrat approuvé, mois complet et terminé).
-        const applicable = current.analysis?.cadrage?.baremeApplicable === true;
+        // Le montant est calculé à partir des notes et du barème du contrat ; la Direction garde la décision de paiement.
         update = {
           action: 'validate', reportText, internalNote, scores: evaluation.scores, notes: evaluation.notes, total: evaluation.total,
-          amountMinor: applicable ? evaluation.amountMinor : null, currency: applicable ? evaluation.currency : null,
+          amountMinor: evaluation.amountMinor, currency: evaluation.currency,
         };
       }
     } else {

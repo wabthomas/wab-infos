@@ -6,7 +6,7 @@ import { getRhFlags } from '@/lib/redaction/rh/flags';
 import { getMyCollaborator } from '@/lib/redaction/rh/database';
 import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
 import { isRhOnlyUser } from '@/lib/redaction/editorial-access';
-import { requireRedactionUser } from '@/lib/redaction/strapi-editor';
+import { requireRedactionUser, isRedactionSuperAdmin } from '@/lib/redaction/strapi-editor';
 
 /** Onglet « Vous » de la gestion RH : compte de l’utilisateur et toutes les rubriques auxquelles il a accès. */
 export default async function RhAccountMenuPage() {
@@ -26,7 +26,7 @@ export default async function RhAccountMenuPage() {
   const name = person ? `${person.lastName.toLocaleUpperCase('fr')} ${person.firstName}` : user.username;
   const badge = adminRoleBadge(capabilities);
 
-  const groups = buildAdminAccountGroups({ flags, capabilities, rhOnly, hasPerson: !!person });
+  const groups = buildAdminAccountGroups({ flags, capabilities, rhOnly, hasPerson: !!person, isSuperAdmin: isRedactionSuperAdmin(user) });
 
   return <RhAccountPage name={name} email={user.email} badge={badge} profileHref={person ? '/mon-rh/fiche' : rhOnly ? null : '/profil'} photoEnabled={!!person} groups={groups} />;
 }

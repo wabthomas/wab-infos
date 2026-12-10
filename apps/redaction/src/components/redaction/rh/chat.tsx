@@ -27,6 +27,11 @@ export function RhChat() {
   const [rhRoom, setRhRoom] = useState('');
   const [people, setPeople] = useState<Person[]>([]);
   const [currentId, setCurrentId] = useState('');
+  const [superAdmin, setSuperAdmin] = useState(false);
+  const [targets, setTargets] = useState<Person[]>([]);
+  const [actingAs, setActingAs] = useState<string | null>(null);
+  const [switching, setSwitching] = useState(false);
+  const [ownAccount, setOwnAccount] = useState<{ id: string; firstName: string; lastName: string } | null>(null);
   const [room, setRoom] = useState('');
   const [mobileView, setMobileView] = useState<'list' | 'conversation'>('list');
   const [mobileTab, setMobileTab] = useState<'discussions' | 'forum' | 'contacts' | 'settings'>('discussions');
@@ -79,6 +84,10 @@ export function RhChat() {
       setRhRoom(data.rhRoom ?? '');
       setPeople(data.people ?? []);
       setCurrentId(data.currentId ?? '');
+      setSuperAdmin(data.superAdmin === true);
+      setTargets(data.targets ?? []);
+      setActingAs(data.actingAs ?? null);
+      setOwnAccount(data.own ?? null);
       setRoom(current => current || data.rooms?.[0]?.id || '');
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Chat indisponible.'); }
   }, [setError]);
@@ -92,12 +101,14 @@ export function RhChat() {
       setMessages(data.messages ?? []);
       setOnline(data.presence ?? []);
       setRoomInfo(data.room ? { expiresAt: data.room.expiresAt ?? null } : null);
-      const last = data.messages?.at(-1)?.id;
-      // Ouverture d'une discussion : tout le fil est marqué lu, le badge du groupe retombe (façon WhatsApp).
+      const last = data.messages?.at(-1);
+      // Lu seulement si le fil est à l'écran et que le dernier message vient d'un autre :
+      // un message reçu pendant la lecture doit relancer le marquage.
       const visible = document.visibilityState === 'visible' && (mobileView === 'conversation' || window.matchMedia('(min-width: 768px)').matches);
-      if (data.receiptsReady && visible && lastRead.current !== `${room}:all`) {
-        lastRead.current = `${room}:all`;
-        void fetchRedaction(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'read', roomId: room }) }).then(response => {
+      const foreign = last && last.senderId !== data.currentId;
+      if (data.receiptsReady && visible && foreign && lastRead.current !== `${room}:${last.id}`) {
+        lastRead.current = `${room}:${last.id}`;
+        void fetchRedaction(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'read', roomId: room, messageId: last.id }) }).then(response => {
           if (!response.ok) { lastRead.current = ''; return; }
           setRooms(current => current.map(item => item.id === room ? { ...item, unread: 0 } : item));
         }).catch(() => { lastRead.current = ''; });
@@ -118,6 +129,12 @@ export function RhChat() {
     }
   }, [messages]);
   useEffect(() => { setMessages([]); setOnline([]); setReply(null); nearBottom.current = true; void loadMessages(); const id = window.setInterval(() => void loadMessages(), 5_000); return () => window.clearInterval(id); }, [loadMessages]);
+  // Revient sur l'onglet : on relit le fil affiché, ce qui remet les compteurs à zéro.
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible') { lastRead.current = ''; void loadMessages(); } };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [loadMessages]);
   useEffect(() => { if (nearBottom.current && !searchQuery.trim()) bottom.current?.scrollIntoView({ block: 'end' }); }, [messages, room, searchQuery]);
   useEffect(() => { if (searchQuery.trim()) list.current?.scrollTo({ top: 0 }); }, [searchQuery]);
   useEffect(() => {
@@ -172,6 +189,17 @@ export function RhChat() {
       setEphemeralOpen(false);
       await loadRooms();
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Durée impossible.'); }
+  }
+  async function switchIdentity(id: string) {
+    setSwitching(true); setError('');
+    try {
+      const response = await fetchRedaction(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'switch_identity', collaboratorId: id || null }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Compte indisponible.');
+      setRoom(''); setMessages([]); setOnline([]); setReply(null);
+      await loadRooms();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Compte indisponible.'); }
+    finally { setSwitching(false); }
   }
   async function openContact() {
     if (!room || rooms.find(item => item.id === room)?.kind !== 'private') return;
@@ -295,6 +323,9 @@ export function RhChat() {
       <aside aria-label="Conversations" className="hidden min-h-0 flex-col border-r border-border bg-muted/20 p-3 md:flex">
         <h2 className="mb-3 flex items-center gap-2 px-2 text-sm font-bold"><MessageCircle className="h-4 w-4 text-primary" />Conversations</h2>
         <button type="button" onClick={() => void openRh()} disabled={creating} className="mb-1 flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold hover:bg-muted disabled:opacity-50"><ShieldCheck className="h-4 w-4 shrink-0 text-primary" /><span className="min-w-0 flex-1 truncate">Écrire au RH</span><UnreadBadge count={rhUnread} /></button>
+        {superAdmin && targets.length > 0 && <label className="mb-2 block text-[11px] font-semibold text-muted-foreground">Compte consulté
+          <select aria-label="Compte du chat" value={actingAs ?? ''} disabled={switching} onChange={event => void switchIdentity(event.target.value)} className="mt-1 block min-h-10 w-full rounded-xl border border-border bg-background px-2 text-sm text-foreground disabled:opacity-60">{ownAccount && <option value="">{ownAccount.firstName} {ownAccount.lastName} (moi)</option>}{targets.map(target => <option key={target.id} value={target.id}>{target.firstName} {target.lastName}</option>)}</select>
+        </label>}
         {group && <button type="button" onClick={() => switchRoom(group.id)} aria-current={room === group.id ? 'page' : undefined} className={`mb-1 flex min-h-11 items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold ${room === group.id ? 'bg-primary/10 text-primary' : 'hover:bg-muted'}`}><Users className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1 truncate">{group.title}</span><UnreadBadge count={group.unread ?? 0} /></button>}
         <label className="mt-2 text-xs font-semibold text-muted-foreground">Nouvelle discussion
           <select aria-label="Nouvelle discussion privée" disabled={creating} value="" onChange={event => void newPrivate(event.target.value)} className="mt-1 block min-h-10 w-full rounded-xl border border-border bg-background px-2 text-sm text-foreground"><option value="">Choisir un collègue…</option>{people.map(person => <option key={person.id} value={person.id}>{person.firstName} {person.lastName}</option>)}</select>
@@ -305,6 +336,7 @@ export function RhChat() {
         <div className="shrink-0 border-b border-border px-4 py-4">
           <h2 className="text-xl font-bold tracking-tight">{mobileTab === 'settings' ? 'Paramètres' : mobileTab === 'contacts' ? 'Contacts' : 'Discussions'}</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">{mobileTab === 'settings' ? 'Préférences de votre chat RH' : 'Votre équipe, au même endroit'}</p>
+          {superAdmin && targets.length > 0 && mobileTab !== 'settings' && <select aria-label="Compte du chat" value={actingAs ?? ''} disabled={switching} onChange={event => void switchIdentity(event.target.value)} className="mt-3 block min-h-10 w-full rounded-xl border border-border bg-background px-2 text-sm text-foreground disabled:opacity-60"><option value="">Mon compte</option>{targets.map(target => <option key={target.id} value={target.id}>{target.firstName} {target.lastName}</option>)}</select>}
         </div>
         {mobileTab === 'settings' ? <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
           <button type="button" onClick={() => setThemeOpen(true)} className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left text-sm font-semibold"><Palette className="h-5 w-5 text-[#c41e3a] dark:text-rose-400" />Thème de la discussion<span className="ml-auto text-xs text-muted-foreground">{theme === 'classic' ? 'Classique' : theme === 'sand' ? 'Sable' : 'Nuit'}</span></button>
@@ -355,6 +387,7 @@ export function RhChat() {
               <RoomAvatar room={active} size="h-10 w-10" />
               <span className="min-w-0 flex-1"><span className="flex items-center gap-1.5 truncate text-sm font-bold">{isRhRoom(active.id) ? 'Ressources humaines' : active.title}{roomInfo?.expiresAt && <EphemeralTag expiresAt={roomInfo.expiresAt} />}</span><span className="block text-[11px] text-muted-foreground">{isRhRoom(active.id) ? 'Le service RH reçoit votre message' : online.some(person => person.typing) ? 'Écrit…' : online.some(person => person.online) ? 'En ligne' : 'Discussion privée'}</span></span>
             </button> : <div className="flex min-w-0 flex-1 items-center gap-2"><RoomAvatar room={active} size="h-10 w-10" /><div className="min-w-0 flex-1"><h2 className="flex items-center gap-1.5 truncate text-sm font-bold">{active?.title ?? 'Chat RH'}{roomInfo?.expiresAt && <EphemeralTag expiresAt={roomInfo.expiresAt} />}</h2><p className="text-[11px] text-muted-foreground">{online.some(person => person.typing) ? 'Quelqu’un écrit…' : `${online.filter(person => person.online).length} en ligne`}</p></div></div>}
+            {superAdmin && targets.length > 0 && <select aria-label="Compte du chat" value={actingAs ?? ''} disabled={switching} onChange={event => void switchIdentity(event.target.value)} className="h-9 max-w-28 shrink-0 rounded-lg border border-border bg-background px-1 text-[11px] text-foreground disabled:opacity-60"><option value="">Mon compte</option>{targets.map(target => <option key={target.id} value={target.id}>{target.firstName} {target.lastName}</option>)}</select>}
             {active && <button type="button" aria-label="Discussion éphémère" title="Discussion éphémère" aria-expanded={ephemeralOpen} onClick={() => setEphemeralOpen(true)} className={`hidden h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-muted md:grid ${roomInfo?.expiresAt ? 'text-amber-600 dark:text-amber-400' : ''}`}><Clock3 className="h-5 w-5" /></button>}
             {active && <button type="button" aria-label="Rechercher dans la conversation" aria-expanded={searchOpen} onClick={() => setSearchOpen(value => !value)} className="grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-muted md:hidden"><Search className="h-5 w-5" /></button>}
             {active && <div className="relative shrink-0 md:hidden">

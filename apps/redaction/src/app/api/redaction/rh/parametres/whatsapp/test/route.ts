@@ -16,7 +16,11 @@ export async function POST(request: Request) {
     const template = typeof value.template === 'string' ? value.template.trim() : '';
     if (!to || !template) return json({ error: 'Numéro et modèle requis.' }, 400);
     const result = await sendWhatsAppTest(to, template);
-    if (!result.ok) return json({ error: result.error || 'Envoi de test impossible.' }, 502);
+    console.info('[whatsapp-test]', { template, ok: result.ok });
+    if (!result.ok) {
+      console.error('[whatsapp-test] échec', { template, error: result.error });
+      return json({ error: result.error || 'Envoi de test impossible.' }, 502);
+    }
     return json({ ok: true, template: result.templateKey });
   } catch (error) { return handleError(error); }
 }

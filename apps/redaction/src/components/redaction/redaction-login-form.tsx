@@ -15,7 +15,6 @@ import {
   LogIn,
   Mail,
   Newspaper,
-  ShieldCheck,
 } from 'lucide-react';
 import { siteConfig } from '@/config/site';
 import { SiteLogo } from '@/components/brand/site-logo';
@@ -193,7 +192,7 @@ export function RedactionLoginForm() {
     let cancelled = false;
     fetchRedaction('/api/redaction/auth/me', { credentials: 'same-origin' })
       .then((res) => {
-        if (!cancelled && res.ok) router.replace('/');
+        if (!cancelled && res.ok) window.location.assign('/');
       })
       .catch(() => undefined)
       .finally(() => {
@@ -244,7 +243,7 @@ export function RedactionLoginForm() {
         return;
       }
 
-      router.replace('/');
+      window.location.assign('/');
       router.refresh();
     } catch {
       setError('Erreur réseau');
@@ -304,7 +303,7 @@ export function RedactionLoginForm() {
               setError(data.error ?? 'Connexion Google impossible');
               return;
             }
-            router.replace('/');
+      window.location.assign('/');
             router.refresh();
           } catch {
             setGoogleLoading(false);
@@ -335,19 +334,16 @@ export function RedactionLoginForm() {
       <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-10 sm:px-6 lg:py-14">
         <div className="w-full max-w-[28rem]">
           <div className="mb-7 flex flex-col items-center text-center">
-            <SiteLogo variant="mono" className="h-16 w-auto sm:h-[4.5rem]" priority />
-            <p className="mt-5 text-[10px] font-bold uppercase tracking-[0.3em] text-white/70">Rédaction</p>
-            <h1 className="font-display mt-3 text-[1.8rem] font-bold leading-tight tracking-tight text-white sm:text-[2rem]">
+            <div className="relative flex h-28 w-28 items-center justify-center">
+              <span aria-hidden="true" className="absolute inset-0 rounded-full bg-white shadow-lg shadow-black/20" />
+              <SiteLogo variant="color" className="relative h-16 w-auto max-w-none rounded-none sm:h-[4.5rem]" priority />
+            </div>
+            <h1 className="font-display mt-5 text-[1.8rem] font-bold leading-tight tracking-tight text-white sm:text-[2rem]">
               Connexion à la rédaction
             </h1>
-            <p className="mt-2 max-w-sm text-sm leading-relaxed text-white/75">
-              Rédigez, planifiez et publiez l’actualité de {siteConfig.name}.
-            </p>
           </div>
 
           <div className="rounded-3xl border border-white/15 bg-card p-6 shadow-[0_36px_80px_-40px_rgba(3,7,18,0.9)] sm:p-8">
-            <h2 className="font-display text-xl font-bold tracking-tight text-foreground">Connexion</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Accédez à votre espace de publication.</p>
 
             {error && (
               <div role="alert" className="mt-5 flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-400">
@@ -454,10 +450,6 @@ export function RedactionLoginForm() {
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
               Retour au site
             </a>
-            <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
-              Connexion sécurisée
-            </span>
           </div>
 
           <div className="mt-6">

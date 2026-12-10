@@ -59,14 +59,35 @@ export function CvPreview({ model, fileNameBase, allowExport = { pdf: true, png:
   const canvasWidth = pages[pageIndex]?.width ?? 595;
   const canvasScale = zoom === 'fit' ? null : zoom;
 
+  async function buildPdfBlob(): Promise<Blob> {
+    const { jsPDF } = await import('jspdf');
+    const probe = new jsPDF({ unit: 'pt', format: 'a4' });
+    const pdfPages = planCvPages(model, createCvPdfMeasure(probe));
+    return renderCvPdfToBlob(pdfPages);
+  }
+
+  async function printCv() {
+    setBusy('pdf'); setError(null);
+    try {
+      const blob = await buildPdfBlob();
+      const url = URL.createObjectURL(blob);
+      const frame = document.createElement('iframe');
+      frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:1px;height:1px;border:0';
+      frame.onload = () => {
+        try { frame.contentWindow?.focus(); frame.contentWindow?.print(); }
+        catch { window.open(url, '_blank', 'noopener'); }
+      };
+      frame.src = url;
+      document.body.appendChild(frame);
+      window.setTimeout(() => { URL.revokeObjectURL(url); frame.remove(); }, 60_000);
+    } catch { setError('Impression impossible. Utilisez « PDF vectoriel ».'); }
+    finally { setBusy(null); }
+  }
+
   async function exportPdf() {
     setBusy('pdf'); setError(null);
     try {
-      // PDF vectoriel : on replanifie avec les métriques jsPDF pour un texte identique au rendu.
-      const { jsPDF } = await import('jspdf');
-      const probe = new jsPDF({ unit: 'pt', format: 'a4' });
-      const pdfPages = planCvPages(model, createCvPdfMeasure(probe));
-      const blob = await renderCvPdfToBlob(pdfPages);
+      const blob = await buildPdfBlob();
       const delivered = await deliverRhDocument(blob, `${fileNameBase}.pdf`);
       setLink(delivered);
     } catch { setError('Export PDF impossible. Réessayez.'); }
@@ -134,7 +155,7 @@ export function CvPreview({ model, fileNameBase, allowExport = { pdf: true, png:
         {allowExport.png && <button type="button" disabled={busy !== null || planned.length === 0} onClick={exportPng}
           className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold disabled:opacity-50">
           {busy === 'png' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />} PNG 300 dpi{planned.length > 1 ? ` (${planned.length} images)` : ''}</button>}
-        <button type="button" onClick={() => window.print()}
+        <button type="button" onClick={() => void printCv()}
           className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold">
           <Printer className="h-4 w-4" /> Imprimer</button>
       </div>
