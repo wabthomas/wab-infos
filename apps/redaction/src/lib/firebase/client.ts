@@ -272,11 +272,15 @@ export async function setupForegroundFcmListener(): Promise<void> {
         payload.notification?.title || payload.data?.title || 'Wab Rédaction';
       const body = payload.notification?.body || payload.data?.body || '';
       const url = payload.data?.url || '/comments';
+      // Photo de profil (chat) ou logo, + grande image si le serveur en fournit une.
+      const icon = payload.data?.icon || '/logo.png';
+      const image = payload.notification?.image;
       try {
         new Notification(title, {
           body,
-          icon: '/logo.png',
+          icon,
           badge: '/logo.png',
+          ...(image ? { image } : {}),
           tag: 'wab-redaction-notification',
           data: { url },
         });

@@ -29,10 +29,20 @@ export function ensureFirebaseAdmin(): App | null {
   }
 }
 
+/**
+ * Image affichée par la notification. `url` = grande image (aperçu), `roundUrl` = photo de
+ * profil ronde. C'est ce couple qui donne le rendu « WhatsApp » : photo à côté du nom.
+ */
+export interface FcmNotificationImage {
+  url: string;
+  roundUrl?: string;
+}
+
 export interface FcmNotificationPayload {
   title: string;
   body: string;
   url: string;
+  image?: FcmNotificationImage;
 }
 
 function getRedactionAppOrigin(): string {
@@ -55,16 +65,20 @@ export async function sendFcmToToken(
     ? payload.url
     : `${appOrigin}${payload.url.startsWith('/') ? payload.url : `/${payload.url}`}`;
 
+  const icon = payload.image?.roundUrl || payload.image?.url || `${appOrigin}/logo.png`;
+
   await getMessaging(app).send({
     token,
     notification: {
       title: payload.title,
       body: payload.body,
+      ...(payload.image ? { imageUrl: payload.image.url } : {}),
     },
     data: {
       title: payload.title,
       body: payload.body,
       url: absoluteUrl,
+      ...(payload.image?.roundUrl ? { icon: payload.image.roundUrl } : {}),
     },
     android: {
       priority: 'high',
@@ -74,6 +88,8 @@ export async function sendFcmToToken(
         sound: 'default',
         defaultSound: true,
         defaultVibrateTimings: true,
+        // Photo de profil ronde (Android 7+) : le message ressemble à un fil WhatsApp.
+        ...(payload.image?.roundUrl ? { imageUrl: payload.image.roundUrl } : {}),
       },
     },
     webpush: {
@@ -81,7 +97,8 @@ export async function sendFcmToToken(
       notification: {
         title: payload.title,
         body: payload.body,
-        icon: `${appOrigin}/logo.png`,
+        ...(payload.image ? { image: payload.image.url } : {}),
+        icon,
         badge: `${appOrigin}/logo.png`,
       },
     },

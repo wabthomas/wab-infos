@@ -4,6 +4,7 @@ import {
   ensureFirebaseAdmin,
   isInvalidFcmTokenError,
   sendFcmToToken,
+  type FcmNotificationImage,
 } from '@/lib/firebase/admin';
 import { isFirebaseAdminConfigured } from '@/lib/firebase/config';
 
@@ -152,7 +153,7 @@ export async function deletePushSubscriptionsForUser(userEmail: string): Promise
 
 export async function notifyEditorsByEmail(
   emails: string[],
-  payload: { title: string; body: string; url: string }
+  payload: { title: string; body: string; url: string; image?: FcmNotificationImage }
 ): Promise<{ sent: number; failed: number }> {
   if (!isFirebaseAdminConfigured() || !ensureFirebaseAdmin()) {
     return { sent: 0, failed: 0 };
