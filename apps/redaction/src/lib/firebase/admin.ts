@@ -54,6 +54,11 @@ export interface FcmChatPayload {
     sender: string;
     conversation: string;
     kind: 'group' | 'private';
+    /** Message seul, sans la mention de réponse (le fil natif ajoute sa propre citation). */
+    message?: string;
+    /** Auteur cité et début du message cité, quand il s'agit d'une réponse. */
+    replyTo?: string;
+    replyPreview?: string;
   };
 }
 
@@ -81,6 +86,9 @@ function dataPayload(
           chatKind: payload.chat.kind,
           sender: payload.chat.sender,
           conversation: payload.chat.conversation,
+          ...(payload.chat.message ? { message: payload.chat.message } : {}),
+          ...(payload.chat.replyTo ? { replyTo: payload.chat.replyTo } : {}),
+          ...(payload.chat.replyPreview ? { replyPreview: payload.chat.replyPreview } : {}),
           ...(payload.image?.roundUrl ? { avatar: payload.image.roundUrl } : {}),
         }
       : {}),
