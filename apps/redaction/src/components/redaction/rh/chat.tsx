@@ -7,18 +7,36 @@ import { useEditorKeyboardInset } from '@/lib/redaction/use-editor-keyboard-inse
 import { useRhNotice } from './use-rh-notice';
 import { EphemeralTag, RichMessage, UnreadBadge, type LinkPreviewData } from './chat-whatsapp';
 
-type Room = { id: string; title: string; kind: 'group' | 'private'; photoId: string | null; lastMessageAt: string | null; expiresAt?: string | null; unread?: number };
-type Person = { id: string; firstName: string; lastName: string };
+type Room = { id: string; title: string; kind: 'group' | 'private'; photoId: string | null; lastMessageAt: string | null; lastBody?: string | null; expiresAt?: string | null; unread?: number };
+type Person = { id: string; firstName: string; lastName: string; jobTitle?: string | null };
+type Target = { id: string; firstName: string; lastName: string; roleLabel?: string };
 type Msg = { id: string; senderId: string; body: string; rh?: boolean; replyTo: string | null; replyBody: string | null; createdAt: string; fileName: string | null; fileMime: string | null; fileExpiresAt?: string | null; firstName: string; lastName: string; read: boolean };
 type Presence = { id: string; online: boolean; typing: boolean };
 type ContactInfo = { id: string; firstName: string; lastName: string; phone: string | null; email: string | null };
 type ChatTheme = 'classic' | 'sand' | 'night';
 const api = '/api/redaction/rh/mon-espace/chat';
 
+function formatListTime(value: string | null): string {
+  if (!value) return '';
+  const date = new Date(value);
+  const now = new Date();
+  const sameDay = date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
+  return sameDay
+    ? date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+    : date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+}
+
 function RoomAvatar({ room, size = 'h-11 w-11' }: { room?: Room; size?: string }) {
   return <span aria-hidden="true" className={`relative grid ${size} shrink-0 place-items-center overflow-hidden rounded-full bg-primary/10 font-bold text-primary`}>
     {room?.kind === 'group' ? <Users className="h-5 w-5" /> : (room?.title?.trim().charAt(0).toUpperCase() || <MessageCircle className="h-5 w-5" />)}
     {room?.kind === 'private' && room.photoId && <img src={`${api}/photos/${room.photoId}`} alt="" onError={event => { event.currentTarget.style.display = 'none'; }} className="absolute inset-0 h-full w-full object-cover" />}
+  </span>;
+}
+
+function PersonAvatar({ person, size = 'h-11 w-11' }: { person: Person; size?: string }) {
+  return <span aria-hidden="true" className={`relative grid ${size} shrink-0 place-items-center overflow-hidden rounded-full bg-primary/10 font-bold text-primary`}>
+    {person.firstName.trim().charAt(0).toUpperCase() || <MessageCircle className="h-5 w-5" />}
+    <img src={`${api}/photos/${person.id}`} alt="" onError={event => { event.currentTarget.style.display = 'none'; }} className="absolute inset-0 h-full w-full object-cover" />
   </span>;
 }
 
@@ -28,13 +46,15 @@ export function RhChat() {
   const [people, setPeople] = useState<Person[]>([]);
   const [currentId, setCurrentId] = useState('');
   const [superAdmin, setSuperAdmin] = useState(false);
-  const [targets, setTargets] = useState<Person[]>([]);
+  const [targets, setTargets] = useState<Target[]>([]);
   const [actingAs, setActingAs] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
   const [ownAccount, setOwnAccount] = useState<{ id: string; firstName: string; lastName: string } | null>(null);
   const [room, setRoom] = useState('');
   const [mobileView, setMobileView] = useState<'list' | 'conversation'>('list');
   const [mobileTab, setMobileTab] = useState<'discussions' | 'forum' | 'contacts' | 'settings'>('discussions');
+  const [desktopTab, setDesktopTab] = useState<'discussions' | 'settings'>('discussions');
+  const [listQuery, setListQuery] = useState('');
   const [contactPicker, setContactPicker] = useState(false);
   const [contactSearch, setContactSearch] = useState(false);
   const [contactQuery, setContactQuery] = useState('');
@@ -269,7 +289,7 @@ export function RhChat() {
       const response = await fetchRedaction(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'private_room', collaboratorId: id }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Conversation impossible.');
-      await loadRooms(); setContactPicker(false); setContactQuery(''); switchRoom(data.room.id);
+      await loadRooms(); setContactPicker(false); setContactQuery(''); setListQuery(''); switchRoom(data.room.id);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Conversation impossible.'); }
     finally { setCreating(false); }
   }
@@ -318,52 +338,165 @@ export function RhChat() {
   // Le fil adressé au service RH a sa propre entrée : il ne doit pas apparaître comme un contact.
   const conversations = uniquePrivate.filter(item => item.id !== rhRoom);
   const rhUnread = rooms.find(item => item.id === rhRoom)?.unread ?? 0;
-  const mobileRooms = [...rooms.filter(item => item.kind !== 'private' && item.id !== rhRoom), ...conversations].sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''));
+  const activePeerIds = new Set(conversations.map(item => item.photoId).filter((id): id is string => Boolean(id)));
+  const remainingPeople = people.filter(person => !activePeerIds.has(person.id));
+  const normalizedListQuery = listQuery.trim().toLocaleLowerCase('fr');
+  const orderedRooms = [...rooms.filter(item => item.kind !== 'private' && item.id !== rhRoom), ...conversations]
+    .sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''));
+  const mobileRooms = (mobileTab === 'forum' ? orderedRooms.filter(item => item.kind === 'group') : orderedRooms)
+    .filter(item => !normalizedListQuery || `${item.title} ${item.lastBody ?? ''}`.toLocaleLowerCase('fr').includes(normalizedListQuery));
+  const desktopRooms = orderedRooms
+    .filter(item => !normalizedListQuery || `${item.title} ${item.lastBody ?? ''}`.toLocaleLowerCase('fr').includes(normalizedListQuery));
+  const visiblePeople = mobileTab === 'forum'
+    ? []
+    : remainingPeople.filter(person => !normalizedListQuery || `${person.firstName} ${person.lastName} ${person.jobTitle ?? ''}`.toLocaleLowerCase('fr').includes(normalizedListQuery));
+  const desktopPeople = remainingPeople
+    .filter(person => !normalizedListQuery || `${person.firstName} ${person.lastName} ${person.jobTitle ?? ''}`.toLocaleLowerCase('fr').includes(normalizedListQuery));
+  const showRhEntry = mobileTab !== 'forum' && (!normalizedListQuery || 'écrire au rh ressources humaines'.includes(normalizedListQuery));
+  const activeTarget = targets.find(target => target.id === actingAs) ?? null;
+  const openChatSettings = () => { setDesktopTab('settings'); setMobileTab('settings'); setMobileView('list'); };
   const visibleMessages = searchOpen && searchQuery.trim()
     ? messages.filter(message => `${message.body} ${message.fileName ?? ''} ${message.firstName} ${message.lastName}`.toLocaleLowerCase('fr').includes(searchQuery.trim().toLocaleLowerCase('fr')))
     : messages;
   const fileUrl = (id: string) => `${api}/fichiers/${id}`;
+
+  const renderSettingsBody = () => <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+    {superAdmin && targets.length > 0 && <div className="rounded-2xl border border-border bg-card p-3.5 shadow-sm">
+      <div className="mb-2 flex items-center gap-2">
+        <ShieldCheck className="h-4 w-4 shrink-0 text-[#c41e3a] dark:text-rose-400" />
+        <div className="min-w-0">
+          <p className="text-sm font-semibold">Compte du chat (SuperAdmin)</p>
+          <p className="text-[11px] text-muted-foreground">Basculer vers une haute fonction d’administration (RH, Finance)</p>
+        </div>
+      </div>
+      <div role="radiogroup" aria-label="Compte du chat" className="mt-2 divide-y divide-border/70 overflow-hidden rounded-xl border border-border">
+        {ownAccount && <button type="button" role="radio" aria-checked={!actingAs} disabled={switching} onClick={() => void switchIdentity('')}
+          className={`flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted/50 disabled:opacity-60 ${!actingAs ? 'bg-primary/[0.06]' : ''}`}>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold">{ownAccount.firstName} {ownAccount.lastName} (moi)</span>
+            <span className="block truncate text-[11px] text-muted-foreground">Mon compte SuperAdmin</span>
+          </span>
+          {!actingAs && <Check className="h-4 w-4 shrink-0 text-primary" />}
+        </button>}
+        {targets.map(target => {
+          const selected = actingAs === target.id;
+          return <button key={target.id} type="button" role="radio" aria-checked={selected} disabled={switching} onClick={() => void switchIdentity(target.id)}
+            className={`flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted/50 disabled:opacity-60 ${selected ? 'bg-primary/[0.06]' : ''}`}>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold">{target.firstName} {target.lastName}</span>
+              <span className="block truncate text-[11px] text-muted-foreground">{target.roleLabel || 'Administration'}</span>
+            </span>
+            {selected && <Check className="h-4 w-4 shrink-0 text-primary" />}
+          </button>;
+        })}
+      </div>
+    </div>}
+    <button type="button" onClick={() => setThemeOpen(true)} className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left text-sm font-semibold hover:bg-muted/40"><Palette className="h-5 w-5 text-[#c41e3a] dark:text-rose-400" />Thème de la discussion<span className="ml-auto text-xs text-muted-foreground">{theme === 'classic' ? 'Classique' : theme === 'sand' ? 'Sable' : 'Nuit'}</span></button>
+    <a href="/mon-rh/parametres" className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-sm font-semibold hover:bg-muted/40"><Settings className="h-5 w-5 text-[#c41e3a] dark:text-rose-400" />Préférences</a>
+    <button type="button" onClick={() => { void loadRooms(); }} className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left text-sm font-semibold hover:bg-muted/40"><MessageCircle className="h-5 w-5 text-[#c41e3a] dark:text-rose-400" />Actualiser les discussions</button>
+    <p className="px-1 text-xs leading-5 text-muted-foreground">Les messages restent privés dans votre espace RH. Le thème choisi ici s'applique aux conversations sur cet appareil.</p>
+  </div>;
+
   return <section ref={section} aria-label="Chat RH" className="relative overflow-hidden bg-card max-lg:border-0 lg:rounded-2xl lg:border lg:border-border lg:shadow-sm">
-    <div className="grid h-[var(--rh-chat-height)] min-h-0 md:h-[min(75vh,820px)] md:min-h-[520px] md:grid-cols-[16rem_minmax(0,1fr)]" style={{ '--rh-chat-height': chatHeight } as React.CSSProperties}>
-      <aside aria-label="Conversations" className="hidden min-h-0 flex-col border-r border-border bg-muted/20 p-3 md:flex">
-        <h2 className="mb-3 flex items-center gap-2 px-2 text-sm font-bold"><MessageCircle className="h-4 w-4 text-primary" />Conversations</h2>
-        <button type="button" onClick={() => void openRh()} disabled={creating} className="mb-1 flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold hover:bg-muted disabled:opacity-50"><ShieldCheck className="h-4 w-4 shrink-0 text-primary" /><span className="min-w-0 flex-1 truncate">Écrire au RH</span><UnreadBadge count={rhUnread} /></button>
-        {superAdmin && targets.length > 0 && <label className="mb-2 block text-[11px] font-semibold text-muted-foreground">Compte consulté
-          <select aria-label="Compte du chat" value={actingAs ?? ''} disabled={switching} onChange={event => void switchIdentity(event.target.value)} className="mt-1 block min-h-10 w-full rounded-xl border border-border bg-background px-2 text-sm text-foreground disabled:opacity-60">{ownAccount && <option value="">{ownAccount.firstName} {ownAccount.lastName} (moi)</option>}{targets.map(target => <option key={target.id} value={target.id}>{target.firstName} {target.lastName}</option>)}</select>
-        </label>}
-        {group && <button type="button" onClick={() => switchRoom(group.id)} aria-current={room === group.id ? 'page' : undefined} className={`mb-1 flex min-h-11 items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold ${room === group.id ? 'bg-primary/10 text-primary' : 'hover:bg-muted'}`}><Users className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1 truncate">{group.title}</span><UnreadBadge count={group.unread ?? 0} /></button>}
-        <label className="mt-2 text-xs font-semibold text-muted-foreground">Nouvelle discussion
-          <select aria-label="Nouvelle discussion privée" disabled={creating} value="" onChange={event => void newPrivate(event.target.value)} className="mt-1 block min-h-10 w-full rounded-xl border border-border bg-background px-2 text-sm text-foreground"><option value="">Choisir un collègue…</option>{people.map(person => <option key={person.id} value={person.id}>{person.firstName} {person.lastName}</option>)}</select>
-        </label>
-        <div className="mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto">{conversations.map(item => <button key={item.id} type="button" onClick={() => switchRoom(item.id)} aria-current={room === item.id ? 'page' : undefined} className={`flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm ${room === item.id ? 'bg-primary/10 font-semibold text-primary' : 'hover:bg-muted'}`}><span className="min-w-0 flex-1 truncate">{item.title}</span><UnreadBadge count={item.unread ?? 0} /></button>)}</div>
+    <div className="grid h-[var(--rh-chat-height)] min-h-0 md:h-[min(75vh,820px)] md:min-h-[520px] md:grid-cols-[20rem_minmax(0,1fr)]" style={{ '--rh-chat-height': chatHeight } as React.CSSProperties}>
+      <aside aria-label="Conversations" className="hidden min-h-0 flex-col border-r border-border bg-card md:flex">
+        <div className="shrink-0 border-b border-border px-4 py-3">
+          <div className="flex items-center justify-between gap-2">
+            {desktopTab === 'settings' ? <button type="button" onClick={() => setDesktopTab('discussions')} className="flex items-center gap-2 text-base font-bold tracking-tight hover:text-primary"><ArrowLeft className="h-4 w-4" />Paramètres Chat</button>
+              : <h2 className="flex items-center gap-2 text-base font-bold tracking-tight"><MessageCircle className="h-5 w-5 text-primary" />Discussions</h2>}
+            <button type="button" aria-label={desktopTab === 'settings' ? 'Retour aux discussions' : 'Paramètres du chat'} title="Paramètres du chat"
+              onClick={() => setDesktopTab(current => current === 'settings' ? 'discussions' : 'settings')}
+              className={`grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors ${desktopTab === 'settings' ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}>
+              <Settings className="h-4 w-4" />
+            </button>
+          </div>
+          {desktopTab === 'discussions' && <div className="mt-2.5 flex items-center gap-2 rounded-full bg-muted/70 px-3 py-1.5">
+            <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <input value={listQuery} onChange={event => setListQuery(event.target.value)} aria-label="Rechercher une discussion ou un collaborateur" placeholder="Rechercher ou démarrer…"
+              className="w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
+            {listQuery && <button type="button" onClick={() => setListQuery('')} aria-label="Effacer la recherche" className="text-muted-foreground hover:text-foreground"><X className="h-3.5 w-3.5" /></button>}
+          </div>}
+        </div>
+        {desktopTab === 'settings' ? renderSettingsBody() : <div className="min-h-0 flex-1 overflow-y-auto">
+          {showRhEntry && <button type="button" onClick={() => void openRh()} disabled={creating}
+            className={`flex w-full items-center gap-3 border-b border-border/50 px-4 py-3 text-left transition-colors hover:bg-muted/40 disabled:opacity-50 ${isRhRoom(room) ? 'bg-primary/[0.06]' : ''}`}>
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><ShieldCheck className="h-5 w-5" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold">Écrire au RH</span>
+              <span className="mt-0.5 block truncate text-xs text-muted-foreground">Message reçu par le service RH</span>
+            </span>
+            <UnreadBadge count={rhUnread} />
+          </button>}
+          {desktopRooms.map(item => <button key={item.id} type="button" onClick={() => switchRoom(item.id)} aria-current={room === item.id ? 'page' : undefined}
+            className={`flex w-full items-center gap-3 border-b border-border/50 px-4 py-3 text-left transition-colors ${room === item.id ? 'bg-primary/[0.08]' : 'hover:bg-muted/40'}`}>
+            <RoomAvatar room={item} size="h-11 w-11" />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-baseline justify-between gap-2">
+                <span className="truncate text-sm font-semibold">{item.title}</span>
+                {item.lastMessageAt && <time dateTime={item.lastMessageAt} className={`shrink-0 text-[11px] ${(item.unread ?? 0) > 0 ? 'font-semibold text-[#25D366]' : 'text-muted-foreground'}`}>{formatListTime(item.lastMessageAt)}</time>}
+              </span>
+              <span className="mt-0.5 flex items-center justify-between gap-2">
+                <span className="truncate text-xs text-muted-foreground">{item.lastBody || (item.kind === 'group' ? 'Groupe de la rédaction' : 'Discussion privée')}{item.expiresAt ? ' · éphémère' : ''}</span>
+                <UnreadBadge count={item.unread ?? 0} />
+              </span>
+            </span>
+          </button>)}
+          {desktopPeople.length > 0 && <>
+            <p className="bg-muted/30 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Collaborateurs</p>
+            {desktopPeople.map(person => <button key={person.id} type="button" disabled={creating} onClick={() => void newPrivate(person.id)}
+              className="flex w-full items-center gap-3 border-b border-border/40 px-4 py-2.5 text-left transition-colors hover:bg-muted/40 disabled:opacity-50">
+              <PersonAvatar person={person} size="h-11 w-11" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold">{person.firstName} {person.lastName}</span>
+                <span className="mt-0.5 block truncate text-xs text-muted-foreground">{person.jobTitle?.trim() || 'Appuyer pour discuter'}</span>
+              </span>
+            </button>)}
+          </>}
+          {!desktopRooms.length && !desktopPeople.length && !showRhEntry && <p className="p-6 text-center text-sm text-muted-foreground">Aucune discussion trouvée.</p>}
+        </div>}
       </aside>
       <div className={`min-h-0 min-w-0 flex-col bg-[#faf7f8] dark:bg-background md:hidden ${mobileView === 'list' ? 'flex' : 'hidden'}`}>
-        <div className="shrink-0 border-b border-border px-4 py-4">
+        <div className="shrink-0 border-b border-border px-4 py-3.5">
           <h2 className="text-xl font-bold tracking-tight">{mobileTab === 'settings' ? 'Paramètres' : mobileTab === 'contacts' ? 'Contacts' : 'Discussions'}</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">{mobileTab === 'settings' ? 'Préférences de votre chat RH' : 'Votre équipe, au même endroit'}</p>
-          {superAdmin && targets.length > 0 && mobileTab !== 'settings' && <select aria-label="Compte du chat" value={actingAs ?? ''} disabled={switching} onChange={event => void switchIdentity(event.target.value)} className="mt-3 block min-h-10 w-full rounded-xl border border-border bg-background px-2 text-sm text-foreground disabled:opacity-60"><option value="">Mon compte</option>{targets.map(target => <option key={target.id} value={target.id}>{target.firstName} {target.lastName}</option>)}</select>}
+          <p className="mt-0.5 text-xs text-muted-foreground">{mobileTab === 'settings' ? 'Préférences et compte du chat RH' : 'Votre équipe, au même endroit'}</p>
+          {mobileTab !== 'settings' && <div className="mt-2.5 flex items-center gap-2 rounded-full bg-muted/70 px-3 py-1.5">
+            <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <input value={listQuery} onChange={event => setListQuery(event.target.value)} aria-label="Rechercher dans les discussions" placeholder="Rechercher un collaborateur…"
+              className="w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
+            {listQuery && <button type="button" onClick={() => setListQuery('')} aria-label="Effacer la recherche" className="text-muted-foreground hover:text-foreground"><X className="h-3.5 w-3.5" /></button>}
+          </div>}
         </div>
-        {mobileTab === 'settings' ? <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-          <button type="button" onClick={() => setThemeOpen(true)} className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left text-sm font-semibold"><Palette className="h-5 w-5 text-[#c41e3a] dark:text-rose-400" />Thème de la discussion<span className="ml-auto text-xs text-muted-foreground">{theme === 'classic' ? 'Classique' : theme === 'sand' ? 'Sable' : 'Nuit'}</span></button>
-          <a href="/mon-rh/parametres" className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-sm font-semibold"><Settings className="h-5 w-5 text-[#c41e3a] dark:text-rose-400" />Préférences</a>
-          <button type="button" onClick={() => { void loadRooms(); }} className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left text-sm font-semibold"><MessageCircle className="h-5 w-5 text-[#c41e3a] dark:text-rose-400" />Actualiser les discussions</button>
-          <p className="px-1 text-xs leading-5 text-muted-foreground">Les messages restent privés dans votre espace RH. Le thème choisi ici s'applique aux conversations sur cet appareil.</p>
-        </div> : <>
+        {mobileTab === 'settings' ? renderSettingsBody() : <>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-            <button type="button" onClick={() => void openRh()} disabled={creating} className="flex min-h-18 w-full items-center gap-3 border-b border-border/50 px-4 py-3 text-left hover:bg-muted/40 disabled:opacity-50">
+            {showRhEntry && <button type="button" onClick={() => void openRh()} disabled={creating} className="flex min-h-18 w-full items-center gap-3 border-b border-border/50 px-4 py-3 text-left hover:bg-muted/40 disabled:opacity-50">
               <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><ShieldCheck className="h-5 w-5" /></span>
               <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">Écrire au RH</span><span className="mt-1 block text-xs text-muted-foreground">Message reçu par le service RH</span></span>
               <UnreadBadge count={rhUnread} />
-            </button>
+            </button>}
             {mobileRooms.map(item => <button key={item.id} type="button" onClick={() => switchRoom(item.id)} className="flex min-h-18 w-full items-center gap-3 border-b border-border/50 px-4 py-3 text-left hover:bg-muted/40 active:bg-muted">
               <RoomAvatar room={item} size="h-12 w-12" />
-              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{item.title}</span><span className="mt-1 block text-xs text-muted-foreground">{item.kind === 'group' ? 'Groupe de la rédaction' : 'Discussion privée'}{item.expiresAt ? ' · éphémère' : ''}</span></span>
-              <span className="flex flex-col items-end gap-1 self-start">
-                {item.lastMessageAt && <time dateTime={item.lastMessageAt} className="whitespace-nowrap text-[11px] text-muted-foreground">{new Date(item.lastMessageAt).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}</time>}
-                <UnreadBadge count={item.unread ?? 0} />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="truncate text-sm font-semibold">{item.title}</span>
+                  {item.lastMessageAt && <time dateTime={item.lastMessageAt} className={`whitespace-nowrap text-[11px] ${(item.unread ?? 0) > 0 ? 'font-semibold text-[#25D366]' : 'text-muted-foreground'}`}>{formatListTime(item.lastMessageAt)}</time>}
+                </span>
+                <span className="mt-1 flex items-center justify-between gap-2">
+                  <span className="truncate text-xs text-muted-foreground">{item.lastBody || (item.kind === 'group' ? 'Groupe de la rédaction' : 'Discussion privée')}{item.expiresAt ? ' · éphémère' : ''}</span>
+                  <UnreadBadge count={item.unread ?? 0} />
+                </span>
               </span>
             </button>)}
-            {!mobileRooms.length && <p className="p-6 text-center text-sm text-muted-foreground">Aucune conversation pour le moment.</p>}
+            {visiblePeople.length > 0 && <>
+              <p className="bg-muted/30 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Collaborateurs</p>
+              {visiblePeople.map(person => <button key={person.id} type="button" disabled={creating} onClick={() => void newPrivate(person.id)} className="flex min-h-17 w-full items-center gap-3 border-b border-border/40 px-4 py-3 text-left hover:bg-muted/40 active:bg-muted disabled:opacity-50">
+                <PersonAvatar person={person} size="h-12 w-12" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{person.firstName} {person.lastName}</span>
+                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">{person.jobTitle?.trim() || 'Appuyer pour discuter'}</span>
+                </span>
+              </button>)}
+            </>}
+            {!mobileRooms.length && !visiblePeople.length && !showRhEntry && <p className="p-6 text-center text-sm text-muted-foreground">Aucune conversation pour le moment.</p>}
           </div>
           {mobileTab === 'discussions' && <button type="button" aria-label="Sélectionner un contact" title="Nouvelle discussion" onClick={() => setContactPicker(true)} className="absolute bottom-[calc(4.9rem+env(safe-area-inset-bottom))] right-5 z-10 grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-[#c41e3a] to-[#1d3557] text-white shadow-lg shadow-[#c41e3a]/30 md:hidden"><Plus className="h-6 w-6" /></button>}
         </>}
@@ -392,7 +525,6 @@ export function RhChat() {
               <RoomAvatar room={active} size="h-10 w-10" />
               <span className="min-w-0 flex-1"><span className="flex items-center gap-1.5 truncate text-sm font-bold">{isRhRoom(active.id) ? 'Ressources humaines' : active.title}{roomInfo?.expiresAt && <EphemeralTag expiresAt={roomInfo.expiresAt} />}</span><span className="block text-[11px] text-muted-foreground">{isRhRoom(active.id) ? 'Le service RH reçoit votre message' : online.some(person => person.typing) ? 'Écrit…' : online.some(person => person.online) ? 'En ligne' : 'Discussion privée'}</span></span>
             </button> : <div className="flex min-w-0 flex-1 items-center gap-2"><RoomAvatar room={active} size="h-10 w-10" /><div className="min-w-0 flex-1"><h2 className="flex items-center gap-1.5 truncate text-sm font-bold">{active?.title ?? 'Chat RH'}{roomInfo?.expiresAt && <EphemeralTag expiresAt={roomInfo.expiresAt} />}</h2><p className="text-[11px] text-muted-foreground">{online.some(person => person.typing) ? 'Quelqu’un écrit…' : `${online.filter(person => person.online).length} en ligne`}</p></div></div>}
-            {superAdmin && targets.length > 0 && <select aria-label="Compte du chat" value={actingAs ?? ''} disabled={switching} onChange={event => void switchIdentity(event.target.value)} className="h-9 max-w-28 shrink-0 rounded-lg border border-border bg-background px-1 text-[11px] text-foreground disabled:opacity-60"><option value="">Mon compte</option>{targets.map(target => <option key={target.id} value={target.id}>{target.firstName} {target.lastName}</option>)}</select>}
             {active && <button type="button" aria-label="Discussion éphémère" title="Discussion éphémère" aria-expanded={ephemeralOpen} onClick={() => setEphemeralOpen(true)} className={`hidden h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-muted md:grid ${roomInfo?.expiresAt ? 'text-amber-600 dark:text-amber-400' : ''}`}><Clock3 className="h-5 w-5" /></button>}
             {active && <button type="button" aria-label="Rechercher dans la conversation" aria-expanded={searchOpen} onClick={() => setSearchOpen(value => !value)} className="grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-muted md:hidden"><Search className="h-5 w-5" /></button>}
             {active && <div className="relative shrink-0 md:hidden">
@@ -407,10 +539,13 @@ export function RhChat() {
           </div>
           {searchOpen && <div className="mt-2 flex items-center gap-2 rounded-xl bg-muted px-3 py-1"><Search className="h-4 w-4 shrink-0 text-muted-foreground" /><input autoFocus aria-label="Rechercher dans la discussion" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Rechercher un message…" className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none" /><button type="button" onClick={() => { setSearchOpen(false); setSearchQuery(''); }} aria-label="Fermer la recherche"><X className="h-4 w-4" /></button></div>}
         </header>
-        {superAdmin && <p className="shrink-0 border-b border-border/60 bg-muted/40 px-3 py-1.5 text-[11px] text-muted-foreground">
-          Compte consulté : <span className="font-semibold text-foreground">{targets.find(target => target.id === actingAs) ? `${targets.find(target => target.id === actingAs)!.firstName} ${targets.find(target => target.id === actingAs)!.lastName}` : ownAccount ? `${ownAccount.firstName} ${ownAccount.lastName} (moi)` : 'mon compte'}</span>
-          {actingAs && ownAccount ? ` · vous voyez les conversations de ce gestionnaire RH` : ''}
-        </p>}
+        {superAdmin && actingAs && <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-muted/40 px-3 py-1.5 text-[11px] text-muted-foreground">
+          <span className="truncate">
+            Compte consulté : <span className="font-semibold text-foreground">{activeTarget ? `${activeTarget.firstName} ${activeTarget.lastName}` : 'autre compte'}</span>
+            {activeTarget?.roleLabel ? ` · ${activeTarget.roleLabel}` : ''}
+          </span>
+          <button type="button" onClick={openChatSettings} className="shrink-0 font-semibold text-primary hover:underline">Changer</button>
+        </div>}
         {error && <p role="alert" className="shrink-0 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">{error}<button type="button" onClick={() => setError('')} className="ml-2 font-semibold underline">Fermer</button></p>}
         <div ref={list} onScroll={event => { const node = event.currentTarget; const wasNear = nearBottom.current; nearBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 110; if (!wasNear && nearBottom.current) void loadMessages(); }} className={`min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-3 sm:p-4 ${theme === 'night' ? 'bg-[#141b2d]' : theme === 'sand' ? 'bg-[#f4e9d5]' : 'bg-[#f6f1f3] dark:bg-[#171b29]'} md:bg-muted/20 md:dark:bg-muted/20`}>
           {!visibleMessages.length && <p className="py-8 text-center text-xs text-muted-foreground">{searchQuery.trim() ? 'Aucun message trouvé.' : !room ? 'Aucune conversation pour ce compte.' : 'Aucun message dans cette conversation.'}</p>}

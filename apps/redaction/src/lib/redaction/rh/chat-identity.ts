@@ -16,24 +16,43 @@ export type ChatPerson = {
   hasPhoto?: boolean;
 };
 
+export type ChatTarget = { id: string; firstName: string; lastName: string; roleLabel: string };
+
 export type ChatIdentity = {
   person: ChatPerson | null;
   superAdmin: boolean;
   actingAs: string | null;
   own: { id: string; firstName: string; lastName: string } | null;
-  targets: Array<{ id: string; firstName: string; lastName: string }>;
-  /** Comptes consultables : gestionnaires RH d'abord, puis le dossier RH du super-admin. */
+  targets: ChatTarget[];
+  /** Comptes consultables : hautes fonctions Admin (RH, Finance) pour le super-admin uniquement. */
   switchable: boolean;
 };
 
-async function rhManagers(): Promise<ChatIdentity['targets']> {
-  const rows = await db().query(`SELECT c.id,c.first_name AS "firstName",c.last_name AS "lastName"
+const ROLE_PRIORITY = ['rh_manager', 'finance_manager', 'rh_viewer', 'finance_viewer'] as const;
+const ROLE_LABELS: Record<string, string> = {
+  rh_manager: 'Gestionnaire RH',
+  finance_manager: 'Gestionnaire financier',
+  rh_viewer: 'Consultation RH',
+  finance_viewer: 'Consultation finances',
+};
+
+async function adminTargets(): Promise<ChatTarget[]> {
+  const rows = await db().query(`SELECT c.id, c.first_name AS "firstName", c.last_name AS "lastName",
+      array_agg(DISTINCT g.role) AS roles
     FROM redaction_rh.role_grants g
     JOIN redaction_rh.collaborators c ON c.id=g.collaborator_id AND NOT c.archived
-    WHERE g.role IN ('rh_manager','rh_viewer')
-    GROUP BY c.id,c.first_name,c.last_name
-    ORDER BY c.last_name,c.first_name`);
-  return rows.rows;
+    WHERE g.role IN ('rh_manager','rh_viewer','finance_manager','finance_viewer')
+    GROUP BY c.id, c.first_name, c.last_name
+    ORDER BY c.last_name, c.first_name`);
+  return (rows.rows as Array<{ id: string; firstName: string; lastName: string; roles: string[] }>).map((row) => {
+    const sorted = [...new Set(row.roles ?? [])].sort((a, b) => {
+      const ai = ROLE_PRIORITY.indexOf(a as (typeof ROLE_PRIORITY)[number]);
+      const bi = ROLE_PRIORITY.indexOf(b as (typeof ROLE_PRIORITY)[number]);
+      return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+    });
+    const roleLabel = sorted.map((role) => ROLE_LABELS[role]).filter(Boolean).join(' · ') || 'Administration';
+    return { id: row.id, firstName: row.firstName, lastName: row.lastName, roleLabel };
+  });
 }
 
 /**
@@ -61,7 +80,7 @@ export async function resolveChatIdentity(requested?: string | null): Promise<Ch
   // Le compte propre n'est pas une cible : « Mon compte » couvre déjà ce cas.
   // Sinon le super-admin dont la fiche est elle-même gestionnaire RH voit deux
   // entrées identiques et la bascule paraît sans effet.
-  const targets = superAdmin ? (await rhManagers()).filter((target) => target.id !== own?.id) : [];
+  const targets = superAdmin ? (await adminTargets()).filter((target) => target.id !== own?.id) : [];
   const known = new Set(targets.map((target) => target.id));
   const requestedId = requested || (superAdmin ? jar.get(CHAT_ACT_AS_COOKIE)?.value ?? null : null);
 

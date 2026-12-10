@@ -19,7 +19,8 @@ test('Chat RH : affichage mobile des conversations, pièces jointes et vocal', a
   const chat = await read('rh/chat.tsx');
   assert.match(chat, /mobileView === 'list'/);
   assert.match(chat, /aria-label="Retour aux discussions"/);
-  assert.match(chat, /aria-label="Nouvelle discussion privée"/);
+  assert.match(chat, /aria-label="Rechercher une discussion ou un collaborateur"/);
+  assert.doesNotMatch(chat, /<select\b/);
   assert.match(chat, /<RoomAvatar room=\{active\}/);
   assert.match(chat, /onChange=\{chooseFile\}/);
   assert.match(chat, /recordVoice\(\)/);
@@ -60,7 +61,7 @@ test('sélection de contact et conversation immersive sur mobile', async () => {
   assert.match(chat, /role="dialog" aria-modal="true" aria-label="Sélectionner un contact"/);
   assert.match(chat, /aria-label="Rechercher un contact"/);
   assert.match(chat, /aria-label="Options des contacts"/);
-  assert.match(chat, /setContactPicker\(false\); setContactQuery\(''\); switchRoom/);
+  assert.match(chat, /setContactPicker\(false\); setContactQuery\(''\);.*switchRoom/);
   assert.doesNotMatch(chat, /＋ Nouvelle discussion<\/option>/);
   assert.match(chat, /<CheckCheck aria-label="Lu"/);
   assert.match(chat, /<Check aria-label="Envoyé, non lu"/);

@@ -57,6 +57,8 @@ export async function GET(request: Request) {
               r.kind,
               CASE WHEN r.kind='private' THEN (SELECT x.collaborator_id FROM redaction_rh.chat_room_members x WHERE x.room_id=r.id AND x.collaborator_id<>$1 LIMIT 1) ELSE NULL END AS "photoId",
               (SELECT max(m.created_at) FROM redaction_rh.chat_messages m WHERE m.room_id=r.id) AS "lastMessageAt",
+              (SELECT CASE WHEN length(trim(m.body))>0 THEN m.body WHEN m.file_name IS NOT NULL THEN 'Pièce jointe : '||m.file_name ELSE NULL END
+                FROM redaction_rh.chat_messages m WHERE m.room_id=r.id ORDER BY m.created_at DESC LIMIT 1) AS "lastBody",
               r.expires_at AS "expiresAt",
               COALESCE((SELECT count(*)::int FROM redaction_rh.chat_messages um
                 LEFT JOIN redaction_rh.chat_room_reads ur ON ur.room_id=um.room_id AND ur.collaborator_id=$1
@@ -64,9 +66,9 @@ export async function GET(request: Request) {
             FROM redaction_rh.chat_rooms r
             WHERE r.kind='group' OR EXISTS(SELECT 1 FROM redaction_rh.chat_room_members rm WHERE rm.room_id=r.id AND rm.collaborator_id=$1)
             ORDER BY r.kind DESC,r.created_at DESC`, [person.id]),
-          client.query(`SELECT c.id,c.first_name AS "firstName",c.last_name AS "lastName" FROM redaction_rh.collaborators c
-            JOIN redaction_rh.account_links l ON l.collaborator_id=c.id
-            WHERE c.id<>$1 AND NOT c.archived ORDER BY c.first_name,c.last_name LIMIT 500`, [person.id]),
+          client.query(`SELECT c.id,c.first_name AS "firstName",c.last_name AS "lastName",c.job_title AS "jobTitle" FROM redaction_rh.collaborators c
+            WHERE c.id<>$1 AND NOT c.archived AND EXISTS(SELECT 1 FROM redaction_rh.account_links l WHERE l.collaborator_id=c.id)
+            ORDER BY c.first_name,c.last_name LIMIT 500`, [person.id]),
           rhThread(client, person.id),
         ]);
         return json({ rooms: rooms.rows, people: people.rows, currentId: person.id, rhRoom: thread, ...base });

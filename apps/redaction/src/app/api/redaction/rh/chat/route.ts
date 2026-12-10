@@ -4,7 +4,7 @@ import { db } from '@/lib/redaction/rh/database';
 import { handleError, json, readBody, validOrigin } from '@/lib/redaction/rh/api';
 import { getRhFlags } from '@/lib/redaction/rh/flags';
 import { pushRhChatMessage } from '@/lib/redaction/rh/chat-push';
-import { isUuid, listRhInbox, listRhThread, rhChatAccess, saveRhChatMessage } from '@/lib/redaction/rh/chat-rh';
+import { ensureRhThread, isUuid, listRhInbox, listRhThread, rhChatAccess, saveRhChatMessage } from '@/lib/redaction/rh/chat-rh';
 import { purgeEphemeralChat } from '@/lib/redaction/rh/chat-ephemeral';
 import { unreadByRoom } from '@/lib/redaction/rh/chat-unread';
 
@@ -53,6 +53,14 @@ export async function POST(request: Request) {
     let body: unknown;
     try { body = await readBody(request); } catch { return json({ error: 'Requête invalide.' }, 400); }
     const data = (body && typeof body === 'object' && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
+    if (data.action === 'start_rh_thread') {
+      if (!isUuid(data.collaboratorId)) return json({ error: 'Collaborateur invalide.' }, 400);
+      const exists = await db().query(`SELECT 1 FROM redaction_rh.collaborators c WHERE c.id=$1 AND NOT c.archived`, [data.collaboratorId]);
+      if (!exists.rowCount) return json({ error: 'Collaborateur indisponible.' }, 404);
+      const createdId = await ensureRhThread(data.collaboratorId);
+      if (!createdId) return json({ error: 'Aucun interlocuteur RH disponible.' }, 503);
+      return json({ room: { id: createdId } });
+    }
     const roomId = data.roomId;
     const text = typeof data.body === 'string' ? data.body.trim() : '';
     if (!isUuid(roomId) || !text || text.length > 4000) return json({ error: 'Message vide ou trop long.' }, 400);

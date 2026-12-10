@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useTheme } from 'next-themes';
 import {
-  ArrowDownUp, BadgeCheck, Bell, KeyRound, Monitor, Moon, Palette, Smartphone, Sun, BookUser, CalendarDays, Camera, ChevronRight, ClipboardList, FileLock2, FileSpreadsheet,
+  ArrowDownUp, BadgeCheck, Bell, Check, KeyRound, Monitor, Moon, Palette, ShieldCheck, Smartphone, Sun, BookUser, CalendarDays, Camera, ChevronRight, ClipboardList, FileLock2, FileSpreadsheet,
   History, Home, Image, LayoutDashboard, LogOut, Mail, MessageCircle, MessageSquare, Newspaper, PenLine, Settings,
   Sparkles, UserCheck, UserRound, UsersRound, WalletCards, FileText,
 } from 'lucide-react';
@@ -86,7 +86,13 @@ function initials(name: string): string {
   return name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('') || 'W';
 }
 
-export function RhAccountPage({ name, email, badge, profileHref, photoEnabled, photoUrl, notificationCount, groups }: {
+export type ChatSwitchInfo = {
+  own: { id: string; firstName: string; lastName: string } | null;
+  actingAs: string | null;
+  targets: Array<{ id: string; firstName: string; lastName: string; roleLabel: string }>;
+};
+
+export function RhAccountPage({ name, email, badge, profileHref, photoEnabled, photoUrl, notificationCount, groups, chatSwitch }: {
   name: string;
   email: string;
   badge: string;
@@ -98,14 +104,39 @@ export function RhAccountPage({ name, email, badge, profileHref, photoEnabled, p
   /** Nombre de non-lus déjà connu (sinon chargé côté client). */
   notificationCount?: number;
   groups: AccountGroup[];
+  chatSwitch?: ChatSwitchInfo;
 }) {
   const router = useRouter();
   const loadedPhoto = useMyRhPhoto(photoEnabled && !photoUrl);
   const photo = photoUrl || loadedPhoto;
   const [loggingOut, setLoggingOut] = useState(false);
+  const [actingAs, setActingAs] = useState<string | null>(chatSwitch?.actingAs ?? null);
+  const [switchingChat, setSwitchingChat] = useState(false);
+  const [switchError, setSwitchError] = useState('');
   const needsCount = notificationCount === undefined && groups.some((group) => group.items.some((item) => item.counter === 'rh-notifications'));
   const loadedCount = useRhUnreadCount(needsCount);
   const unread = notificationCount ?? loadedCount;
+
+  async function switchChatAccount(targetId: string | null) {
+    if (switchingChat) return;
+    setSwitchingChat(true);
+    setSwitchError('');
+    try {
+      const response = await fetchRedaction('/api/redaction/rh/mon-espace/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'switch_identity', collaboratorId: targetId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Bascule impossible.');
+      setActingAs(data.actingAs ?? null);
+      router.refresh();
+    } catch (cause) {
+      setSwitchError(cause instanceof Error ? cause.message : 'Bascule impossible.');
+    } finally {
+      setSwitchingChat(false);
+    }
+  }
 
   async function logout() {
     setLoggingOut(true);
@@ -134,6 +165,52 @@ export function RhAccountPage({ name, email, badge, profileHref, photoEnabled, p
       {profileHref
         ? <Link href={profileHref} className="flex items-center gap-4 rounded-3xl border border-border bg-card p-5 shadow-sm transition-colors hover:border-primary/30">{header}</Link>
         : <div className="flex items-center gap-4 rounded-3xl border border-border bg-card p-5 shadow-sm">{header}</div>}
+
+      {chatSwitch && chatSwitch.targets.length > 0 && (
+        <section aria-label="Bascule Chat RH (SuperAdmin)">
+          <h2 className="mb-2 px-2 text-[13px] font-bold text-muted-foreground">Chat RH · Bascule SuperAdmin</h2>
+          <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
+            <div className="flex items-center gap-3 border-b border-border/70 px-4 py-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-rose-500/10 text-rose-700 dark:text-rose-300"><ShieldCheck className="h-5 w-5" /></span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold">Compte utilisé dans le Chat RH</p>
+                <p className="text-xs text-muted-foreground">Hautes fonctions Admin uniquement (RH, Finance)</p>
+              </div>
+            </div>
+            <div role="radiogroup" aria-label="Compte utilisé dans le Chat RH" className="divide-y divide-border/70">
+              {chatSwitch.own && (
+                <button type="button" role="radio" aria-checked={!actingAs} disabled={switchingChat} onClick={() => void switchChatAccount(null)}
+                  className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/60 disabled:opacity-60 ${!actingAs ? 'bg-primary/[0.05]' : ''}`}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-semibold">{chatSwitch.own.firstName} {chatSwitch.own.lastName} (moi)</span>
+                    <span className="block truncate text-xs text-muted-foreground">Mon compte SuperAdmin</span>
+                  </span>
+                  {!actingAs && <Check className="h-5 w-5 shrink-0 text-primary" />}
+                </button>
+              )}
+              {chatSwitch.targets.map((target) => {
+                const selected = actingAs === target.id;
+                return (
+                  <button key={target.id} type="button" role="radio" aria-checked={selected} disabled={switchingChat} onClick={() => void switchChatAccount(target.id)}
+                    className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/60 disabled:opacity-60 ${selected ? 'bg-primary/[0.05]' : ''}`}>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px] font-semibold">{target.firstName} {target.lastName}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{target.roleLabel}</span>
+                    </span>
+                    {selected && <Check className="h-5 w-5 shrink-0 text-primary" />}
+                  </button>
+                );
+              })}
+            </div>
+            {switchError && <p role="alert" className="border-t border-border/70 bg-red-500/10 px-4 py-2 text-xs text-red-700 dark:text-red-300">{switchError}</p>}
+            <Link href="/mon-rh/chat" className="flex items-center gap-3 border-t border-border/70 px-4 py-3 text-sm font-semibold text-primary hover:bg-muted/60">
+              <MessageCircle className="h-4 w-4 shrink-0" />
+              <span className="flex-1">Ouvrir le Chat RH</span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+            </Link>
+          </div>
+        </section>
+      )}
 
       {groups.filter((group) => group.items.length > 0).map((group) => (
         <section key={group.title} aria-label={group.title}>

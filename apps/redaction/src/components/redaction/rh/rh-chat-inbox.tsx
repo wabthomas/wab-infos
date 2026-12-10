@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { CheckCheck, Clock3, MessageCircle, Send, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, CheckCheck, Clock3, MessageCircle, Search, Send, ShieldCheck, X } from 'lucide-react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { useRhNotice } from './use-rh-notice';
 import { RichMessage, UnreadBadge, type LinkPreviewData } from './chat-whatsapp';
@@ -10,10 +10,13 @@ type Thread = {
   id: string;
   title: string;
   kind?: 'group' | 'private';
+  collaboratorId?: string | null;
   lastMessageAt: string | null;
   lastBody: string | null;
   unread?: number;
 };
+
+type CollaboratorItem = { id: string; firstName: string; lastName: string; jobTitle?: string | null };
 
 type Message = {
   id: string;
@@ -41,8 +44,10 @@ export function RhChatInbox() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useRhNotice('error');
   const [previews, setPreviews] = useState<Record<string, LinkPreviewData | null>>({});
-  const [people, setPeople] = useState<Array<{ id: string; firstName: string; lastName: string }>>([]);
+  const [people, setPeople] = useState<CollaboratorItem[]>([]);
   const [starting, setStarting] = useState(false);
+  const [query, setQuery] = useState('');
+  const [mobileView, setMobileView] = useState<'list' | 'conversation'>('list');
   const requested = useRef(new Set<string>());
   const bottom = useRef<HTMLDivElement>(null);
   const roomRef = useRef(room);
@@ -94,11 +99,11 @@ export function RhChatInbox() {
     if (!collaboratorId) return;
     setStarting(true); setError('');
     try {
-      const response = await fetchRedaction('/api/redaction/rh/mon-espace/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'private_room', collaboratorId }) });
+      const response = await fetchRedaction(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'start_rh_thread', collaboratorId }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Discussion impossible.');
       await loadThreads();
-      if (data.room?.id) setRoom(data.room.id);
+      if (data.room?.id) { setRoom(data.room.id); setMobileView('conversation'); setQuery(''); }
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Discussion impossible.'); }
     finally { setStarting(false); }
   }
@@ -144,32 +149,57 @@ export function RhChatInbox() {
   }
 
   const active = threads.find(item => item.id === room);
+  const normalizedQuery = query.trim().toLocaleLowerCase('fr');
+  const activeCollaboratorIds = new Set(threads.map(item => item.collaboratorId).filter((id): id is string => Boolean(id)));
+  const filteredThreads = threads.filter(thread => !normalizedQuery || `${thread.title} ${thread.lastBody ?? ''}`.toLocaleLowerCase('fr').includes(normalizedQuery));
+  const filteredPeople = people.filter(person => !activeCollaboratorIds.has(person.id) && (!normalizedQuery || `${person.firstName} ${person.lastName} ${person.jobTitle ?? ''}`.toLocaleLowerCase('fr').includes(normalizedQuery)));
 
-  return <section aria-label="Messages adressés au RH" className="grid min-h-[520px] overflow-hidden rounded-2xl border border-border bg-card md:grid-cols-[19rem_minmax(0,1fr)]">
-    <aside aria-label="Demandes reçues" className="hidden min-h-0 flex-col border-r border-border bg-muted/20 md:flex">
+  return <section aria-label="Messages adressés au RH" className="grid min-h-[540px] overflow-hidden rounded-2xl border border-border bg-card md:grid-cols-[20rem_minmax(0,1fr)]">
+    <aside aria-label="Demandes reçues" className={`min-h-0 flex-col border-r border-border bg-card md:flex ${mobileView === 'list' ? 'flex' : 'hidden'}`}>
       <div className="border-b border-border px-4 py-3">
-        <p className="text-sm font-bold">Boîte RH</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">{threads.length} demande{threads.length > 1 ? 's' : ''} reçue{threads.length > 1 ? 's' : ''}</p>
+        <p className="text-sm font-bold">Discussions RH</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{threads.length} discussion{threads.length > 1 ? 's' : ''}</p>
+        <div className="mt-2.5 flex items-center gap-2 rounded-full bg-muted/70 px-3 py-1.5">
+          <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <input value={query} onChange={event => setQuery(event.target.value)} aria-label="Rechercher un collaborateur" placeholder="Rechercher un collaborateur…"
+            className="w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
+          {query && <button type="button" onClick={() => setQuery('')} aria-label="Effacer la recherche" className="text-muted-foreground hover:text-foreground"><X className="h-3.5 w-3.5" /></button>}
+        </div>
       </div>
-      {people.length > 0 && <label className="block border-b border-border px-4 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Nouvelle discussion
-        <select aria-label="Écrire à un collaborateur" disabled={starting} value="" onChange={event => void startWith(event.target.value)} className="mt-1 block min-h-10 w-full rounded-xl border border-border bg-background px-2 text-sm font-normal normal-case tracking-normal text-foreground disabled:opacity-60"><option value="">Choisir un collaborateur…</option>{people.map(person => <option key={person.id} value={person.id}>{person.firstName} {person.lastName}</option>)}</select>
-      </label>}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {loading && <p className="px-4 py-4 text-sm text-muted-foreground">Chargement…</p>}
-        {!loading && !threads.length && <p className="px-4 py-4 text-sm text-muted-foreground">Aucun message adressé au RH pour le moment.</p>}
-        {threads.map(thread => <button key={thread.id} type="button" onClick={() => setRoom(thread.id)} aria-current={room === thread.id ? 'page' : undefined}
-          className={`block w-full border-b border-border/60 px-4 py-3 text-left transition-colors ${room === thread.id ? 'bg-primary/[0.06]' : 'hover:bg-muted/40'}`}>
-          <span className="flex items-baseline justify-between gap-2">
-            <span className="truncate text-sm font-semibold">{thread.title}</span>
-            <span className="flex shrink-0 items-center gap-1.5"><time dateTime={thread.lastMessageAt ?? undefined} className="text-[11px] text-muted-foreground">{shortDate(thread.lastMessageAt)}</time><UnreadBadge count={thread.unread ?? 0} /></span>
+        {!loading && !filteredThreads.length && !filteredPeople.length && <p className="px-4 py-4 text-sm text-muted-foreground">Aucun message ou collaborateur trouvé.</p>}
+        {filteredThreads.map(thread => <button key={thread.id} type="button" onClick={() => { setRoom(thread.id); setMobileView('conversation'); }} aria-current={room === thread.id ? 'page' : undefined}
+          className={`flex w-full items-center gap-3 border-b border-border/60 px-4 py-3 text-left transition-colors ${room === thread.id ? 'bg-primary/[0.08]' : 'hover:bg-muted/40'}`}>
+          <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary/10 font-bold text-primary">{thread.title.trim().charAt(0).toUpperCase() || <MessageCircle className="h-5 w-5" />}</span>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-baseline justify-between gap-2">
+              <span className="truncate text-sm font-semibold">{thread.title}</span>
+              <time dateTime={thread.lastMessageAt ?? undefined} className="shrink-0 text-[11px] text-muted-foreground">{shortDate(thread.lastMessageAt)}</time>
+            </span>
+            <span className="mt-0.5 flex items-center justify-between gap-2">
+              <span className="truncate text-xs text-muted-foreground">{thread.lastBody || 'Message sans texte'}</span>
+              <UnreadBadge count={thread.unread ?? 0} />
+            </span>
           </span>
-          <span className="mt-0.5 block truncate text-xs text-muted-foreground">{thread.lastBody || 'Message sans texte'}</span>
         </button>)}
+        {filteredPeople.length > 0 && <>
+          <p className="bg-muted/30 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Collaborateurs</p>
+          {filteredPeople.map(person => <button key={person.id} type="button" disabled={starting} onClick={() => void startWith(person.id)}
+            className="flex w-full items-center gap-3 border-b border-border/40 px-4 py-2.5 text-left transition-colors hover:bg-muted/40 disabled:opacity-50">
+            <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary/10 font-bold text-primary">{person.firstName.trim().charAt(0).toUpperCase() || <MessageCircle className="h-5 w-5" />}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold">{person.firstName} {person.lastName}</span>
+              <span className="mt-0.5 block truncate text-xs text-muted-foreground">{person.jobTitle?.trim() || 'Appuyer pour démarrer une discussion'}</span>
+            </span>
+          </button>)}
+        </>}
       </div>
     </aside>
 
-    <div className="flex min-h-0 flex-col">
+    <div className={`min-h-0 flex-col md:flex ${mobileView === 'conversation' ? 'flex' : 'hidden'}`}>
       <header className="flex items-center gap-3 border-b border-border px-4 py-3">
+        <button type="button" aria-label="Retour aux discussions" onClick={() => setMobileView('list')} className="grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-muted md:hidden"><ArrowLeft className="h-5 w-5" /></button>
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><MessageCircle className="h-5 w-5" /></span>
         <div className="min-w-0">
           <h2 className="truncate text-sm font-bold">{active?.title ?? 'Messages au RH'}</h2>
