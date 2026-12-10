@@ -1,10 +1,12 @@
 import { getRhCapabilities } from '@/lib/redaction/rh/authorization';
 import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
-import { getMyCollaborator } from '@/lib/redaction/rh/database';
+import { db, getMyCollaborator } from '@/lib/redaction/rh/database';
 import { handleError, json, readBody, validOrigin } from '@/lib/redaction/rh/api';
 import { getRhFlags } from '@/lib/redaction/rh/flags';
 import { pushRhChatMessage } from '@/lib/redaction/rh/chat-push';
 import { isUuid, listRhInbox, listRhThread, rhChatAccess, saveRhChatMessage } from '@/lib/redaction/rh/chat-rh';
+import { purgeEphemeralChat } from '@/lib/redaction/rh/chat-ephemeral';
+import { unreadByRoom } from '@/lib/redaction/rh/chat-unread';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,12 +18,24 @@ export async function GET(request: Request) {
     const person = await getMyCollaborator(await requireRhPrincipal());
     if (!person) return json({ error: 'Dossier RH indisponible.' }, 403);
     if (!(await getRhFlags()).chatEnabled) return json({ error: 'Chat RH désactivé.' }, 503);
+    await purgeEphemeralChat();
     const roomId = new URL(request.url).searchParams.get('room');
-    if (!roomId) return json({ rooms: await listRhInbox(capabilities), currentId: person.id });
+    if (!roomId) {
+      const [rooms, unread] = await Promise.all([listRhInbox(capabilities), unreadByRoom(person.id)]);
+      return json({
+        rooms: rooms.map((room) => ({ ...room, unread: unread.rooms.find((item) => item.roomId === room.id)?.count ?? 0 })),
+        currentId: person.id,
+        unreadTotal: unread.total,
+      });
+    }
     if (!isUuid(roomId)) return json({ error: 'Conversation invalide.' }, 400);
     const access = await rhChatAccess(person.id, capabilities, roomId);
     if (!access?.rh) return json({ error: 'Conversation indisponible.' }, 404);
-    return json({ roomId, currentId: person.id, messages: await listRhThread(roomId, person.id) });
+    const thread = await listRhThread(roomId, person.id);
+    const unread = await db().query(`SELECT count(*)::int AS count FROM redaction_rh.chat_messages m
+      WHERE m.room_id=$1 AND m.sender_id<>$2 AND m.created_at > COALESCE((SELECT read_at FROM redaction_rh.chat_room_reads WHERE room_id=$1 AND collaborator_id=$2),to_timestamp(0))`,
+      [roomId, person.id]).catch(() => ({ rows: [{ count: 0 }] }));
+    return json({ roomId, currentId: person.id, messages: thread, unreadBefore: unread.rows[0]?.count ?? 0 });
   } catch (error) {
     return handleError(error);
   }

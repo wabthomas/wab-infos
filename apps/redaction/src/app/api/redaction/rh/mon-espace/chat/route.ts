@@ -5,6 +5,9 @@ import { handleError, json, readBody, validOrigin } from '@/lib/redaction/rh/api
 import { pushRhChatMessage } from '@/lib/redaction/rh/chat-push';
 import { getRhFlags } from '@/lib/redaction/rh/flags';
 import { ensureRhThread } from '@/lib/redaction/rh/chat-rh';
+import { purgeEphemeralChat } from '@/lib/redaction/rh/chat-ephemeral';
+import { linkPreview } from '@/lib/redaction/rh/chat-links';
+import { unreadByRoom } from '@/lib/redaction/rh/chat-unread';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +36,7 @@ export async function GET(request: Request) {
     const person = await getMyCollaborator(principal);
     if (!person) return json({ error: 'Dossier RH indisponible.' }, 403);
     if (!(await getRhFlags()).chatEnabled) return json({ error: 'Chat RH désactivé.' }, 503);
+    await purgeEphemeralChat();
     const client = await db().connect();
     try {
       await client.query(`INSERT INTO redaction_rh.chat_presence(collaborator_id,last_seen) VALUES($1,now())
@@ -44,7 +48,11 @@ export async function GET(request: Request) {
               CASE WHEN r.kind='private' THEN COALESCE((SELECT c.first_name||' '||c.last_name FROM redaction_rh.chat_room_members x JOIN redaction_rh.collaborators c ON c.id=x.collaborator_id WHERE x.room_id=r.id AND x.collaborator_id<>$1 LIMIT 1),'Discussion privée') ELSE r.title END AS title,
               r.kind,
               CASE WHEN r.kind='private' THEN (SELECT x.collaborator_id FROM redaction_rh.chat_room_members x WHERE x.room_id=r.id AND x.collaborator_id<>$1 LIMIT 1) ELSE NULL END AS "photoId",
-              (SELECT max(m.created_at) FROM redaction_rh.chat_messages m WHERE m.room_id=r.id) AS "lastMessageAt"
+              (SELECT max(m.created_at) FROM redaction_rh.chat_messages m WHERE m.room_id=r.id) AS "lastMessageAt",
+              r.expires_at AS "expiresAt",
+              COALESCE((SELECT count(*)::int FROM redaction_rh.chat_messages um
+                LEFT JOIN redaction_rh.chat_room_reads ur ON ur.room_id=um.room_id AND ur.collaborator_id=$1
+                WHERE um.room_id=r.id AND um.sender_id<>$1 AND (ur.read_at IS NULL OR um.created_at>ur.read_at)),0) AS unread
             FROM redaction_rh.chat_rooms r
             WHERE r.kind='group' OR EXISTS(SELECT 1 FROM redaction_rh.chat_room_members rm WHERE rm.room_id=r.id AND rm.collaborator_id=$1)
             ORDER BY r.kind DESC,r.created_at DESC`, [person.id]),
@@ -53,7 +61,8 @@ export async function GET(request: Request) {
             WHERE c.id<>$1 AND NOT c.archived ORDER BY c.first_name,c.last_name LIMIT 500`, [person.id]),
           rhThread(client, person.id),
         ]);
-        return json({ rooms: rooms.rows, people: people.rows, currentId: person.id, rhRoom: thread });
+        const unread = await unreadByRoom(person.id);
+        return json({ rooms: rooms.rows, people: people.rows, currentId: person.id, rhRoom: thread, unreadTotal: unread.total, receiptsReady: unread.ready });
       }
       if (!uuid(roomId) || !await canAccess(client, roomId, person.id)) return json({ error: 'Conversation indisponible.' }, 404);
       const receiptsReady = (await client.query("SELECT to_regclass('redaction_rh.chat_room_reads') IS NOT NULL AS ready")).rows[0].ready;
@@ -70,7 +79,7 @@ export async function GET(request: Request) {
         client.query(`SELECT m.id,m.sender_id AS "senderId",m.body,m.reply_to AS "replyTo",m.created_at AS "createdAt",m.file_name AS "fileName",m.file_mime AS "fileMime",
             s.first_name AS "firstName",s.last_name AS "lastName",
             EXISTS(SELECT 1 FROM redaction_rh.role_grants gr WHERE gr.collaborator_id=m.sender_id) AS rh,
-            r.body AS "replyBody",r.sender_id AS "replySenderId",${readSql}
+            r.body AS "replyBody",r.sender_id AS "replySenderId",m.file_expires_at AS "fileExpiresAt",${readSql}
           FROM redaction_rh.chat_messages m
           JOIN redaction_rh.collaborators s ON s.id=m.sender_id
           LEFT JOIN redaction_rh.chat_messages r ON r.id=m.reply_to
@@ -82,7 +91,10 @@ export async function GET(request: Request) {
           LEFT JOIN redaction_rh.chat_presence p ON p.collaborator_id=c.id
           WHERE rm.room_id=$1 AND c.id<>$2`, [roomId, person.id]),
       ]);
-      return json({ messages: messages.rows.reverse(), presence: presence.rows, currentId: person.id, receiptsReady });
+      const room = await client.query(`SELECT r.title,r.kind,r.expires_at AS "expiresAt",
+          CASE WHEN r.kind='private' THEN (SELECT x.collaborator_id FROM redaction_rh.chat_room_members x WHERE x.room_id=r.id AND x.collaborator_id<>$2 LIMIT 1) ELSE NULL END AS "photoId"
+        FROM redaction_rh.chat_rooms r WHERE r.id=$1`, [roomId, person.id]);
+      return json({ messages: messages.rows.reverse(), presence: presence.rows, currentId: person.id, receiptsReady, room: room.rows[0] ?? null });
     } finally {
       client.release();
     }
@@ -117,18 +129,45 @@ export async function POST(request: Request) {
     try {
       await client.query('BEGIN');
       if (d.action === 'read') {
-        if (!uuid(d.roomId) || !uuid(d.messageId) || !await canAccess(client, d.roomId, person.id)) {
+        const wholeRoom = d.messageId === undefined || d.messageId === null;
+        if (!uuid(d.roomId) || (!wholeRoom && !uuid(d.messageId)) || !await canAccess(client, d.roomId, person.id)) {
           await client.query('ROLLBACK');
           return json({ error: 'Conversation indisponible.' }, 404);
         }
         const ready = (await client.query("SELECT to_regclass('redaction_rh.chat_room_reads') IS NOT NULL AS ready")).rows[0].ready;
         if (!ready) { await client.query('ROLLBACK'); return json({ error: 'Migration des accusés de lecture requise.' }, 503); }
-        await client.query(`INSERT INTO redaction_rh.chat_room_reads(room_id,collaborator_id,read_at)
-          SELECT m.room_id,$2,m.created_at FROM redaction_rh.chat_messages m WHERE m.id=$3 AND m.room_id=$1
-          ON CONFLICT(room_id,collaborator_id) DO UPDATE SET read_at=GREATEST(redaction_rh.chat_room_reads.read_at,EXCLUDED.read_at)`,
-          [d.roomId, person.id, d.messageId]);
+        if (wholeRoom) {
+          await client.query(`INSERT INTO redaction_rh.chat_room_reads(room_id,collaborator_id,read_at) VALUES($1,$2,now())
+            ON CONFLICT(room_id,collaborator_id) DO UPDATE SET read_at=GREATEST(redaction_rh.chat_room_reads.read_at,EXCLUDED.read_at)`,
+            [d.roomId, person.id]);
+        } else {
+          await client.query(`INSERT INTO redaction_rh.chat_room_reads(room_id,collaborator_id,read_at)
+            SELECT m.room_id,$2,m.created_at FROM redaction_rh.chat_messages m WHERE m.id=$3 AND m.room_id=$1
+            ON CONFLICT(room_id,collaborator_id) DO UPDATE SET read_at=GREATEST(redaction_rh.chat_room_reads.read_at,EXCLUDED.read_at)`,
+            [d.roomId, person.id, d.messageId]);
+        }
         await client.query('COMMIT');
         return json({ ok: true });
+      }
+      if (d.action === 'ephemeral') {
+        if (!uuid(d.roomId) || !await canAccess(client, d.roomId, person.id)) {
+          await client.query('ROLLBACK');
+          return json({ error: 'Conversation indisponible.' }, 404);
+        }
+        const hours = d.hours;
+        if (hours !== null && (typeof hours !== 'number' || ![1, 24, 168].includes(hours))) {
+          await client.query('ROLLBACK');
+          return json({ error: 'Durée éphémère invalide.' }, 400);
+        }
+        const updated = await client.query(`UPDATE redaction_rh.chat_rooms SET expires_at=CASE WHEN $2::int IS NULL THEN NULL ELSE now()+($2||' hours')::interval END WHERE id=$1 RETURNING expires_at AS "expiresAt"`, [d.roomId, hours]);
+        if (!updated.rowCount) { await client.query('ROLLBACK'); return json({ error: 'Migration des discussions éphémères requise.' }, 503); }
+        await client.query('COMMIT');
+        return json({ expiresAt: updated.rows[0].expiresAt });
+      }
+      if (d.action === 'link_preview') {
+        await client.query('ROLLBACK');
+        const preview = typeof d.url === 'string' ? await linkPreview(d.url) : null;
+        return json({ preview });
       }
       if (d.action === 'private_room') {
         if (!uuid(d.collaboratorId) || d.collaboratorId === person.id) { await client.query('ROLLBACK'); return json({ error: 'Destinataire invalide.' }, 400); }
@@ -175,8 +214,9 @@ export async function POST(request: Request) {
           const parent = await client.query('SELECT 1 FROM redaction_rh.chat_messages WHERE id=$1 AND room_id=$2', [d.replyTo, d.roomId]);
           if (!parent.rowCount) { await client.query('ROLLBACK'); return json({ error: 'Message de réponse introuvable.' }, 404); }
         }
-        const result = await client.query(`INSERT INTO redaction_rh.chat_messages(id,room_id,sender_id,reply_to,body) VALUES($1,$2,$3,$4,$5) RETURNING id`,
-          [randomUUID(), d.roomId, person.id, d.replyTo ?? null, d.body.trim()]);
+        const messageId = randomUUID();
+        await client.query(`INSERT INTO redaction_rh.chat_messages(id,room_id,sender_id,reply_to,body) VALUES($1,$2,$3,$4,$5)`,
+          [messageId, d.roomId, person.id, d.replyTo ?? null, d.body.trim()]);
         await client.query(`INSERT INTO redaction_rh.chat_presence(collaborator_id,last_seen) VALUES($1,now())
           ON CONFLICT(collaborator_id) DO UPDATE SET last_seen=now(),typing_room=NULL,typing_until=NULL`, [person.id]);
         const recipients = await client.query(`SELECT DISTINCT l.account_email AS email FROM redaction_rh.chat_room_members m
@@ -187,7 +227,7 @@ export async function POST(request: Request) {
         await client.query('COMMIT');
         release();
         await pushRhChatMessage(pushEmails);
-        return json({ id: result.rows[0].id }, 201);
+        return json({ id: messageId }, 201);
       }
       await client.query('ROLLBACK');
       return json({ error: 'Action invalide.' }, 400);

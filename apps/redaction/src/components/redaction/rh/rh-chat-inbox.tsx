@@ -1,15 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { CheckCheck, MessageCircle, Send, ShieldCheck } from 'lucide-react';
+import { CheckCheck, Clock3, MessageCircle, Send, ShieldCheck } from 'lucide-react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { useRhNotice } from './use-rh-notice';
+import { RichMessage, UnreadBadge, type LinkPreviewData } from './chat-whatsapp';
 
 type Thread = {
   id: string;
   title: string;
   lastMessageAt: string | null;
   lastBody: string | null;
+  unread?: number;
 };
 
 type Message = {
@@ -19,6 +21,7 @@ type Message = {
   firstName: string;
   lastName: string;
   rh: boolean;
+  fileExpiresAt?: string | null;
 };
 
 const api = '/api/redaction/rh/chat';
@@ -36,6 +39,8 @@ export function RhChatInbox() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useRhNotice('error');
+  const [previews, setPreviews] = useState<Record<string, LinkPreviewData | null>>({});
+  const requested = useRef(new Set<string>());
   const bottom = useRef<HTMLDivElement>(null);
   const roomRef = useRef(room);
   roomRef.current = room;
@@ -62,6 +67,10 @@ export function RhChatInbox() {
       const data = await response.json();
       if (roomRef.current !== room) return;
       setMessages(data.messages ?? []);
+      // Ouvrir une demande la marque lue : le badge du fil retombe.
+      void fetchRedaction('/api/redaction/rh/mon-espace/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'read', roomId: room }) })
+        .then(response => { if (response.ok) setThreads(current => current.map(item => item.id === room ? { ...item, unread: 0 } : item)); })
+        .catch(() => undefined);
     } catch { /* nouvelle tentative au prochain cycle */ }
   }, [room]);
 
@@ -79,6 +88,16 @@ export function RhChatInbox() {
   }, [loadThread]);
 
   useEffect(() => { bottom.current?.scrollIntoView({ block: 'end' }); }, [messages]);
+
+  useEffect(() => {
+    for (const message of messages) {
+      if (requested.current.has(message.id) || !/https?:\/\//i.test(message.body)) continue;
+      requested.current.add(message.id);
+      void fetchRedaction('/api/redaction/rh/mon-espace/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'link_preview', url: message.body }) })
+        .then(async response => { const data = await response.json(); if (response.ok) setPreviews(current => ({ ...current, [message.id]: data.preview })); })
+        .catch(() => undefined);
+    }
+  }, [messages]);
 
   async function reply(event: FormEvent) {
     event.preventDefault();
@@ -116,7 +135,7 @@ export function RhChatInbox() {
           className={`block w-full border-b border-border/60 px-4 py-3 text-left transition-colors ${room === thread.id ? 'bg-primary/[0.06]' : 'hover:bg-muted/40'}`}>
           <span className="flex items-baseline justify-between gap-2">
             <span className="truncate text-sm font-semibold">{thread.title}</span>
-            <time dateTime={thread.lastMessageAt ?? undefined} className="shrink-0 text-[11px] text-muted-foreground">{shortDate(thread.lastMessageAt)}</time>
+            <span className="flex shrink-0 items-center gap-1.5"><time dateTime={thread.lastMessageAt ?? undefined} className="text-[11px] text-muted-foreground">{shortDate(thread.lastMessageAt)}</time><UnreadBadge count={thread.unread ?? 0} /></span>
           </span>
           <span className="mt-0.5 block truncate text-xs text-muted-foreground">{thread.lastBody || 'Message sans texte'}</span>
         </button>)}
@@ -139,7 +158,8 @@ export function RhChatInbox() {
           <p className={`text-[11px] font-semibold ${message.rh ? 'text-primary-foreground/80' : 'text-muted-foreground'}`}>
             {message.rh ? 'Équipe RH' : `${message.firstName} ${message.lastName}`}
           </p>
-          <p className="mt-1 whitespace-pre-wrap break-words leading-6">{message.body || 'Pièce jointe'}</p>
+          <div className="mt-1"><RichMessage body={message.body} own={message.rh} preview={previews[message.id]} />{!message.body && <p className="text-sm">Pièce jointe</p>}</div>
+          {message.fileExpiresAt && <p className="mt-1 flex items-center gap-1 text-[10px] font-semibold opacity-80"><Clock3 className="h-3 w-3" aria-hidden="true" />Pièce jointe éphémère</p>}
           <p className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${message.rh ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>
             {shortDate(message.createdAt)}{message.rh && <CheckCheck className="h-3 w-3" />}
           </p>
