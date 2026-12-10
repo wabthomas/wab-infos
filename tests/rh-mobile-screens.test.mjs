@@ -153,3 +153,29 @@ test('A bis niveau 2 : le retour Android délègue d’abord à la page (même c
   assert.match(java, /if \(!"exit"\.equals\(result\) && webView\.canGoBack\(\)\)/);
   assert.doesNotMatch(java, /public boolean onKeyDown/);
 });
+
+test('A ter niveau 3 : minimiser l’APK ne renvoie plus à l’accueil Rédaction', async () => {
+  const java = await readFile(new URL('../apps/reader-android/android/app/src/main/java/com/wabinfos/app/MainActivity.java', import.meta.url), 'utf8');
+  // La réouverture simple (singleTask, sans data ni notification) conserve la page courante.
+  assert.match(java, /private boolean hasExplicitTarget\(Intent intent\) \{[\s\S]*?if \(intent\.getData\(\) != null\) return true;[\s\S]*?firstNotificationUrl\(intent\);[\s\S]*?\}/);
+  const onNewIntent = java.match(/protected void onNewIntent\(Intent intent\) \{[\s\S]*?\n    \}/)?.[0] ?? '';
+  assert.match(onNewIntent, /if \(!hasExplicitTarget\(intent\)\) return;/);
+  assert.doesNotMatch(onNewIntent, /resolveTargetUrl\(intent\)[\s\S]*?return;/);
+  // Réouverture après recréation : Android restaure la page ; sinon l'URL mémorisée est reprise.
+  const onCreate = java.match(/protected void onCreate\(Bundle savedInstanceState\) \{[\s\S]*?\n    \}/)?.[0] ?? '';
+  assert.match(onCreate, /savedInstanceState\.getString\(STATE_LAST_URL\)/);
+  assert.match(onCreate, /showRestoredPage\(restoredUrl\)/);
+  assert.match(java, /private void showRestoredPage\(String url\) \{\s*pendingRestoreUrl = url;/);
+  assert.doesNotMatch(onCreate, /webView\.restoreState\(/);
+  // Aucun rechargement de l'accueil sur une simple reprise.
+  assert.doesNotMatch(onCreate, /loadUrlInWebView\(resolveTargetUrl\(getIntent\(\)\)\)/);
+  assert.match(java, /protected void onSaveInstanceState\(Bundle outState\)/);
+  assert.match(java, /getSharedPreferences\(PREFS_STATE, MODE_PRIVATE\)\.edit\(\)/);
+  // La page de connexion, l'écran hors ligne et les hôtes tiers ne sont jamais restaurés.
+  assert.match(java, /private boolean isLoginUrl\(String url\)/);
+  assert.match(java, /url\.contains\("redaction-offline"\)/);
+  assert.match(java, /private boolean isWabInfosPage\(String url\)/);
+  assert.match(java, /lower\.endsWith\("\.wab-infos\.com"\)/);
+  // La reprise disque est réservée à l'APK Rédaction (l'app Lecteurs reste sur l'accueil).
+  assert.match(java, /String targetUrl = isRedactionProduct\(\) \? readLastPage\(\) : null;/);
+});

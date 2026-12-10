@@ -12,6 +12,7 @@ import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.Manifest;
 import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
@@ -95,6 +96,14 @@ public class MainActivity extends AppCompatActivity {
     private static final int PUSH_PERMISSION_REQUEST_CODE = 4322;
     private static final int SAVE_FILE_REQUEST_CODE = 4323;
     private static final int MAX_NATIVE_FILE_BYTES = 25 * 1024 * 1024;
+    /** Dernière page affichée, restaurée après une recréation de l'activité (retour au premier plan). */
+    private static final String STATE_LAST_URL = "wab_last_url";
+    private static final String PREFS_STATE = "wab_state";
+    private static final String PREF_LAST_URL = "last_url";
+    /** Évite une écriture disque à chaque page terminée. */
+    private String lastRememberedUrl = null;
+    /** URL à reprendre si la restauration native du WebView n'a pas abouti. */
+    private String pendingRestoreUrl = null;
 
     private View rootLayout;
     private WebView webView;
@@ -193,27 +202,153 @@ public class MainActivity extends AppCompatActivity {
             }
         }, 2800);
 
-        String targetUrl = resolveTargetUrl(getIntent());
+        // Minimisation : la page consultée (RH comprise) revient telle quelle, sans rechargement.
+        // Un lien profond ou une notification, lui, ouvre sa page et garde la priorité.
+        String explicit = hasExplicitTarget(getIntent()) ? consumeTargetUrl(getIntent()) : null;
+        if (explicit != null) {
+            if (isOnline()) {
+                loadUrlInWebView(explicit);
+            } else {
+                lastRequestedUrl = explicit;
+                showOffline();
+            }
+            return;
+        }
+        String restoredUrl = savedInstanceState == null ? null : savedInstanceState.getString(STATE_LAST_URL);
+        if (restoredUrl != null && !restoredUrl.isEmpty()) {
+            showRestoredPage(restoredUrl);
+            return;
+        }
+        // Démarrage normal : dernière page de l'APK Rédaction, sinon la page d'accueil.
+        String targetUrl = isRedactionProduct() ? readLastPage() : null;
+        if (targetUrl == null) targetUrl = resolveTargetUrl(getIntent());
         if (isOnline()) {
             loadUrlInWebView(targetUrl);
         } else {
             lastRequestedUrl = targetUrl;
             showOffline();
         }
-
     }
 
+    /**
+     * singleTask : l'icône de l'application passe ici à chaque retour.
+     * Sans lien profond ni notification, on garde la page courante (RH comprise) :
+     * l'utilisateur décide lui-même de revenir à la Rédaction.
+     */
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        String targetUrl = resolveTargetUrl(intent);
+        if (!hasExplicitTarget(intent)) return;
+        String targetUrl = consumeTargetUrl(intent);
         if (isOnline()) {
             loadUrlInWebView(targetUrl);
         } else {
             lastRequestedUrl = targetUrl;
             showOffline();
         }
+    }
+
+    /**
+     * Réaffiche la page déjà consultée : Android restaure lui-même le WebView (page + historique),
+     * donc on ne recharge rien. Un filet recharge l'URL si la restauration n'a pas eu lieu.
+     */
+    private void showRestoredPage(String url) {
+        pendingRestoreUrl = url;
+        lastRequestedUrl = url;
+        webView.setVisibility(View.VISIBLE);
+        progressBar.setVisibility(View.GONE);
+        dismissLaunchOverlay();
+        // FLAG_SECURE dépend de l'activité : la page RH restaurée reste protégée.
+        refreshRhScreenshotProtection();
+        webView.postDelayed(() -> {
+            String stillPending = pendingRestoreUrl;
+            pendingRestoreUrl = null;
+            if (stillPending == null || webView.getUrl() != null) return;
+            if (isOnline()) loadUrlInWebView(stillPending);
+            else showOffline();
+        }, 1200);
+    }
+
+    /** Lit la cible du lien profond/notification puis la retire, pour ne pas la rejouer ensuite. */
+    private String consumeTargetUrl(Intent intent) {
+        String targetUrl = resolveTargetUrl(intent);
+        if (intent != null) {
+            intent.removeExtra("open_url");
+            intent.removeExtra("url");
+            intent.removeExtra("link");
+            intent.setData(null);
+        }
+        return targetUrl;
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        // La hiérarchie de vues sauvegarde déjà la page et l'historique du WebView ;
+        // on mémorise seulement l'URL courante pour le filet de reprise.
+        super.onSaveInstanceState(outState);
+        String current = webView != null && webView.getUrl() != null ? webView.getUrl() : lastRequestedUrl;
+        if (current != null && !current.isEmpty()) outState.putString(STATE_LAST_URL, current);
+    }
+
+    /**
+     * Mémorise la dernière page consultée (même après un arrêt du processus par Android).
+     * Déconnexion et page hors ligne ne sont jamais restaurées.
+     */
+    private void rememberLastPage(String url) {
+        if (url == null || url.isEmpty() || url.equals(lastRememberedUrl)) return;
+        if (!isWabInfosPage(url)) return;
+        lastRememberedUrl = url;
+        try {
+            SharedPreferences.Editor editor = getSharedPreferences(PREFS_STATE, MODE_PRIVATE).edit();
+            if (isLoginUrl(url) || url.contains("redaction-offline")) editor.remove(PREF_LAST_URL);
+            else editor.putString(PREF_LAST_URL, url);
+            editor.apply();
+        } catch (Exception error) {
+            Log.w("WabInfos", "Mémorisation de la page impossible", error);
+        }
+    }
+
+    private String readLastPage() {
+        try {
+            String url = getSharedPreferences(PREFS_STATE, MODE_PRIVATE).getString(PREF_LAST_URL, null);
+            if (url == null || url.isEmpty() || !isWabInfosPage(url) || isLoginUrl(url) || url.contains("redaction-offline")) return null;
+            return url;
+        } catch (Exception error) {
+            return null;
+        }
+    }
+
+    /** Seules nos propres pages HTTPS sont reprises (jamais un écran Google OAuth ou tiers). */
+    private boolean isWabInfosPage(String url) {
+        try {
+            Uri uri = Uri.parse(url);
+            String host = uri.getHost();
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || host == null) return false;
+            String lower = host.toLowerCase(Locale.ROOT);
+            return lower.equals("wab-infos.com") || lower.endsWith(".wab-infos.com");
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    /** La page de connexion n'est jamais restaurée : elle dépend de la session en cours. */
+    private boolean isLoginUrl(String url) {
+        try {
+            Uri uri = Uri.parse(url);
+            String path = uri.getPath();
+            return path != null && path.startsWith("/login");
+        } catch (Exception ignored) {
+            return true;
+        }
+    }
+
+    /** True seulement pour un lien profond ou une notification (pas une simple réouverture). */
+    private boolean hasExplicitTarget(Intent intent) {
+        if (intent == null) return false;
+        if (intent.getData() != null) return true;
+        String extraUrl = firstNotificationUrl(intent);
+        return extraUrl != null && !extraUrl.isEmpty();
     }
 
     private String resolveTargetUrl(Intent intent) {
@@ -599,6 +734,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 super.onPageStarted(view, url, favicon);
+                rememberLastPage(url);
                 if (isRedactionProduct()) {
                     rhScreenshotGeneration++;
                     rhScreenshotPolicyKnown = false;
@@ -610,6 +746,8 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
                 super.doUpdateVisitedHistory(view, url, isReload);
+                // Les navigations internes (SPA) ne déclenchent pas onPageStarted : on garde l'URL ici.
+                rememberLastPage(url);
                 if (isRedactionProduct()) {
                     rhScreenshotGeneration++;
                     rhScreenshotPolicyKnown = false;
