@@ -260,7 +260,7 @@ public class MainActivity extends AppCompatActivity {
         progressBar.setVisibility(View.GONE);
         dismissLaunchOverlay();
         // FLAG_SECURE dépend de l'activité : la page RH restaurée reste protégée.
-        refreshRhScreenshotProtection();
+        refreshRhScreenshotProtection(url);
         webView.postDelayed(() -> {
             String stillPending = pendingRestoreUrl;
             pendingRestoreUrl = null;
@@ -1606,7 +1606,8 @@ public class MainActivity extends AppCompatActivity {
         ensureSystemBarsVisible();
         UpdateManager.resumePlayInAppUpdateIfNeeded(this);
         webView.onResume();
-        refreshRhScreenshotProtection();
+        String activeUrl = webView.getUrl() != null ? webView.getUrl() : pendingRestoreUrl;
+        refreshRhScreenshotProtection(activeUrl);
     }
 
     @Override
