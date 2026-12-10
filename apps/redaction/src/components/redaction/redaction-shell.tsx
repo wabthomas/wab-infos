@@ -413,6 +413,7 @@ function RedactionSidebar({
                 Administration
               </p>
             )}
+            {isSuperAdmin && <SidebarNavItem item={{ href: '/mon-rh/chat', label: 'Chat RH', icon: MessageSquare }} collapsed={collapsed} active={isNavActive(pathname, '/mon-rh/chat')} />}
             {NAV_ADMIN.map((item) => (
               <SidebarNavItem
                 key={item.href}
