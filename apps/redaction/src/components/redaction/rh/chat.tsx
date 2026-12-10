@@ -88,7 +88,8 @@ export function RhChat() {
       setTargets(data.targets ?? []);
       setActingAs(data.actingAs ?? null);
       setOwnAccount(data.own ?? null);
-      setRoom(current => current || data.rooms?.[0]?.id || '');
+      // La conversation ouverte reste affichée ; un changement d'identité la recharge.
+      setRoom(current => (current && data.rooms?.some((item: Room) => item.id === current) ? current : data.rooms?.[0]?.id ?? ''));
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Chat indisponible.'); }
   }, [setError]);
   const loadMessages = useCallback(async () => {
@@ -191,13 +192,17 @@ export function RhChat() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Durée impossible.'); }
   }
   async function switchIdentity(id: string) {
+    if (switching) return;
     setSwitching(true); setError('');
     try {
       const response = await fetchRedaction(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'switch_identity', collaboratorId: id || null }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Compte indisponible.');
-      setRoom(''); setMessages([]); setOnline([]); setReply(null);
+      // Nouvelle identité : les brouillons et caches liés à l'ancienne n'ont plus cours.
+      setMessages([]); setOnline([]); setReply(null); setPreviews({}); requested.current = new Set();
+      nearBottom.current = true; lastRead.current = '';
       await loadRooms();
+      await loadMessages();
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Compte indisponible.'); }
     finally { setSwitching(false); }
   }
@@ -402,9 +407,13 @@ export function RhChat() {
           </div>
           {searchOpen && <div className="mt-2 flex items-center gap-2 rounded-xl bg-muted px-3 py-1"><Search className="h-4 w-4 shrink-0 text-muted-foreground" /><input autoFocus aria-label="Rechercher dans la discussion" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Rechercher un message…" className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none" /><button type="button" onClick={() => { setSearchOpen(false); setSearchQuery(''); }} aria-label="Fermer la recherche"><X className="h-4 w-4" /></button></div>}
         </header>
+        {superAdmin && <p className="shrink-0 border-b border-border/60 bg-muted/40 px-3 py-1.5 text-[11px] text-muted-foreground">
+          Compte consulté : <span className="font-semibold text-foreground">{targets.find(target => target.id === actingAs) ? `${targets.find(target => target.id === actingAs)!.firstName} ${targets.find(target => target.id === actingAs)!.lastName}` : ownAccount ? `${ownAccount.firstName} ${ownAccount.lastName} (moi)` : 'mon compte'}</span>
+          {actingAs && ownAccount ? ` · vous voyez les conversations de ce gestionnaire RH` : ''}
+        </p>}
         {error && <p role="alert" className="shrink-0 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">{error}<button type="button" onClick={() => setError('')} className="ml-2 font-semibold underline">Fermer</button></p>}
         <div ref={list} onScroll={event => { const node = event.currentTarget; const wasNear = nearBottom.current; nearBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 110; if (!wasNear && nearBottom.current) void loadMessages(); }} className={`min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-3 sm:p-4 ${theme === 'night' ? 'bg-[#141b2d]' : theme === 'sand' ? 'bg-[#f4e9d5]' : 'bg-[#f6f1f3] dark:bg-[#171b29]'} md:bg-muted/20 md:dark:bg-muted/20`}>
-          {!visibleMessages.length && <p className="py-8 text-center text-xs text-muted-foreground">{searchQuery.trim() ? 'Aucun message trouvé.' : 'Aucun message dans cette conversation.'}</p>}
+          {!visibleMessages.length && <p className="py-8 text-center text-xs text-muted-foreground">{searchQuery.trim() ? 'Aucun message trouvé.' : !room ? 'Aucune conversation pour ce compte.' : 'Aucun message dans cette conversation.'}</p>}
           {visibleMessages.map(message => { const own = message.senderId === currentId; return <article key={message.id} className={`w-fit max-w-[88%] rounded-2xl px-3 py-2 text-sm shadow-sm sm:max-w-[70%] ${own ? `ml-auto rounded-br-md ${theme === 'night' ? 'bg-[#9e172e] text-white' : theme === 'sand' ? 'bg-[#fff4c6] text-[#332c21]' : 'bg-[#fde3e8] text-[#3b0a15] dark:bg-[#7d1326] dark:text-white'} md:bg-primary md:text-primary-foreground md:dark:bg-primary` : `rounded-bl-md border border-border ${theme === 'night' ? 'bg-[#25304a] text-white' : 'bg-card text-foreground'}`}`}>
             {!own && <p className="mb-1 flex items-center gap-1 text-[11px] font-bold opacity-80">{message.rh ? <><ShieldCheck className="h-3 w-3" />Service RH</> : `${message.firstName} ${message.lastName}`}</p>}
             {message.replyBody && <blockquote className="mb-2 max-w-full truncate border-l-2 border-current/40 pl-2 text-xs opacity-75">{message.replyBody}</blockquote>}

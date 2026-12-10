@@ -58,7 +58,10 @@ export async function resolveChatIdentity(requested?: string | null): Promise<Ch
     own = (linked?.rows[0] as ChatPerson | undefined) ?? null;
   }
 
-  const targets = superAdmin ? await rhManagers() : [];
+  // Le compte propre n'est pas une cible : « Mon compte » couvre déjà ce cas.
+  // Sinon le super-admin dont la fiche est elle-même gestionnaire RH voit deux
+  // entrées identiques et la bascule paraît sans effet.
+  const targets = superAdmin ? (await rhManagers()).filter((target) => target.id !== own?.id) : [];
   const known = new Set(targets.map((target) => target.id));
   const requestedId = requested || (superAdmin ? jar.get(CHAT_ACT_AS_COOKIE)?.value ?? null : null);
 
@@ -67,8 +70,9 @@ export async function resolveChatIdentity(requested?: string | null): Promise<Ch
     return { person: own, superAdmin: false, actingAs: null, own: ownSummary, targets: [], switchable: false };
   }
 
-  // Le cookie peut viser un gestionnaire RH ; un dossier RH propre reste toujours acceptable.
-  let actingAs = requestedId && (known.has(requestedId) || requestedId === own?.id) ? requestedId : null;
+  // Une bascule ne vaut que vers un autre gestionnaire RH ; viser sa propre fiche
+  // revient à « Mon compte ».
+  let actingAs = requestedId && known.has(requestedId) ? requestedId : null;
   if (!actingAs && !own && targets.length) actingAs = targets[0].id;
 
   if (actingAs && actingAs !== own?.id) {
