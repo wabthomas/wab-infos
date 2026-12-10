@@ -53,7 +53,7 @@ test('Push : messages et fichiers après COMMIT, bascule RH envoyée seulement s
     read('apps/redaction/src/components/redaction/rh/rh-chat-fab.tsx'),
     read('apps/redaction/src/components/redaction/redaction-shell.tsx'),
   ]);
-  assert.match(chat, /await client\.query\('COMMIT'\);release\(\);const messageId=.*?await pushRhChatMessage\(pushEmails\)/s);
+  assert.match(chat, /await client\.query\('COMMIT'\);\s*release\(\);\s*await pushRhChatMessage\(pushEmails\)/);
   assert.match(files, /await client\.query\('COMMIT'\);release\(\);await pushRhChatMessage\(recipients\.rows\.map/);
   assert.match(push, /await notifyEditorsByEmail\(emails/);
   assert.match(settings, /if \(\(previous\.get\(name\) \?\? defaults\[name\]\) !== value\) changed\.push/);

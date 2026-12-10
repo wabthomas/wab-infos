@@ -28,7 +28,7 @@ test('accusés RH : seule la lecture réelle de chaque destinataire déclenche d
     await db.query("INSERT INTO redaction_rh.chat_rooms(id,kind) VALUES ($1,'private'),($2,'group')", [privateRoom, groupRoom]);
     await db.query('INSERT INTO redaction_rh.chat_room_members(room_id,collaborator_id) VALUES ($1,$2),($1,$3)', [privateRoom, sender, recipient]);
     await db.query("INSERT INTO redaction_rh.chat_messages(id,room_id,sender_id,created_at) VALUES ($1,$2,$3,'2026-01-01T09:00:00Z'),($4,$5,$3,'2026-01-01T09:00:00Z')", [first, privateRoom, sender, second, groupRoom]);
-    const readSql = route.match(/const readSql=receiptsReady \? `([\s\S]*?)` : 'false AS "read"'/)?.[1];
+    const readSql = route.match(/const readSql = receiptsReady\s*\? `([\s\S]*?)`\s*: 'false AS "read"'/)?.[1];
     assert.ok(readSql, 'SQL de lecture disponible');
     const check = async (id) => (await db.query(`SELECT ${readSql} FROM redaction_rh.chat_messages m WHERE m.id=$1`, [id, sender])).rows[0].read;
     assert.equal(await check(first), false);

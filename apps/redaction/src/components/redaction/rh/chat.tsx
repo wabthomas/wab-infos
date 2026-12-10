@@ -1,14 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react';
-import { ArrowLeft, Check, CheckCheck, Mail, MessageCircle, Mic, MoreVertical, Palette, Paperclip, Phone, Plus, Reply, Search, Send, Settings, Smile, Square, UserPlus, Users, X } from 'lucide-react';
+import { ArrowLeft, Check, CheckCheck, Mail, MessageCircle, Mic, MoreVertical, Palette, Paperclip, Phone, Plus, Reply, Search, Send, Settings, ShieldCheck, Smile, Square, UserPlus, Users, X } from 'lucide-react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { useEditorKeyboardInset } from '@/lib/redaction/use-editor-keyboard-inset';
 import { useRhNotice } from './use-rh-notice';
 
 type Room = { id: string; title: string; kind: 'group' | 'private'; photoId: string | null; lastMessageAt: string | null };
 type Person = { id: string; firstName: string; lastName: string };
-type Msg = { id: string; senderId: string; body: string; replyTo: string | null; replyBody: string | null; createdAt: string; fileName: string | null; fileMime: string | null; firstName: string; lastName: string; read: boolean };
+type Msg = { id: string; senderId: string; body: string; rh?: boolean; replyTo: string | null; replyBody: string | null; createdAt: string; fileName: string | null; fileMime: string | null; firstName: string; lastName: string; read: boolean };
 type Presence = { id: string; online: boolean; typing: boolean };
 type ContactInfo = { id: string; firstName: string; lastName: string; phone: string | null; email: string | null };
 type ChatTheme = 'classic' | 'sand' | 'night';
@@ -23,6 +23,7 @@ function RoomAvatar({ room, size = 'h-11 w-11' }: { room?: Room; size?: string }
 
 export function RhChat() {
   const [rooms, setRooms] = useState<Room[]>([]);
+  const [rhRoom, setRhRoom] = useState('');
   const [people, setPeople] = useState<Person[]>([]);
   const [currentId, setCurrentId] = useState('');
   const [room, setRoom] = useState('');
@@ -69,6 +70,7 @@ export function RhChat() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Chat indisponible.');
       setRooms(data.rooms ?? []);
+      setRhRoom(data.rhRoom ?? '');
       setPeople(data.people ?? []);
       setCurrentId(data.currentId ?? '');
       setRoom(current => current || data.rooms?.[0]?.id || '');
@@ -179,6 +181,19 @@ export function RhChat() {
       if (!busy && text.trim()) event.currentTarget.form?.requestSubmit();
     }
   }
+  async function openRh() {
+    setCreating(true); setError('');
+    try {
+      const response = await fetchRedaction(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'rh_room' }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Contact RH indisponible.');
+      setRhRoom(data.room.id);
+      await loadRooms();
+      switchRoom(data.room.id);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Contact RH indisponible.'); }
+    finally { setCreating(false); }
+  }
+  function isRhRoom(id: string | undefined) { return !!id && !!rhRoom && id === rhRoom; }
   async function newPrivate(id: string) {
     if (!id) return;
     setCreating(true); setError('');
@@ -231,8 +246,9 @@ export function RhChat() {
   const group = rooms.find(item => item.kind === 'group');
   // Une seule conversation privée par contact (comme WhatsApp), même si une ancienne base en contient plusieurs.
   const uniquePrivate = [...new Map(rooms.filter(item => item.kind === 'private' && item.photoId).sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '')).map(item => [item.photoId as string, item])).values()];
-  const conversations = uniquePrivate;
-  const mobileRooms = [...rooms.filter(item => item.kind !== 'private'), ...uniquePrivate].sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''));
+  // Le fil adressé au service RH a sa propre entrée : il ne doit pas apparaître comme un contact.
+  const conversations = uniquePrivate.filter(item => item.id !== rhRoom);
+  const mobileRooms = [...rooms.filter(item => item.kind !== 'private' && item.id !== rhRoom), ...conversations].sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''));
   const visibleMessages = searchOpen && searchQuery.trim()
     ? messages.filter(message => `${message.body} ${message.fileName ?? ''} ${message.firstName} ${message.lastName}`.toLocaleLowerCase('fr').includes(searchQuery.trim().toLocaleLowerCase('fr')))
     : messages;
@@ -241,6 +257,7 @@ export function RhChat() {
     <div className="grid h-[var(--rh-chat-height)] min-h-0 md:h-[min(75vh,820px)] md:min-h-[520px] md:grid-cols-[16rem_minmax(0,1fr)]" style={{ '--rh-chat-height': chatHeight } as React.CSSProperties}>
       <aside aria-label="Conversations" className="hidden min-h-0 flex-col border-r border-border bg-muted/20 p-3 md:flex">
         <h2 className="mb-3 flex items-center gap-2 px-2 text-sm font-bold"><MessageCircle className="h-4 w-4 text-primary" />Conversations</h2>
+        <button type="button" onClick={() => void openRh()} disabled={creating} className="mb-1 flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold hover:bg-muted disabled:opacity-50"><ShieldCheck className="h-4 w-4 text-primary" />Écrire au RH</button>
         {group && <button type="button" onClick={() => switchRoom(group.id)} aria-current={room === group.id ? 'page' : undefined} className={`mb-1 flex min-h-11 items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold ${room === group.id ? 'bg-primary/10 text-primary' : 'hover:bg-muted'}`}><Users className="h-4 w-4" />{group.title}</button>}
         <label className="mt-2 text-xs font-semibold text-muted-foreground">Nouvelle discussion
           <select aria-label="Nouvelle discussion privée" disabled={creating} value="" onChange={event => void newPrivate(event.target.value)} className="mt-1 block min-h-10 w-full rounded-xl border border-border bg-background px-2 text-sm text-foreground"><option value="">Choisir un collègue…</option>{people.map(person => <option key={person.id} value={person.id}>{person.firstName} {person.lastName}</option>)}</select>
@@ -259,6 +276,10 @@ export function RhChat() {
           <p className="px-1 text-xs leading-5 text-muted-foreground">Les messages restent privés dans votre espace RH. Le thème choisi ici s'applique aux conversations sur cet appareil.</p>
         </div> : <>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <button type="button" onClick={() => void openRh()} disabled={creating} className="flex min-h-18 w-full items-center gap-3 border-b border-border/50 px-4 py-3 text-left hover:bg-muted/40 disabled:opacity-50">
+              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><ShieldCheck className="h-5 w-5" /></span>
+              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">Écrire au RH</span><span className="mt-1 block text-xs text-muted-foreground">Message reçu par le service RH</span></span>
+            </button>
             {mobileRooms.map(item => <button key={item.id} type="button" onClick={() => switchRoom(item.id)} className="flex min-h-18 w-full items-center gap-3 border-b border-border/50 px-4 py-3 text-left hover:bg-muted/40 active:bg-muted">
               <RoomAvatar room={item} size="h-12 w-12" />
               <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{item.title}</span><span className="mt-1 block text-xs text-muted-foreground">{item.kind === 'group' ? 'Groupe de la rédaction' : 'Discussion privée'}</span></span>
@@ -291,7 +312,7 @@ export function RhChat() {
             <button type="button" aria-label="Retour aux discussions" onClick={() => { setMobileView('list'); setMobileTab('discussions'); input.current?.blur(); }} className="grid h-10 w-8 shrink-0 place-items-center rounded-full hover:bg-muted md:hidden"><ArrowLeft className="h-5 w-5" /></button>
             {active?.kind === 'private' ? <button type="button" onClick={() => void openContact()} aria-label={`Afficher le contact ${active.title}`} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left hover:bg-muted/50">
               <RoomAvatar room={active} size="h-10 w-10" />
-              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold">{active.title}</span><span className="block text-[11px] text-muted-foreground">{online.some(person => person.typing) ? 'Écrit…' : online.some(person => person.online) ? 'En ligne' : 'Discussion privée'}</span></span>
+              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold">{isRhRoom(active.id) ? 'Ressources humaines' : active.title}</span><span className="block text-[11px] text-muted-foreground">{isRhRoom(active.id) ? 'Le service RH reçoit votre message' : online.some(person => person.typing) ? 'Écrit…' : online.some(person => person.online) ? 'En ligne' : 'Discussion privée'}</span></span>
             </button> : <div className="flex min-w-0 flex-1 items-center gap-2"><RoomAvatar room={active} size="h-10 w-10" /><div className="min-w-0 flex-1"><h2 className="truncate text-sm font-bold">{active?.title ?? 'Chat RH'}</h2><p className="text-[11px] text-muted-foreground">{online.some(person => person.typing) ? 'Quelqu’un écrit…' : `${online.filter(person => person.online).length} en ligne`}</p></div></div>}
             {active && <button type="button" aria-label="Rechercher dans la conversation" aria-expanded={searchOpen} onClick={() => setSearchOpen(value => !value)} className="grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-muted md:hidden"><Search className="h-5 w-5" /></button>}
             {active && <div className="relative shrink-0 md:hidden">
@@ -309,7 +330,7 @@ export function RhChat() {
         <div ref={list} onScroll={event => { const node = event.currentTarget; const wasNear = nearBottom.current; nearBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 110; if (!wasNear && nearBottom.current) void loadMessages(); }} className={`min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-3 sm:p-4 ${theme === 'night' ? 'bg-[#141b2d]' : theme === 'sand' ? 'bg-[#f4e9d5]' : 'bg-[#f6f1f3] dark:bg-[#171b29]'} md:bg-muted/20 md:dark:bg-muted/20`}>
           {!visibleMessages.length && <p className="py-8 text-center text-xs text-muted-foreground">{searchQuery.trim() ? 'Aucun message trouvé.' : 'Aucun message dans cette conversation.'}</p>}
           {visibleMessages.map(message => { const own = message.senderId === currentId; return <article key={message.id} className={`w-fit max-w-[88%] rounded-2xl px-3 py-2 text-sm shadow-sm sm:max-w-[70%] ${own ? `ml-auto rounded-br-md ${theme === 'night' ? 'bg-[#9e172e] text-white' : theme === 'sand' ? 'bg-[#fff4c6] text-[#332c21]' : 'bg-[#fde3e8] text-[#3b0a15] dark:bg-[#7d1326] dark:text-white'} md:bg-primary md:text-primary-foreground md:dark:bg-primary` : `rounded-bl-md border border-border ${theme === 'night' ? 'bg-[#25304a] text-white' : 'bg-card text-foreground'}`}`}>
-            {!own && <p className="mb-1 text-[11px] font-bold opacity-80">{message.firstName} {message.lastName}</p>}
+            {!own && <p className="mb-1 flex items-center gap-1 text-[11px] font-bold opacity-80">{message.rh ? <><ShieldCheck className="h-3 w-3" />Service RH</> : `${message.firstName} ${message.lastName}`}</p>}
             {message.replyBody && <blockquote className="mb-2 max-w-full truncate border-l-2 border-current/40 pl-2 text-xs opacity-75">{message.replyBody}</blockquote>}
             {message.body && <p className="flow-root whitespace-pre-wrap break-words leading-relaxed">{message.body}{!message.fileName && <span className="float-right inline-flex translate-y-1 items-center gap-0.5 whitespace-nowrap pl-2 text-[10px] leading-5 opacity-70"><time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</time>{own && (message.read ? <CheckCheck aria-label="Lu" className="h-3.5 w-3.5 text-sky-600" /> : <Check aria-label="Envoyé, non lu" className="h-3.5 w-3.5" />)}</span>}</p>}
             {message.fileMime?.startsWith('image/') && <img src={fileUrl(message.id)} alt={message.fileName ?? 'Image partagée'} className="mt-2 max-h-60 max-w-full rounded-xl object-contain" />}

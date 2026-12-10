@@ -10,6 +10,7 @@ import {
   Bell,
   CalendarDays,
   ClipboardList,
+  MessageCircle,
   FileCheck2,
   FileLock2,
   FileSpreadsheet,
@@ -86,6 +87,9 @@ export function RhSectionShell({
           ...(flags.disputesEnabled ? [{ href: '/rh/contestations', label: 'Contestations', icon: MessageSquare }] : []),
           { href: '/rh/parametres', label: 'Paramètres', icon: Settings },
         ] satisfies Item[])
+      : []),
+    ...(capabilities?.teamRead && flags.chatEnabled
+      ? ([{ href: '/rh/chat', label: 'Messages au RH', icon: MessageCircle }] satisfies Item[])
       : []),
     ...(capabilities?.hrManage && flags.rhEnabled
       ? ([{ href: '/rh/rapports', label: 'Rapports', icon: FileSpreadsheet }, { href: '/rh/audit', label: 'Journal', icon: History }] satisfies Item[])
