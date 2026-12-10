@@ -55,8 +55,9 @@ test('Push : messages et fichiers après COMMIT, bascule RH envoyée seulement s
     read('apps/redaction/src/components/redaction/rh/rh-chat-fab.tsx'),
     read('apps/redaction/src/components/redaction/redaction-shell.tsx'),
   ]);
-  assert.match(chat, /await client\.query\('COMMIT'\);\s*release\(\);\s*await pushRhChatMessage\(pushEmails\)/);
-  assert.match(files, /await client\.query\('COMMIT'\);release\(\);await pushRhChatMessage\(recipients\.rows\.map/);
+  // L'aperçu (nom, groupe, photo) est construit avant le COMMIT puis transmis au push.
+  assert.match(chat, /const notice = await rhChatRoomNotice\(client,\s*\{[\s\S]*?\}\);\s*await client\.query\('COMMIT'\);\s*release\(\);\s*await pushRhChatMessage\(pushEmails, notice\)/);
+  assert.match(files, /const notice\s*=\s*await rhChatRoomNotice\(client,[\s\S]*?await client\.query\('COMMIT'\);release\(\);await pushRhChatMessage\(recipients\.rows\.map\([\s\S]*?\)\s*,notice\);\s*return json\(\{id\},201\)/);
   assert.match(push, /await notifyEditorsByEmail\(emails/);
   assert.match(settings, /if \(\(previous\.get\(name\) \?\? defaults\[name\]\) !== value\) changed\.push/);
   assert.match(settings, /await client\.query\('COMMIT'\);[\s\S]*if \(changed\.length\)/);

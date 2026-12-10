@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { resolveChatIdentity, CHAT_ACT_AS_COOKIE } from '@/lib/redaction/rh/chat-identity';
+import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
 import { db } from '@/lib/redaction/rh/database';
 import { handleError, json, readBody, validOrigin } from '@/lib/redaction/rh/api';
 import { pushRhChatMessage } from '@/lib/redaction/rh/chat-push';
+import { rhChatRoomNotice } from '@/lib/redaction/rh/chat-notify';
 import { getRhFlags } from '@/lib/redaction/rh/flags';
 import { ensureRhThread } from '@/lib/redaction/rh/chat-rh';
 import { purgeEphemeralChat } from '@/lib/redaction/rh/chat-ephemeral';
@@ -247,8 +249,9 @@ export async function POST(request: Request) {
           if (!parent.rowCount) { await client.query('ROLLBACK'); return json({ error: 'Message de réponse introuvable.' }, 404); }
         }
         const messageId = randomUUID();
+        const messageBody = d.body.trim();
         await client.query(`INSERT INTO redaction_rh.chat_messages(id,room_id,sender_id,reply_to,body) VALUES($1,$2,$3,$4,$5)`,
-          [messageId, d.roomId, person.id, d.replyTo ?? null, d.body.trim()]);
+          [messageId, d.roomId, person.id, d.replyTo ?? null, messageBody]);
         await client.query(`INSERT INTO redaction_rh.chat_presence(collaborator_id,last_seen) VALUES($1,now())
           ON CONFLICT(collaborator_id) DO UPDATE SET last_seen=now(),typing_room=NULL,typing_until=NULL`, [person.id]);
         const recipients = await client.query(`SELECT DISTINCT l.account_email AS email FROM redaction_rh.chat_room_members m
@@ -256,9 +259,15 @@ export async function POST(request: Request) {
           JOIN redaction_rh.collaborators c ON c.id=m.collaborator_id AND NOT c.archived
           WHERE m.room_id=$1 AND m.collaborator_id<>$2`, [d.roomId, person.id]);
         pushEmails = recipients.rows.map((row) => row.email as string);
+        const notice = await rhChatRoomNotice(client, {
+          roomId: d.roomId,
+          senderId: person.id,
+          senderEmail: (await requireRhPrincipal()).email,
+          body: messageBody,
+        });
         await client.query('COMMIT');
         release();
-        await pushRhChatMessage(pushEmails);
+        await pushRhChatMessage(pushEmails, notice);
         return json({ id: messageId }, 201);
       }
       await client.query('ROLLBACK');

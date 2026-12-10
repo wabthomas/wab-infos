@@ -1,5 +1,6 @@
 import 'server-only';
 import { db } from './database';
+import { rhChatRoomNotice, type RhChatPushNotice } from './chat-notify';
 import type { RhPrincipal } from './principal';
 import type { RhCapabilities } from './permissions';
 
@@ -121,7 +122,7 @@ export interface RhChatMessageInput {
 }
 
 /** Écrit le message, met la présence à jour et renvoie les comptes à notifier. */
-export async function saveRhChatMessage(input: RhChatMessageInput): Promise<{ id: string; recipients: string[] } | { error: string }> {
+export async function saveRhChatMessage(input: RhChatMessageInput & { senderEmail?: string }): Promise<{ id: string; recipients: string[]; notice?: RhChatPushNotice } | { error: string }> {
   const client = await db().connect();
   try {
     await client.query('BEGIN');
@@ -152,8 +153,16 @@ export async function saveRhChatMessage(input: RhChatMessageInput): Promise<{ id
       JOIN redaction_rh.account_links l ON l.collaborator_id=m.collaborator_id
       JOIN redaction_rh.collaborators c ON c.id=m.collaborator_id AND NOT c.archived
       WHERE m.room_id=$1 AND m.collaborator_id<>$2`, [input.roomId, input.senderId]);
+    // Aperçu « style WhatsApp » calculé dans la transaction, avant le COMMIT.
+    const notice = await rhChatRoomNotice(client, {
+      roomId: input.roomId,
+      senderId: input.senderId,
+      senderEmail: input.senderEmail ?? '',
+      body: input.body,
+      kindHint: 'private',
+    });
     await client.query('COMMIT');
-    return { id, recipients: recipients.rows.map((row) => row.email as string) };
+    return { id, recipients: recipients.rows.map((row) => row.email as string), notice };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;

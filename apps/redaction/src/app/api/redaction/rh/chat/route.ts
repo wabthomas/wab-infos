@@ -1,5 +1,6 @@
 import { getRhCapabilities } from '@/lib/redaction/rh/authorization';
 import { resolveChatIdentity } from '@/lib/redaction/rh/chat-identity';
+import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
 import { db } from '@/lib/redaction/rh/database';
 import { handleError, json, readBody, validOrigin } from '@/lib/redaction/rh/api';
 import { getRhFlags } from '@/lib/redaction/rh/flags';
@@ -67,9 +68,9 @@ export async function POST(request: Request) {
     const access = await rhChatAccess(person.id, capabilities, roomId);
     if (!access?.rh) return json({ error: 'Conversation indisponible.' }, 404);
     if (data.replyTo !== undefined && data.replyTo !== null && !isUuid(data.replyTo)) return json({ error: 'Réponse invalide.' }, 400);
-    const saved = await saveRhChatMessage({ roomId, senderId: person.id, asRh: true, body: text, replyTo: typeof data.replyTo === 'string' ? data.replyTo : null });
+    const saved = await saveRhChatMessage({ roomId, senderId: person.id, asRh: true, body: text, replyTo: typeof data.replyTo === 'string' ? data.replyTo : null, senderEmail: (await requireRhPrincipal()).email });
     if ('error' in saved) return json({ error: saved.error }, 404);
-    await pushRhChatMessage(saved.recipients);
+    await pushRhChatMessage(saved.recipients, saved.notice);
     return json({ id: saved.id }, 201);
   } catch (error) {
     return handleError(error);

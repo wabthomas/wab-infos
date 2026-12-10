@@ -76,7 +76,8 @@
     "secrets": "node scripts/generate-secrets.js",
     "lint": "npm run lint --workspace=apps/web",
     "typecheck": "npm run typecheck --workspace=apps/web && npm run typecheck --workspace=apps/redaction",
-    "test:apk-push": "cd apps/web && node --conditions=react-server --import tsx --test ../../tests/redaction-apk-push.test.mjs"
+    "test:apk-push": "cd apps/web && node --conditions=react-server --import tsx --test ../../tests/redaction-apk-push.test.mjs",
+    "test:chat-push": "cd apps/redaction && node --conditions=react-server --import tsx --test ../../tests/rh-chat-push-notification.test.mjs && cd ../.. && node --conditions=react-server --import tsx --test tests/rh-chat-unread-push.test.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"
