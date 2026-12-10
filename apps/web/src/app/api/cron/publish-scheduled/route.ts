@@ -7,6 +7,7 @@ import { triggerNewsIngestIfIdle } from '@/lib/news-ingest/run';
 import { triggerAiImportProcessingIfIdle } from '@/lib/ai/trigger-redaction-ai';
 import { renewYoutubePubSubSubscription } from '@/lib/youtube-pubsub';
 import { drainNewsletterQueue } from '@/lib/newsletter/queue';
+import { announceRedactionApkUpdateIfNeeded } from '@/lib/push/apk-update-notify';
 
 export async function POST(request: Request) {
   const secret = request.headers.get('x-revalidation-secret');
@@ -18,13 +19,15 @@ export async function POST(request: Request) {
     triggerNewsIngestIfIdle();
     triggerAiImportProcessingIfIdle();
 
-    const [articles, youtube, newsletterVideos, engagement, youtubeHub, newsletterQueue] = await Promise.all([
+    const [articles, youtube, newsletterVideos, engagement, youtubeHub, newsletterQueue, apkPush] = await Promise.all([
       publishDueScheduledArticles(),
       publishNewYoutubeVideoPushes(),
       publishNewYoutubeVideoNewsletters(),
       sendReaderDailyEngagementIfDue(),
       renewYoutubePubSubSubscription(),
       drainNewsletterQueue(),
+      // Une seule notification par nouvelle APK Rédaction (journal Strapi `apk-push-log`).
+      announceRedactionApkUpdateIfNeeded(),
     ]);
     return NextResponse.json({
       ok: true,
@@ -33,6 +36,7 @@ export async function POST(request: Request) {
       newsletterVideos,
       engagement,
       youtubeHub,
+      apkPush,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Cron failed';

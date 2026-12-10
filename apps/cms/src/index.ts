@@ -49,6 +49,18 @@ async function verifyYoutubePushLogContentType(strapi: Core.Strapi) {
   }
 }
 
+async function verifyApkPushLogContentType(strapi: Core.Strapi) {
+  try {
+    await strapi.documents('api::apk-push-log.apk-push-log').findFirst();
+    strapi.log.info('[push] Content-type apk-push-log OK');
+  } catch {
+    strapi.log.error(
+      '[push] Content-type apk-push-log introuvable. ' +
+        'Rebuild CMS requis pour annoncer les nouvelles APK Rédaction.'
+    );
+  }
+}
+
 async function seedDemoContent(strapi: Core.Strapi) {
   const existingArticle = await strapi.documents('api::article.article').findFirst();
 
@@ -489,12 +501,16 @@ export default {
     await seedDemoContent(strapi);
     await verifyReaderPushContentType(strapi);
     await verifyYoutubePushLogContentType(strapi);
+    await verifyApkPushLogContentType(strapi);
     await configureGoogleAuthProvider(strapi);
     strapi.log.info(
       'Wab-infos CMS pret. Activez les permissions Public dans Admin > Settings > Users & Permissions > Roles > Public'
     );
     strapi.log.info(
       'Token API (alertes push lecteurs) : Settings > API Tokens > cocher reader-push-subscription et youtube-push-log (find, create)'
+    );
+    strapi.log.info(
+      'Token API (annonce APK Rédaction) : Settings > API Tokens > cocher apk-push-log (findOne, update, create)'
     );
     strapi.log.info(
       'App redaction : Public > Auth > callback (local + google) ; Authenticated > User > me ; creer des Users pour les journalistes'

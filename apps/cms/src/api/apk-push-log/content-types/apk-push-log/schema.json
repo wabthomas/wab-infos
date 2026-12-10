@@ -1,0 +1,28 @@
+{
+  "kind": "singleType",
+  "collectionName": "apk_push_log",
+  "info": {
+    "singularName": "apk-push-log",
+    "pluralName": "apk-push-logs",
+    "displayName": "Version APK Rédaction annoncée"
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "attributes": {
+    "versionCode": {
+      "type": "integer",
+      "required": true
+    },
+    "versionName": {
+      "type": "string"
+    },
+    "sentAt": {
+      "type": "datetime"
+    },
+    "recipients": {
+      "type": "integer",
+      "default": 0
+    }
+  }
+}
