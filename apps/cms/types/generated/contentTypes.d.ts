@@ -517,6 +517,37 @@ export interface ApiAiSettingAiSetting extends Struct.SingleTypeSchema {
   };
 }
 
+export interface ApiApkPushLogApkPushLog extends Struct.SingleTypeSchema {
+  collectionName: 'apk_push_log';
+  info: {
+    displayName: 'Version APK R\u00E9daction annonc\u00E9e';
+    pluralName: 'apk-push-logs';
+    singularName: 'apk-push-log';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::apk-push-log.apk-push-log'
+    > &
+      Schema.Attribute.Private;
+    publishedAt: Schema.Attribute.DateTime;
+    recipients: Schema.Attribute.Integer & Schema.Attribute.DefaultTo<0>;
+    sentAt: Schema.Attribute.DateTime;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    versionCode: Schema.Attribute.Integer & Schema.Attribute.Required;
+    versionName: Schema.Attribute.String;
+  };
+}
+
 export interface ApiArticleNewsletterLogArticleNewsletterLog
   extends Struct.CollectionTypeSchema {
   collectionName: 'article_newsletter_logs';
@@ -1576,6 +1607,7 @@ declare module '@strapi/strapi' {
       'admin::user': AdminUser;
       'api::ad-placement.ad-placement': ApiAdPlacementAdPlacement;
       'api::ai-setting.ai-setting': ApiAiSettingAiSetting;
+      'api::apk-push-log.apk-push-log': ApiApkPushLogApkPushLog;
       'api::article-newsletter-log.article-newsletter-log': ApiArticleNewsletterLogArticleNewsletterLog;
       'api::article.article': ApiArticleArticle;
       'api::author.author': ApiAuthorAuthor;
