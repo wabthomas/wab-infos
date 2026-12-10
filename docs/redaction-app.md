@@ -106,6 +106,10 @@ Générer les icônes PNG après clone : `npm run pwa:icons --workspace=apps/web
 
 Dans l’APK Android **Rédaction** uniquement (pas le navigateur, la PWA ni l’APK Lecteurs), l’application compare le `versionCode` installé au manifeste publié via `/api/redaction/apk-version` sur la même origine. Elle affiche un bandeau compact indiquant la version actuelle, la nouvelle version, les notes de publication et « Mettre à jour » seulement si la nouvelle version est supérieure. La vérification est renouvelée au retour de l’application au premier plan. Le bouton déclenche le mécanisme Android existant (Play Store si applicable, sinon téléchargement de l’APK), sans présumer que l’installation a abouti. « Plus tard » rappelle la même version après 24 heures ; une installation abandonnée est reproposée après une heure ; une **nouvelle** version n’est pas masquée par ces délais. Le bandeau reste invisible si le manifeste ou la version installée sont indisponibles. Publier le manifeste et l’APK **ensemble**, après vérification de leur signature et du code de version ; ce bandeau ne déploie pas lui-même un APK.
 
+## Retour au premier plan
+
+Dans l'APK Rédaction, minimiser l'application puis y revenir **conserve l'écran consulté** : le WebView restaure sa page et son historique, y compris un écran RH. Aucun retour automatique à l'accueil Rédaction n'est déclenché par une simple réouverture (l'activité est en `singleTask`, l'icône repasse par `onNewIntent`). Seul un lien profond ou une notification ouvre une page précise ; une page ouverte depuis une notification puis minimisée n'est pas perdue non plus. Si Android a arrêté le processus, la dernière page de l'application est mémorisée localement (hors page de connexion et écran hors ligne) puis reprise ; l'APK Lecteurs, lui, revient à l'accueil. Changer d'espace reste une décision explicite de l'utilisateur (« Retour à la rédaction », « Mon espace RH »).
+
 ## Fonctionnalités
 
 | Fonction | Description |
