@@ -403,7 +403,7 @@ export function MonthlyReports({ today }: { today: string }) {
 
       <div className="space-y-3 rounded-xl border border-border p-4">
         <p className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4 text-primary" />Contrôle du document envoyé</p>
-        <p className="text-xs leading-5 text-muted-foreground">Le PDF porte une empreinte calculée par le serveur à partir du texte et des notes enregistrés. S’il est retouché après validation, l’empreinte disparaît et l’envoi est refusé. Un PDF sans empreinte (ancien rapport, document modifié à la main) ne peut pas être transmis depuis cet écran.</p>
+        <p className="text-xs leading-5 text-muted-foreground">Le PDF envoyé correspond exactement au texte et aux notes enregistrés. S’il est retouché après validation, l’envoi est refusé.</p>
         <ul className="space-y-1 text-xs leading-5 text-muted-foreground">
           <li>• Empreinte de cette version : <span className="font-mono">{report.version}</span> — {report.documentProof ? <>scellée le {new Date(report.documentProof.verifiedAt).toLocaleString('fr-FR')} par {report.documentProof.verifiedBy}</> : 'pas encore scellée (scellement au premier envoi accepté).'}</li>
           <li>• Générations de PDF enregistrées : {deliveries.filter((item) => item.channel !== 'email').length}</li>

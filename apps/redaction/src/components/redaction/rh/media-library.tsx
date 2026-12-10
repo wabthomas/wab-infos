@@ -12,7 +12,7 @@ export function RhMediaLibrary() {
   return <section className="space-y-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
     <div className="flex items-start gap-3">
       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/[0.07] text-primary"><Image className="h-5 w-5" /></span>
-      <div><h2 className="font-semibold">Médias déjà téléversés</h2><p className="mt-1 text-sm text-muted-foreground">Parcourez les images de la médiathèque de la rédaction. La sélection d’un visuel RH existant évite de le téléverser de nouveau dans le CMS.</p></div>
+      <div><h2 className="font-semibold">Médias déjà téléversés</h2><p className="mt-1 text-sm text-muted-foreground">Parcourez les images de la médiathèque de la rédaction. Sélectionnez un visuel déjà téléversé pour le réutiliser.</p></div>
     </div>
     {selected && <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border p-3">
       {/* eslint-disable-next-line @next/next/no-img-element */}<img src={getStrapiMediaUrl(selected.previewUrl ?? selected.url) ?? selected.url} alt={selected.alternativeText ?? selected.name} className="h-16 w-16 rounded-lg object-cover" />
@@ -20,7 +20,7 @@ export function RhMediaLibrary() {
       <a href={getStrapiMediaUrl(selected.url) ?? selected.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-semibold text-primary underline">Ouvrir <ExternalLink className="h-3.5 w-3.5" /></a>
     </div>}
     <button type="button" onClick={() => setOpen(true)} className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground">{selected ? 'Choisir un autre média' : 'Ouvrir la bibliothèque'}</button>
-    <p className="text-xs leading-5 text-muted-foreground">La bibliothèque contient les images partagées du CMS, pas les documents privés (contrats, attestations ou pièces RH). Ceux-ci restent dans le stockage confidentiel.</p>
+    <p className="text-xs leading-5 text-muted-foreground">La bibliothèque contient les images partagées, pas les documents privés (contrats, attestations ou pièces RH).</p>
     <MediaLibrarySheet open={open} onClose={() => setOpen(false)} onSelect={setSelected} title="Bibliothèque des médias RH" apiBase="/api/redaction/rh/medias" browseOnly />
   </section>;
 }

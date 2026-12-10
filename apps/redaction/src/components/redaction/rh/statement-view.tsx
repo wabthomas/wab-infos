@@ -176,7 +176,6 @@ export function StatementView({
             {statement ? statement.label.charAt(0).toUpperCase() + statement.label.slice(1) : 'Préparation…'}
             {personLabel ? ` · ${personLabel}` : ''}
           </h2>
-          <p className="mt-1 text-xs text-white/70">Document A4 avec entête, sceau et signature de l’entreprise. Tri mensuel ou annuel.</p>
         </div>
       </section>
 

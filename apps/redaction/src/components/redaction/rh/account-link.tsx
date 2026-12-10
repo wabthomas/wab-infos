@@ -48,7 +48,7 @@ export function AccountLink({ person, onChanged }: { person: Collaborator; onCha
   }
   return <div className="mt-3 space-y-2 rounded-lg bg-muted p-3 text-sm">
     <h4 className="font-semibold">Compte Rédaction lié</h4>
-    <p className="text-xs text-muted-foreground">Uniquement les comptes Users &amp; Permissions de Strapi ; les comptes du panneau admin ne sont pas encore pris en charge. Vérifiez l’identité avant de lier.</p>
+    <p className="text-xs text-muted-foreground">Seuls les comptes Rédaction peuvent être liés. Vérifiez l’identité avant de lier.</p>
     {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
     {loading ? <p>Chargement…</p> : loadFailed ? null : link ? <div>
       <p>Compte #{link.id} · {link.email}</p>

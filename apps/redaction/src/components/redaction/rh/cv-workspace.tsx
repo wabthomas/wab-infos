@@ -658,7 +658,7 @@ export function CvWorkspace(props: {
                     <p className="mt-1">Réutilisée dans tous vos CV. Jamais appliquée automatiquement à vos contrats.</p>
                   </div>
                 </div>
-              ) : <p className="text-sm text-muted-foreground">Aucune signature enregistrée. Dessinez, importez une photo (détourage automatique sur nos serveurs) ou dactylographiez votre nom en écriture manuscrite.</p>}
+              ) : <p className="text-sm text-muted-foreground">Aucune signature enregistrée. Dessinez, importez une photo ou dactylographiez votre nom en écriture manuscrite.</p>}
               {!readOnly && !signatureOpen && <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => setSignatureDraft({ mode: 'dessin', png: null, text: '' })} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold">
                   <PenLine className="h-4 w-4" /> {signature ? 'Remplacer' : 'Dessiner'}</button>
