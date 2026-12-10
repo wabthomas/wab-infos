@@ -23,6 +23,7 @@ export const RH_SCREENS: Record<string, RhScreen> = {
   '/rh/contestations': { eyebrow: 'ÉCOUTE & RECOURS', title: 'Contestations' },
   '/rh/cv': { eyebrow: 'ÉQUIPE', title: 'CV des collaborateurs' },
   '/rh/rapports': { eyebrow: 'SUIVI RH', title: 'Rapports' },
+  '/rh/chat': { eyebrow: 'MESSAGES REÇUS', title: 'Messages au RH' },
   '/rh/audit': { eyebrow: 'TRAÇABILITÉ', title: 'Journal' },
   '/rh/acces': { eyebrow: 'ADMINISTRATION', title: 'Accès RH' },
   '/rh/parametres': { eyebrow: 'ADMINISTRATION', title: 'Paramètres RH' },

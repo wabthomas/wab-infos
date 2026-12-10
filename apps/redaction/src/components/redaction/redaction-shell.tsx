@@ -861,7 +861,8 @@ export function RedactionShell({
           </>
         ) : null}
 
-        {(inRh || inMyRh) && !inChat && <RhChatFab />}
+        {/* Bulle Chat RH : partout dans la rédaction pour un compte qui a accès au chat (super-admin compris). */}
+        {!inChat && !rhOnly && <RhChatFab enabled={rhAccess || isSuperAdmin} stacked={!inRh && !inMyRh} />}
 
         <AiEditorChat
           open={aiOpen && !inRh && !inMyRh}
