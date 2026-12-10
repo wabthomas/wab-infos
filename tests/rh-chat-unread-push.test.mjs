@@ -14,8 +14,10 @@ test('badge Chat RH : compte seulement les messages non lus et accessibles, sans
   const route = await read('apps/redaction/src/app/api/redaction/rh/mon-espace/chat/non-lus/route.ts');
   const sql = route.match(/db\(\)\.query\(`([\s\S]*?)`, \[person\.id\]\)/)?.[1];
   assert.ok(sql);
-  assert.match(route, /await requireRhPrincipal\(\)/);
-  assert.match(route, /await getMyCollaborator\(principal\)/);
+  // L'identité du chat couvre le collaborateur lié et la bascule super-admin.
+  assert.match(route, /await resolveChatIdentity\(\)/);
+  assert.match(route, /identity\.person/);
+  assert.match(route, /superAdmin: identity\.superAdmin === true/);
   assert.match(route, /!\(await getRhFlags\(\)\)\.chatEnabled/);
   assert.match(route, /receiptsReady: false/);
   const db = new PGlite();
@@ -61,7 +63,10 @@ test('Push : messages et fichiers après COMMIT, bascule RH envoyée seulement s
   assert.match(settings, /WHERE NOT c\.archived/);
   assert.match(settings, /await notifyEditorsByEmail\(emails/);
   assert.match(fab, /aria-label=\{count \? `Chat RH/);
-  assert.match(shell, /\(inRh \|\| inMyRh\) && !inChat && <RhChatFab/);
+  // La bulle couvre toute la rédaction quand le compte a un accès chat (super-admin compris),
+  // et se décale pour ne pas masquer « Wab Ai » et « Rédiger ».
+  assert.match(shell, /<RhChatFab enabled=\{rhAccess \|\| isSuperAdmin\} stacked=\{!inRh && !inMyRh\} \/>/);
+  assert.match(fab, /const position = stacked/);
   assert.match(shell, /!rhOnly && !inRh && !inMyRh && <Link/);
   const [release, releaseApi] = await Promise.all([
     read('apps/redaction/src/lib/redaction/rh/releases.json'),
