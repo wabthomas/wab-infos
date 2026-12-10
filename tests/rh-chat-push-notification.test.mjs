@@ -143,3 +143,31 @@ test('photo chat : url signée acceptée sans session, signature vérifiée', as
   assert.match(route, /if \(validAvatarSignature\(id, signature\)\) \{[\s\S]*?return new Response\(new Uint8Array\(photo\.bytes\)/);
   assert.match(route, /const identity = await resolveChatIdentity\(\);[\s\S]*?max-age=60/);
 });
+
+test('aperçu chat : les URL respectent le basePath /redaction', async () => {
+  process.env.NEXT_PUBLIC_REDACTION_URL = 'https://wab-infos.com/redaction';
+  try {
+    const db = new PGlite();
+    try {
+      const { alice, priv } = await seedChatSchema(db);
+      const notice = await rhChatRoomNotice(db, {
+        roomId: priv,
+        senderId: alice,
+        senderEmail: 'alice@wab-infos.com',
+        body: 'Test',
+      });
+      assert.match(notice.image.roundUrl, /^https:\/\/wab-infos\.com\/redaction\/api\/redaction\/rh\/mon-espace\/chat\/photos\//);
+      const bob = await rhChatRoomNotice(db, {
+        roomId: priv,
+        senderId: '00000000-0000-4000-8000-00000000000b',
+        senderEmail: 'bob@wab-infos.com',
+        body: 'Test',
+      });
+      assert.equal(bob.image.url, 'https://wab-infos.com/redaction/logo.png');
+    } finally {
+      await db.close();
+    }
+  } finally {
+    process.env.NEXT_PUBLIC_REDACTION_URL = 'https://redaction.test';
+  }
+});

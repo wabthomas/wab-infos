@@ -1,5 +1,6 @@
 import 'server-only';
 import { createHmac } from 'node:crypto';
+import { redactionBasePathFromPublicUrl } from '@wab-infos/shared';
 
 /**
  * Pièce jointe visuelle d'une notification de chat, style WhatsApp.
@@ -27,12 +28,28 @@ export type RhChatPushNotice = {
 
 const AVATAR_TTL_SECONDS = 6 * 60 * 60;
 
+/**
+ * Racine publique de l'app. Quand elle est servie sous `/redaction` (basePath Next),
+ * l'URL contient déjà ce préfixe : les chemins absolus doivent donc passer par `publicUrl()`.
+ */
 export function redactionPushOrigin(): string {
   return (
     process.env.NEXT_PUBLIC_REDACTION_URL ||
     process.env.REDACTION_APP_URL ||
     'http://localhost:3001'
   ).replace(/\/$/, '');
+}
+
+/**
+ * Racine de l'app **sans** le basePath (`https://wab-infos.com` même quand l'app est
+ * publiée sous `https://wab-infos.com/redaction`), puis chemin préfixé une seule fois.
+ */
+function publicUrl(pathname: string): string {
+  const publicBase = redactionPushOrigin();
+  const base = redactionBasePathFromPublicUrl(publicBase);
+  const origin = base && publicBase.endsWith(base) ? publicBase.slice(0, -base.length) : publicBase;
+  const suffix = pathname.startsWith('/') ? pathname : `/${pathname}`;
+  return `${origin}${base}${suffix}`;
 }
 
 function signingSecret(): string {
@@ -61,7 +78,7 @@ export function signChatAvatarToken(collaboratorId: string, now = Date.now()): s
 export function chatAvatarUrl(collaboratorId: string, now = Date.now()): string | null {
   const token = signChatAvatarToken(collaboratorId, now);
   if (!token) return null;
-  return `${redactionPushOrigin()}/api/redaction/rh/mon-espace/chat/photos/${collaboratorId}?sig=${token}`;
+  return `${publicUrl(`/api/redaction/rh/mon-espace/chat/photos/${collaboratorId}`)}?sig=${token}`;
 }
 
 /** Extrait lisible : texte du message, ou la nature de la pièce jointe. */
@@ -128,7 +145,7 @@ export async function rhChatRoomNotice(
   const title = kind === 'group' ? (roomTitle || 'Groupe de la rédaction') : name;
   const body = kind === 'group' ? `${name} : ${preview}` : preview;
   const photoUrl = senderPhoto ? chatAvatarUrl(input.senderId) : null;
-  const logoUrl = `${redactionPushOrigin()}/logo.png`;
+  const logoUrl = publicUrl('/logo.png');
   const image: RhChatPushImage | undefined = kind === 'group' && roomTitle
     ? { url: logoUrl, ...(photoUrl ? { roundUrl: photoUrl } : {}) }
     : photoUrl
