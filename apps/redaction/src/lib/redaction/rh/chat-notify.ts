@@ -19,6 +19,8 @@ export type RhChatPushImage = {
 export type RhChatPushNotice = {
   title: string;
   body: string;
+  /** Nom de l'expéditeur : personne en privé, auteur du message dans un groupe. */
+  senderName: string;
   image?: RhChatPushImage;
   /** Groupe ou conversation : cible de l'ouverture au clic. */
   roomId: string;
@@ -155,6 +157,7 @@ export async function rhChatRoomNotice(
   return {
     title,
     body,
+    senderName: name,
     image,
     roomId: input.roomId,
     kind: kind ?? input.kindHint ?? 'private',

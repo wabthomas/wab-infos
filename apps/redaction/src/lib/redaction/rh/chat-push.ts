@@ -11,6 +11,7 @@ function genericNotice(kind: 'group' | 'private'): RhChatPushNotice {
   return {
     title: kind === 'group' ? 'Nouveau message du groupe' : 'Nouveau message RH',
     body: 'Vous avez reçu un nouveau message.',
+    senderName: '',
     roomId: '',
     kind,
     senderId: '',
@@ -39,6 +40,12 @@ export async function pushRhChatMessage(
       body: notice.body,
       url,
       ...(notice.image ? { image: notice.image } : {}),
+      // Rendu natif : fil de discussion (nom, groupe, photo) plutôt qu'une bannière simple.
+      chat: {
+        sender: notice.senderName || notice.title,
+        conversation: notice.roomId || notice.title,
+        kind: notice.kind,
+      },
     });
     if (result.failed) console.warn('[rh-chat] notifications push non livrées', result.failed);
   } catch (error) {

@@ -9,6 +9,7 @@ import {
   signChatAvatarToken,
 } from '../apps/redaction/src/lib/redaction/rh/chat-notify.ts';
 import { seedChatSchema } from './helpers/chat-notify-db.mjs';
+import { buildFcmMessage } from '../apps/redaction/src/lib/firebase/admin.ts';
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -170,4 +171,62 @@ test('aperçu chat : les URL respectent le basePath /redaction', async () => {
   } finally {
     process.env.NEXT_PUBLIC_REDACTION_URL = 'https://redaction.test';
   }
+});
+
+test('push chat : données seules pour le rendu natif, bannière pour le reste', () => {
+  process.env.FIREBASE_SERVICE_ACCOUNT_JSON = JSON.stringify({
+    type: 'service_account',
+    project_id: 'demo',
+    client_email: 'x@demo.iam.gserviceaccount.com',
+    private_key: '-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----\n',
+  });
+  const chat = buildFcmMessage(
+    'token-1',
+    {
+      title: 'Rédaction Kinshasa',
+      body: 'Alice Mbala : Réunion à 15 h.',
+      url: '/mon-rh/chat?room=abc',
+      image: { url: 'https://redaction.test/logo.png', roundUrl: 'https://redaction.test/photo?a=1' },
+      chat: { sender: 'Alice Mbala', conversation: 'abc', kind: 'group' },
+    },
+    'https://redaction.test/'
+  );
+  // Pas de bloc `notification` : sinon Android affiche une bannière simple et ignore
+  // le fil de discussion construit par FcmService.
+  assert.equal(chat.notification, undefined);
+  assert.equal(chat.android.notification, undefined);
+  assert.equal(chat.data.chat, '1');
+  assert.equal(chat.data.chatKind, 'group');
+  assert.equal(chat.data.sender, 'Alice Mbala');
+  assert.equal(chat.data.conversation, 'abc');
+  assert.equal(chat.data.avatar, 'https://redaction.test/photo?a=1');
+  assert.equal(chat.data.url, 'https://redaction.test/mon-rh/chat?room=abc');
+  // Le web push garde un rendu lisible.
+  assert.equal(chat.webpush.notification.body, 'Alice Mbala : Réunion à 15 h.');
+
+  const simple = buildFcmMessage(
+    'token-2',
+    { title: 'Nouvelle application Rédaction 1.0.19', body: 'Mise à jour', url: '/profil' },
+    'https://redaction.test'
+  );
+  assert.equal(simple.notification.title, 'Nouvelle application Rédaction 1.0.19');
+  assert.equal(simple.android.notification.channelId, 'wabinfos_notifications');
+  assert.equal(simple.data.chat, undefined);
+  assert.equal(simple.data.url, 'https://redaction.test/profil');
+});
+
+test('APK : FcmService dessine un fil de discussion (photo ronde, groupe, un fil par conversation)', async () => {
+  const service = await read('apps/reader-android/android/app/src/withFcm/java/com/wabinfos/app/FcmService.java');
+  assert.match(service, /new NotificationCompat\.MessagingStyle\(/);
+  assert.match(service, /setConversationTitle\(group \? title : null\)/);
+  assert.match(service, /IconCompat\.createWithBitmap\(circleCrop\(photo\)\)/);
+  // Messages de la même conversation empilés sous un identifiant stable.
+  assert.match(service, /int id = 0x0C4A7000 \^ conversation\.hashCode\(\);/);
+  // Les messages de chat sont reconnus par les données envoyées par le serveur.
+  assert.match(service, /"1"\.equals\(data\.get\("chat"\)\)/);
+  // L'ancien rendu (bannière + grande image) reste utilisé pour les autres notifications.
+  assert.match(service, /new NotificationCompat\.BigPictureStyle\(\)/);
+  // Ouverture au clic sur la conversation transmise.
+  assert.match(service, /pendingIntent|chatIntent\(url, conversation\)/);
+  assert.match(service, /intent\.putExtra\("open_url", url\)/);
 });

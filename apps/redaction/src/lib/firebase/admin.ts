@@ -1,5 +1,6 @@
 import { cert, getApps, initializeApp, type App } from 'firebase-admin/app';
 import { getMessaging } from 'firebase-admin/messaging';
+import type { Message } from 'firebase-admin/messaging';
 import { getFirebaseServiceAccount } from '@/lib/firebase/config';
 
 let initAttempted = false;
@@ -38,11 +39,52 @@ export interface FcmNotificationImage {
   roundUrl?: string;
 }
 
+/**
+ * Message de chat : rendu natif « fil de discussion » (nom, groupe, photo de profil).
+ * Ces messages partent en données seules ; `FcmService` côté Android construit la
+ * notification. Un navigateur (web push) reçoit le rendu standard équivalent.
+ */
+export interface FcmChatPayload {
+  title: string;
+  body: string;
+  url: string;
+  image?: FcmNotificationImage;
+  chat: {
+    /** Nom de l'expéditeur (ou titre du groupe pour le fil). */
+    sender: string;
+    conversation: string;
+    kind: 'group' | 'private';
+  };
+}
+
 export interface FcmNotificationPayload {
   title: string;
   body: string;
   url: string;
   image?: FcmNotificationImage;
+  chat?: FcmChatPayload['chat'];
+}
+
+/** Données lues par `FcmService` : identiques quel que soit le type de notification. */
+function dataPayload(
+  payload: FcmNotificationPayload | FcmChatPayload,
+  absoluteUrl: string
+): Record<string, string> {
+  return {
+    title: payload.title,
+    body: payload.body,
+    url: absoluteUrl,
+    ...(payload.image?.roundUrl ? { icon: payload.image.roundUrl } : {}),
+    ...('chat' in payload && payload.chat
+      ? {
+          chat: '1',
+          chatKind: payload.chat.kind,
+          sender: payload.chat.sender,
+          conversation: payload.chat.conversation,
+          ...(payload.image?.roundUrl ? { avatar: payload.image.roundUrl } : {}),
+        }
+      : {}),
+  };
 }
 
 function getRedactionAppOrigin(): string {
@@ -53,44 +95,52 @@ function getRedactionAppOrigin(): string {
   ).replace(/\/$/, '');
 }
 
-export async function sendFcmToToken(
+/**
+ * Construit le message remis à FCM (pur : testable sans Firebase).
+ *
+ * - chat : données seules → `FcmService` dessine le fil (photo ronde, nom, empilement).
+ * - autres notifications : bloc `notification`, rendu système standard.
+ */
+export function buildFcmMessage(
   token: string,
-  payload: FcmNotificationPayload
-): Promise<void> {
-  const app = ensureFirebaseAdmin();
-  if (!app) throw new Error('Firebase Admin non configuré');
-
-  const appOrigin = getRedactionAppOrigin();
+  payload: FcmNotificationPayload,
+  appOrigin = getRedactionAppOrigin()
+): Message {
+  const origin = appOrigin.replace(/\/$/, '');
   const absoluteUrl = payload.url.startsWith('http')
     ? payload.url
-    : `${appOrigin}${payload.url.startsWith('/') ? payload.url : `/${payload.url}`}`;
+    : `${origin}${payload.url.startsWith('/') ? payload.url : `/${payload.url}`}`;
 
-  const icon = payload.image?.roundUrl || payload.image?.url || `${appOrigin}/logo.png`;
+  const icon = payload.image?.roundUrl || payload.image?.url || `${origin}/logo.png`;
+  const chat = payload.chat;
+  const data = dataPayload(payload, absoluteUrl);
 
-  await getMessaging(app).send({
+  return {
     token,
-    notification: {
-      title: payload.title,
-      body: payload.body,
-      ...(payload.image ? { imageUrl: payload.image.url } : {}),
-    },
-    data: {
-      title: payload.title,
-      body: payload.body,
-      url: absoluteUrl,
-      ...(payload.image?.roundUrl ? { icon: payload.image.roundUrl } : {}),
-    },
+    ...(chat
+      ? {}
+      : {
+          notification: {
+            title: payload.title,
+            body: payload.body,
+            ...(payload.image ? { imageUrl: payload.image.url } : {}),
+          },
+        }),
+    data,
     android: {
       priority: 'high',
       ttl: 86400,
-      notification: {
-        channelId: 'wabinfos_notifications',
-        sound: 'default',
-        defaultSound: true,
-        defaultVibrateTimings: true,
-        // Photo de profil ronde (Android 7+) : le message ressemble à un fil WhatsApp.
-        ...(payload.image?.roundUrl ? { imageUrl: payload.image.roundUrl } : {}),
-      },
+      ...(chat
+        ? {}
+        : {
+            notification: {
+              channelId: 'wabinfos_notifications',
+              sound: 'default',
+              defaultSound: true,
+              defaultVibrateTimings: true,
+              ...(payload.image?.roundUrl ? { imageUrl: payload.image.roundUrl } : {}),
+            },
+          }),
     },
     webpush: {
       fcmOptions: { link: absoluteUrl },
@@ -99,10 +149,19 @@ export async function sendFcmToToken(
         body: payload.body,
         ...(payload.image ? { image: payload.image.url } : {}),
         icon,
-        badge: `${appOrigin}/logo.png`,
+        badge: `${origin}/logo.png`,
       },
     },
-  });
+  } as Message;
+}
+
+export async function sendFcmToToken(
+  token: string,
+  payload: FcmNotificationPayload
+): Promise<void> {
+  const app = ensureFirebaseAdmin();
+  if (!app) throw new Error('Firebase Admin non configuré');
+  await getMessaging(app).send(buildFcmMessage(token, payload));
 }
 
 export function isInvalidFcmTokenError(error: unknown): boolean {
