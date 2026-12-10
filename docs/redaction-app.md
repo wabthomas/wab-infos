@@ -106,6 +106,27 @@ Générer les icônes PNG après clone : `npm run pwa:icons --workspace=apps/web
 
 Dans l’APK Android **Rédaction** uniquement (pas le navigateur, la PWA ni l’APK Lecteurs), l’application compare le `versionCode` installé au manifeste publié via `/api/redaction/apk-version` sur la même origine. Elle affiche un bandeau compact indiquant la version actuelle, la nouvelle version, les notes de publication et « Mettre à jour » seulement si la nouvelle version est supérieure. La vérification est renouvelée au retour de l’application au premier plan. Le bouton déclenche le mécanisme Android existant (Play Store si applicable, sinon téléchargement de l’APK), sans présumer que l’installation a abouti. « Plus tard » rappelle la même version après 24 heures ; une installation abandonnée est reproposée après une heure ; une **nouvelle** version n’est pas masquée par ces délais. Le bandeau reste invisible si le manifeste ou la version installée sont indisponibles. Publier le manifeste et l’APK **ensemble**, après vérification de leur signature et du code de version ; ce bandeau ne déploie pas lui-même un APK.
 
+### Notification automatique lors d’une nouvelle APK
+
+Un rédacteur abonné aux push est notifié **automatiquement**, une seule fois par version. Le cron du site `POST /api/cron/publish-scheduled` (chaque minute, `x-revalidation-secret`) lit le `versionCode` du manifeste publié (`/api/redaction/apk-version`) et le compare à la dernière version annoncée, conservée dans le single-type Strapi **`apk-push-log`** (`versionCode`, `versionName`, `sentAt`, `recipients`). Si la version publiée est supérieure, il appelle `POST /api/redaction/push/apk-update` sur l’app Rédaction, qui diffuse via `notifyAllEditors` (jetons FCM des rédacteurs). La version est **réservée** dans le journal avant l’envoi (deux instances du cron ne peuvent donc pas notifier deux fois), puis rectifiée avec le nombre de destinataires ; si rien n’est parti, la réservation est annulée et le cron suivant réessaie.
+
+- **Aucun push rétroactif** : au tout premier passage, la version courante est simplement enregistrée comme point de départ.
+- **Aucun doublon** : le journal comparé au manifeste bloque les renvois, et la route Rédaction répond `already_sent` à une seconde demande pour le même `versionCode`.
+- **Sans gravité si indisponible** : manifeste illisible, CMS muet ou Firebase non configuré → aucun envoi, jamais d’erreur bloquante pour les autres tâches du cron. Ces cas ne sont pas enregistrés comme annoncés (`reason` = `manifest_unavailable`, `log_unavailable`, `firebase_not_configured`) : rien n’est perdu, le cron réessaie.
+- **Contenu** : « Nouvelle application Rédaction *versionName* » + résumé de publication du manifeste, notification ouverte sur `/profil` (bandeau de mise à jour).
+- **Droits Strapi** : le jeton API du site doit pouvoir lire/écrire `apk-push-log`, et l’app Rédaction `editor-push-subscription` (déjà requis pour le push manuel).
+
+Déclenchement manuel (rejeu immédiat sans attendre la minute suivante) :
+
+```bash
+curl -X POST https://wab-infos.com/api/cron/apk-push \
+  -H "x-revalidation-secret: $REVALIDATION_SECRET"
+```
+
+Réponse : champ `apkPush` (`{ ok, skipped?, reason, sent?, failed?, versionCode, versionName }`) avec `reason` = `manifest_unavailable`, `baseline_recorded`, `log_unavailable`, `already_announced`, `firebase_not_configured`, `already_sent` ou l’erreur d’envoi. Le cron `publish-scheduled` renvoie le même objet.
+
+Quand publier : lancer `npm run reader-android:release` (produit `READER_ANDROID_PRODUCT=redaction`) puis `npm run reader-android:copy-apk:redaction`, qui incrémente `versionCode`/`versionName` dans `build.gradle` et réécrit `apps/web/public/downloads/wab-redaction-apk-version.json`. Déployer ensuite le site : le cron suivant détecte la version supérieure et notifie une seule fois. Si `releaseNotes` est renseigné dans le manifeste, il sert de texte à la notification.
+
 ## Retour au premier plan
 
 Dans l'APK Rédaction, minimiser l'application puis y revenir **conserve l'écran consulté** : le WebView restaure sa page et son historique, y compris un écran RH. Aucun retour automatique à l'accueil Rédaction n'est déclenché par une simple réouverture (l'activité est en `singleTask`, l'icône repasse par `onNewIntent`). Seul un lien profond ou une notification ouvre une page précise ; une page ouverte depuis une notification puis minimisée n'est pas perdue non plus. Si Android a arrêté le processus, la dernière page de l'application est mémorisée localement (hors page de connexion et écran hors ligne) puis reprise ; l'APK Lecteurs, lui, revient à l'accueil. Changer d'espace reste une décision explicite de l'utilisateur (« Retour à la rédaction », « Mon espace RH »).
