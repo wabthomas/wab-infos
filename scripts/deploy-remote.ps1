@@ -1,4 +1,4 @@
-# Deploiement Wab-infos -> N0C via SSH (Windows).
+﻿# Deploiement Wab-infos -> N0C via SSH (Windows).
 # Usage:
 #   npm run deploy:web
 #   npm run deploy:redaction
@@ -126,7 +126,7 @@ try {
       # vÃ©rification du BUILD_ID, puis bascule. Ã‰vite l'empilement des anciens
       # chunks (5,6 Go constatÃ©s) qui finissait par saturer le quota disque et
       # bloquait l'Ã©criture du cache ISR (accueil figÃ©).
-      Invoke-Remote -SshHost $sshHost -Command "cd $remoteBase && rm -rf apps/web/.next.new && mkdir -p apps/web/.next.new && tar -xzf web-next-build.tar.gz -C apps/web/.next.new .next && test -f apps/web/.next.new/.next/BUILD_ID && rm -rf apps/web/.next && mv apps/web/.next.new/.next apps/web/.next && rm -rf apps/web/.next.new && tar -xzf web-next-build.tar.gz -C apps/web public && echo web unpack OK"
+      Invoke-Remote -SshHost $sshHost -Command "cd $remoteBase && rm -rf apps/web/.next.new && mkdir -p apps/web/.next.new && tar -xzf web-next-build.tar.gz -C apps/web/.next.new .next && test -f apps/web/.next.new/.next/BUILD_ID && { [ ! -e apps/web/.next ] || mv apps/web/.next apps/web/.next.old-`$(date +%s); } && mv apps/web/.next.new/.next apps/web/.next && rm -rf apps/web/.next.new && tar -xzf web-next-build.tar.gz -C apps/web public && rm -rf apps/web/.next.old-* 2>/dev/null || true && test -f apps/web/.next/BUILD_ID && echo web unpack OK"
       Restart-RemotePassenger -SshHost $sshHost -RemoteBase $remoteBase -AppRelativePath 'apps/web'
       Send-File -SshHost $sshHost -LocalPath (Join-Path $RepoRoot 'scripts/restart-web-node.sh') -RemotePath "$remoteBase/scripts/restart-web-node.sh"
       Invoke-Remote -SshHost $sshHost -Command "tr -d '\r' < $remoteBase/scripts/restart-web-node.sh | bash -s $remoteBase/apps/web"
@@ -159,7 +159,7 @@ try {
       # sont pas installÃ©es et les routes rÃ©pondent 500.
       Send-File -SshHost $sshHost -LocalPath (Join-Path $RepoRoot 'apps/redaction/package.json') -RemotePath "$remoteBase/apps/redaction/package.json"
       Send-File -SshHost $sshHost -LocalPath (Join-Path $RepoRoot 'package-lock.json') -RemotePath "$remoteBase/package-lock.json"
-      Invoke-Remote -SshHost $sshHost -Command "cd $remoteBase && rm -rf apps/redaction/.next && tar -xzf redaction-next-build.tar.gz -C apps/redaction && test -f apps/redaction/.next/BUILD_ID && echo redaction unpack OK"
+      Invoke-Remote -SshHost $sshHost -Command "cd $remoteBase && rm -rf apps/redaction/.next.new && mkdir -p apps/redaction/.next.new && tar -xzf redaction-next-build.tar.gz -C apps/redaction/.next.new && test -f apps/redaction/.next.new/.next/BUILD_ID && { [ ! -e apps/redaction/.next ] || mv apps/redaction/.next apps/redaction/.next.old-`$(date +%s); } && mv apps/redaction/.next.new/.next apps/redaction/.next && rm -rf apps/redaction/.next.new && rm -rf apps/redaction/.next.old-* 2>/dev/null || true && test -f apps/redaction/.next/BUILD_ID && echo redaction unpack OK"
       Invoke-Remote -SshHost $sshHost -Command "cd $remoteBase && bash scripts/noc-npm-install.sh redaction"
       Restart-RemotePassenger -SshHost $sshHost -RemoteBase $remoteBase -AppRelativePath 'apps/redaction'
       Write-Host 'Deploiement redaction termine (Passenger redemarre via tmp/restart.txt).' -ForegroundColor Green
