@@ -45,7 +45,7 @@ export function Adjustments({ enabled }: { enabled: boolean }) {
   }
   return <section className="space-y-4 rounded-xl border border-border bg-card p-5">
     <div><h2 className="font-display text-lg font-bold">Ajustements manuels</h2><p className="mt-1 text-sm text-muted-foreground">Corrections du solde, sans modifier les montants mensuels déjà validés.</p></div>
-    {!enabled ? <p className="text-sm text-muted-foreground">Fonction désactivée avec les retraits. Consultez le guide avant activation.</p> : <>
+    {!enabled ? <p className="text-sm text-muted-foreground">Fonction désactivée avec les retraits.</p> : <>
       <p className="rounded-xl bg-amber-500/10 p-3 text-xs leading-5 text-muted-foreground">Aucun ajustement n’est automatique. Avant toute diminution, faites valider son fondement et ses règles en RDC. Le motif sera visible par le collaborateur ; n’y saisissez aucune donnée sensible.</p>
       {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}{message && <p role="status" className="text-sm text-primary">{message}</p>}
       <label className="block text-sm font-medium">Collaborateur<select disabled={busy} value={person} onChange={(e) => { setPerson(e.target.value); setAmount(''); setReason(''); setMessage(''); }} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2"><option value="">Sélectionner…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.firstName} {p.lastName} — {p.team}</option>)}</select></label>

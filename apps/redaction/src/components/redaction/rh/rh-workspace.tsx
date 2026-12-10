@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ComponentType } from 'react';
-import { ArrowDownUp, ArrowRight, CalendarDays, CheckCircle2, CircleHelp, ClipboardList, Clock3, FileCheck2, FileLock2, FileSpreadsheet, KeyRound, LayoutGrid, LockKeyhole, ShieldCheck, Sparkles, UsersRound, WalletCards } from 'lucide-react';
+import { ArrowDownUp, ArrowRight, CalendarDays, CheckCircle2, ClipboardList, Clock3, FileCheck2, FileLock2, FileSpreadsheet, KeyRound, LayoutGrid, LockKeyhole, ShieldCheck, Sparkles, UsersRound, WalletCards } from 'lucide-react';
 import type { RhCapabilities } from '@/lib/redaction/rh/permissions';
 import { DisputeReview } from './disputes';
 import { Adjustments } from './adjustments';
@@ -30,7 +30,7 @@ const navigation: { id: Section; label: string; icon: Icon }[] = [
   { id: 'access', label: 'Paramètres', icon: ShieldCheck }
 ];
 const sectionInfo: Record<Section, { eyebrow: string; title: string; text: string }> = {
-  overview: { eyebrow: 'ESPACE DE TRAVAIL', title: 'Vue d’ensemble', text: 'Tout ce dont vous avez besoin pour accompagner votre équipe, au même endroit.' },
+  overview: { eyebrow: 'ESPACE DE TRAVAIL', title: 'Vue d’ensemble', text: 'Accès rapides, soldes et état des fonctionnalités.' },
   team: { eyebrow: 'ÉQUIPE', title: 'Collaborateurs', text: 'Gérez les dossiers professionnels et associez les comptes de la rédaction.' },
   activity: { eyebrow: 'SUIVI QUOTIDIEN', title: 'Prestations', text: 'Examinez les déclarations et suivez les journées de prestation.' },
   leave: { eyebrow: 'TEMPS & DISPONIBILITÉ', title: 'Congés et absences', text: 'Consultez et traitez les demandes de votre équipe.' },
@@ -38,7 +38,7 @@ const sectionInfo: Record<Section, { eyebrow: string; title: string; text: strin
   withdrawals: { eyebrow: 'SUIVI FINANCIER', title: 'Retraits', text: 'Examinez les demandes et enregistrez les paiements effectués.' },
   documents: { eyebrow: 'ESPACE CONFIDENTIEL', title: 'Documents', text: 'Conservez et partagez les documents RH de manière privée.' },
   reports: { eyebrow: 'SUIVI RH', title: 'Rapports', text: 'Exportez les informations utiles au suivi de l’équipe.' },
-  access: { eyebrow: 'ADMINISTRATION', title: 'Accès et sécurité', text: 'Comprendre les accès actuels et les protections prévues pour les données RH.' },
+  access: { eyebrow: 'ADMINISTRATION', title: 'Accès et sécurité', text: 'Rôles, droits et liaisons de comptes.' },
 };
 
 function Status({ enabled, enabledText = 'Activé', disabledText = 'Désactivé' }: { enabled: boolean; enabledText?: string; disabledText?: string }) {
@@ -100,8 +100,7 @@ export function RhWorkspace({ month, today, financeEnabled, withdrawalsEnabled, 
               {capabilities.accessManage && <QuickCard icon={ShieldCheck} label="Accès & sécurité" description="Liaisons et périmètre des accès RH." onClick={() => setSection('access')} />}
             </div>
           </div>
-          <div className="grid gap-3 xl:grid-cols-[1.4fr_1fr]"><div className="rounded-2xl border border-border bg-card p-5"><div className="flex items-start gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400"><CircleHelp className="h-5 w-5" /></span><div><h3 className="text-sm font-bold">À savoir avant utilisation</h3><p className="mt-1 text-xs leading-5 text-muted-foreground">Le module est encore en construction. Les règles RH en RDC, les accès et les traitements financiers doivent être vérifiés avant toute utilisation réelle.</p></div></div></div>
-            <div className="rounded-2xl border border-border bg-card p-5"><h3 className="text-sm font-bold">État des fonctionnalités financières</h3><div className="mt-3 flex flex-wrap gap-2"><Status enabled={financeEnabled} enabledText="Rémunérations activées" disabledText="Rémunérations désactivées" /><Status enabled={withdrawalsEnabled} enabledText="Retraits activés" disabledText="Retraits désactivés" /></div><p className="mt-3 text-xs leading-5 text-muted-foreground">Aucun transfert d’argent ni aucune retenue automatique.</p></div></div>
+          <div className="rounded-2xl border border-border bg-card p-5"><h3 className="text-sm font-bold">État des fonctionnalités financières</h3><div className="mt-3 flex flex-wrap gap-2"><Status enabled={financeEnabled} enabledText="Rémunérations activées" disabledText="Rémunérations désactivées" /><Status enabled={withdrawalsEnabled} enabledText="Retraits activés" disabledText="Retraits désactivés" /></div><p className="mt-3 text-xs leading-5 text-muted-foreground">Aucun transfert d’argent ni aucune retenue automatique.</p></div>
         </div>}
         {section === 'team' && capabilities.hrManage && <Collaborators allowAccountLinks={capabilities.accessManage} />}
         {section === 'activity' && capabilities.hrManage && <div className="space-y-4"><SubmissionReview /><Activities initialMonth={month} today={today} /></div>}
@@ -112,12 +111,12 @@ export function RhWorkspace({ month, today, financeEnabled, withdrawalsEnabled, 
         {section === 'reports' && capabilities.hrManage && <Reports today={today} />}
         {section === 'access' && capabilities.accessManage && <div className="space-y-4">
           <RoleManager /><DisputeReview enabled={disputesEnabled} />
-          <div className="rounded-2xl border border-border bg-card p-5 sm:p-6"><div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/[0.07] text-primary"><KeyRound className="h-5 w-5" /></span><div><h3 className="font-semibold">Accès actuellement en place</h3><p className="mt-1 text-xs text-muted-foreground">Les contrôles sont appliqués côté serveur.</p></div></div>
+          <div className="rounded-2xl border border-border bg-card p-5 sm:p-6"><div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/[0.07] text-primary"><KeyRound className="h-5 w-5" /></span><h3 className="font-semibold">Accès actuellement en place</h3></div>
             <div className="mt-5 grid gap-3 sm:grid-cols-2"><div className="rounded-xl bg-muted/60 p-4"><p className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4 text-primary" /> Administrateur</p><p className="mt-2 text-xs leading-5 text-muted-foreground">Les super-administrateurs gèrent les liaisons de comptes et les rôles, en plus des opérations RH.</p></div><div className="rounded-xl bg-muted/60 p-4"><p className="flex items-center gap-2 text-sm font-semibold"><UsersRound className="h-4 w-4 text-primary" /> Collaborateur lié</p><p className="mt-2 text-xs leading-5 text-muted-foreground">Un compte explicitement lié peut accéder à son propre espace RH, pas aux dossiers des autres.</p></div></div>
             <button type="button" onClick={() => setSection('team')} className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-primary hover:underline">Gérer les liaisons de compte <ArrowRight className="h-4 w-4" /></button>
           </div>
           <div className="rounded-2xl border border-amber-500/20 bg-amber-500/[0.06] p-5"><div className="flex gap-3"><Clock3 className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-400" /><div><h3 className="text-sm font-bold">Activation et vérification nécessaires</h3><p className="mt-1 text-xs leading-5 text-muted-foreground">Les rôles dédiés sont désactivés par défaut. Leurs droits doivent être vérifiés avant activation ; une liaison de compte seule ne donne pas de droits de gestion RH.</p></div></div></div>
-          <div className="grid gap-3 sm:grid-cols-2"><div className="flex gap-3 rounded-2xl border border-border bg-card p-4"><FileCheck2 className="h-5 w-5 shrink-0 text-primary" /><p className="text-xs leading-5 text-muted-foreground"><strong className="block text-sm text-foreground">Actions tracées</strong>Les principales opérations disposent d’un journal ; l’historique complet reste à développer.</p></div><div className="flex gap-3 rounded-2xl border border-border bg-card p-4"><CheckCircle2 className="h-5 w-5 shrink-0 text-primary" /><p className="text-xs leading-5 text-muted-foreground"><strong className="block text-sm text-foreground">Validation nécessaire</strong>Les droits et la sécurité doivent être testés avant la mise en production.</p></div></div>
+          <div className="grid gap-3 sm:grid-cols-2"><div className="flex gap-3 rounded-2xl border border-border bg-card p-4"><FileCheck2 className="h-5 w-5 shrink-0 text-primary" /><p className="text-xs leading-5 text-muted-foreground"><strong className="block text-sm text-foreground">Actions tracées</strong>Les principales opérations disposent d’un journal.</p></div><div className="flex gap-3 rounded-2xl border border-border bg-card p-4"><CheckCircle2 className="h-5 w-5 shrink-0 text-primary" /><p className="text-xs leading-5 text-muted-foreground"><strong className="block text-sm text-foreground">Validation nécessaire</strong>Vérifiez les droits accordés avant toute activation.</p></div></div>
         </div>}
       </div>
     </div>

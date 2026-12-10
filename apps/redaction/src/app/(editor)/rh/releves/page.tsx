@@ -28,9 +28,6 @@ export default async function AdminStatementsPage({
     <div className="space-y-5">
       <section className="rounded-2xl border border-border bg-card p-5">
         <h2 className="font-display text-lg font-bold">Relevés de compte</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Document A4 avec entête, sceau et signature de l’entreprise, par collaborateur et par période.
-        </p>
         {people.length === 0 ? (
           <p className="mt-3 rounded-xl bg-muted/50 p-3 text-sm text-muted-foreground">Aucun collaborateur actif.</p>
         ) : (

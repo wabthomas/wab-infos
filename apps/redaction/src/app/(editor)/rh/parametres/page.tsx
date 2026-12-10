@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { Building2, Settings2, ShieldCheck } from 'lucide-react';
+import { Settings2, ShieldCheck } from 'lucide-react';
 import { OrganizationSettings } from '@/components/redaction/rh/organization-settings';
 import { AnnouncementSettings } from '@/components/redaction/rh/announcement-settings';
 import { FeatureSettings } from '@/components/redaction/rh/feature-settings';
@@ -26,7 +26,6 @@ export default async function RhSettingsPage() {
         <div className="min-w-0 flex-1">
           <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-primary">Administration RH</p>
           <h2 className="mt-1 font-display text-xl font-bold">Paramètres RH</h2>
-          <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">Identité de l'entreprise, e-mails, annonces, fonctionnalités et rôles : tout est organisé par onglets.</p>
         </div>
       </div>
       <div className="flex items-start gap-2 border-t border-primary/10 bg-primary/[0.03] px-4 py-2.5 text-xs leading-5 text-amber-900 dark:text-amber-200"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />Ces réglages sont réservés aux super-administrateurs RH et ne sont pas modifiables par les collaborateurs.</div>
@@ -43,6 +42,5 @@ export default async function RhSettingsPage() {
       { id: 'roles', label: 'Rôles & accès', description: 'Attribuer les rôles RH délégués aux comptes autorisés.', icon: 'roles', content: <RoleManager /> },
     ]} />
 
-    <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-4 text-xs leading-5 text-muted-foreground"><Building2 className="h-5 w-5 shrink-0 text-primary" />Les signatures, sceaux et logos sont enregistrés dans la base RH privée. Les réglages SMTP et les rôles sont journalisés et réservés à l’administration.</div>
   </div>;
 }

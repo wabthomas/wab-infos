@@ -187,8 +187,8 @@ export function OrganizationSettings() {
     </section>
 
     <section className="space-y-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
-      <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/[0.08] text-primary"><ImagePlus className="h-5 w-5" /></span><div><h2 className="font-display text-lg font-bold">Identité visuelle et signatures</h2><p className="mt-1 text-sm text-muted-foreground">Les visuels sont conservés dans la base RH privée ; JPG, PNG ou WebP jusqu’à 2 Mo.</p></div></div>
-      <p className="text-xs leading-5 text-muted-foreground">Choisissez un fichier local ou une image déjà téléversée. La sélection évite un nouvel upload dans le CMS ; l’image est copiée dans le stockage RH privé afin de garder les documents confidentiels indépendants de la médiathèque publique.</p>
+      <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/[0.08] text-primary"><ImagePlus className="h-5 w-5" /></span><div><h2 className="font-display text-lg font-bold">Identité visuelle et signatures</h2><p className="mt-1 text-sm text-muted-foreground">JPG, PNG ou WebP jusqu’à 2 Mo.</p></div></div>
+      <p className="text-xs leading-5 text-muted-foreground">Choisissez un fichier local ou une image déjà téléversée. Le visuel reste dans le stockage RH privé.</p>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {assetList.map((asset) => {
           const state = assets[asset.key] ?? { data: null, busy: false, error: '' };

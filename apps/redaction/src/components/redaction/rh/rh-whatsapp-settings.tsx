@@ -142,7 +142,7 @@ export function RhWhatsAppSettings() {
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"><MessageCircle className="h-5 w-5" /></span>
       <div>
         <h2 className="font-display text-lg font-bold">Notifications WhatsApp</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Compte WhatsApp Business de Wab-infos, via Meta Cloud API. Les collaborateurs concernés donnent leur accord depuis leur espace RH.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Compte WhatsApp Business de Wab-infos. Les collaborateurs concernés donnent leur accord depuis leur espace RH.</p>
       </div>
     </div>
 
@@ -227,7 +227,7 @@ export function RhWhatsAppSettings() {
 
     <div className="mt-4 rounded-lg border border-border p-3">
       <p className="flex items-center gap-2 text-sm font-semibold"><Send className="h-4 w-4 text-primary" /> Envoyer un test</p>
-      <p className="mt-1 text-xs text-muted-foreground">Un vrai message est envoyé et facturé (environ 0,004 USD). Enregistrez les réglages avant de tester.</p>
+      <p className="mt-1 text-xs text-muted-foreground">Enregistrez les réglages avant de tester.</p>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
         <input type="tel" value={testTo} placeholder="+243 81 234 5678" onChange={(event) => setTestTo(event.target.value)} className="min-h-10 rounded-lg border border-border bg-background px-3 py-2 text-sm" autoComplete="tel" />
         <select value={testTemplate} onChange={(event) => setTestTemplate(event.target.value)} className={inputClass.replace('mt-1 block w-full', 'block w-full')}>

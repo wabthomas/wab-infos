@@ -186,7 +186,6 @@ export function AttendanceReview({ initialMonth, today }: { initialMonth: string
         <select value={correctionFilter} disabled={correctionsUnavailable} onChange={(event) => setCorrectionFilter(event.target.value as typeof correctionFilter)} className="mt-1.5 block min-h-11 w-full rounded-xl border border-border bg-background px-3 py-2.5 font-normal sm:w-52"><option value="pending">En attente</option><option value="approved">Approuvées</option><option value="rejected">Refusées</option><option value="all">Toutes</option></select>
       </label>
     </div>
-    {correctionsUnavailable && <p className="text-xs text-muted-foreground">Les corrections nécessitent l’application de la migration RH de suivi et d’historique.</p>}
 
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
       <button type="button" {...kpi('all')}><CalendarDays className="h-4 w-4 text-primary" /><p className="mt-2 text-lg font-bold tabular-nums">{stats.days}</p><p className="text-[10px] leading-4 text-muted-foreground">Jours pointés</p></button>
