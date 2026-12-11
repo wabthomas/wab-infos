@@ -3,6 +3,7 @@ import { requireRedactionUser, isRedactionSuperAdmin } from '@/lib/redaction/str
 import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
 import { db } from '@/lib/redaction/rh/database';
 import { DEFAULT_ORGANIZATION_SETTINGS, ORGANIZATION_SETTING_LABELS, type OrganizationSettingKey } from '@/lib/redaction/rh/organization';
+import { MAX_MESSAGE_MAX_CHARS, MIN_MESSAGE_MAX_CHARS } from '@/lib/redaction/rh/message-limits-config';
 import { validOfficialReferenceConfig } from '@/lib/redaction/rh/official-reference';
 import { handleError, json, readBody, validOrigin } from '@/lib/redaction/rh/api';
 import { getActiveSignatory } from '@/lib/redaction/rh/signatories';
@@ -13,7 +14,7 @@ const keys = Object.keys(ORGANIZATION_SETTING_LABELS) as OrganizationSettingKey[
 const lengths: Record<OrganizationSettingKey, number> = {
   companyName: 160, companyAddress: 500, companyPhone: 100, companyEmail: 320,
   companyWebsite: 240, companyTaxId: 100, companyRegistration: 160,
-  directorName: 160, directorTitle: 100, directorSignatureWidth: 3, directorSignatureHeight: 3, documentHeader: 1200, documentFooter: 1200, attendanceEndTime: 5, signatureColor: 7, communiqueReferenceMode: 9, communiqueReferenceFormat: 64,
+  directorName: 160, directorTitle: 100, directorSignatureWidth: 3, directorSignatureHeight: 3, documentHeader: 1200, documentFooter: 1200, attendanceEndTime: 5, signatureColor: 7, communiqueReferenceMode: 9, communiqueReferenceFormat: 64, disputeMaxChars: 5, chatMaxChars: 5,
 };
 
 async function authorizeReader() {
@@ -44,7 +45,16 @@ export async function PATCH(request: Request) {
     const entries = Object.entries(values as Record<string, unknown>);
     if (!entries.length || entries.some(([key, value]) => !keys.includes(key as OrganizationSettingKey) || typeof value !== 'string' || value.length > lengths[key as OrganizationSettingKey] || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value as string))) return json({ error: 'Un ou plusieurs champs sont invalides.' }, 400);
     const normalized = entries.map(([key, value]) => [key, (value as string).trim()] as const);
-    if (normalized.some(([key, value]) => key === 'directorSignatureWidth' ? !/^(1[2-9]\d|2[0-6]\d)$/.test(value) : key === 'directorSignatureHeight' ? !/^([5-9]\d|1[0-2]\d)$/.test(value) : false)) return json({ error: 'Dimensions de signature invalides (largeur 120–269, hauteur 50–129 px).' }, 400);
+    if (normalized.some(([key, value]) => {
+      if (key === 'directorSignatureWidth') return !/^(1[2-9]\d|2[0-6]\d)$/.test(value);
+      if (key === 'directorSignatureHeight') return !/^([5-9]\d|1[0-2]\d)$/.test(value);
+      if (key === 'disputeMaxChars' || key === 'chatMaxChars') {
+        if (!/^\d{3,5}$/.test(value)) return true;
+        const parsed = Number.parseInt(value, 10);
+        return !Number.isFinite(parsed) || parsed < MIN_MESSAGE_MAX_CHARS || parsed > MAX_MESSAGE_MAX_CHARS;
+      }
+      return false;
+    })) return json({ error: `Valeurs numériques invalides (signature 120–269 × 50–129 px, limites de messages ${MIN_MESSAGE_MAX_CHARS}–${MAX_MESSAGE_MAX_CHARS} caractères).` }, 400);
     const referenceMode = normalized.find(([key]) => key === 'communiqueReferenceMode')?.[1];
     const referenceFormat = normalized.find(([key]) => key === 'communiqueReferenceFormat')?.[1];
     if ((referenceMode !== undefined || referenceFormat !== undefined) && (referenceMode === undefined || referenceFormat === undefined || !validOfficialReferenceConfig(referenceMode, referenceFormat))) return json({ error: 'Format de référence invalide : utilisez {AAAA}, {MM} et exactement un {SEQ:6} (auto) ou {REF} (manuel).' }, 400);

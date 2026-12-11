@@ -7,14 +7,15 @@
  * Données et droits inchangés ; un solde absent reste « Non établi » (jamais 0).
  */
 import Link from 'next/link';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import {
   ArrowDownUp, ArrowRight, CalendarDays, ChevronRight, ClipboardList, Eye, EyeOff, FileLock2, FileSpreadsheet, MessageSquare,
   Settings, ShieldCheck, TrendingUp, UserCheck, UsersRound, WalletCards,
 } from 'lucide-react';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { RhGreeting } from '@/components/redaction/rh/rh-greeting';
-import { SharedManagementBell } from '@/components/redaction/rh/management-bell';
+import { ManagementNotificationsContext, SharedManagementBell } from '@/components/redaction/rh/management-bell';
+import { RhQuickActionTile } from '@/components/redaction/rh/rh-quick-action-tile';
 import { RH_GRADIENT_HERO } from '@/lib/redaction/rh/brand';
 import { formatMinorUnits, type RhCurrency } from '@/lib/redaction/rh/money';
 import type { RhCapabilities } from '@/lib/redaction/rh/permissions';
@@ -63,22 +64,35 @@ export function adminCounters(props: Pick<RhDashboardProps, 'collaborators' | 'a
 }
 
 export function RhDashboard(props: RhDashboardProps) {
-  const { firstName, roleBadge, balances, pendingWithdrawals, withdrawalsPending, capabilities, youtubeEnabled } = props;
+  const { firstName, roleBadge, balances, pendingWithdrawals, withdrawalsPending, absencesPending, submissionsPending, disputesOpen, capabilities, youtubeEnabled } = props;
   const [showBalances, setShowBalances] = useState(true);
   const counters = adminCounters(props);
+  const managementState = useContext(ManagementNotificationsContext);
+  const unreadMgmt = {
+    prestation: 0,
+    absence: 0,
+    retrait: 0,
+    contestation: 0,
+    cv: 0,
+  };
+  for (const item of managementState?.items ?? []) {
+    if (!item.readAt && item.type in unreadMgmt) {
+      unreadMgmt[item.type] += 1;
+    }
+  }
 
   const quickLinks = [
-    capabilities.hrManage ? { href: '/rh/equipe', label: 'Équipe', icon: UsersRound } : null,
-    capabilities.hrManage ? { href: '/rh/prestations', label: 'Prestations', icon: ClipboardList } : null,
-    capabilities.hrManage ? { href: '/rh/presence', label: 'Présence', icon: UserCheck } : null,
-    capabilities.hrManage ? { href: '/rh/conges', label: 'Congés', icon: CalendarDays } : null,
-    capabilities.hrManage && youtubeEnabled ? { href: '/rh/prestations#performances-youtube', label: 'YouTube', icon: TrendingUp } : null,
-    capabilities.financeManage ? { href: '/rh/retraits', label: 'Retraits', icon: ArrowDownUp } : null,
-    capabilities.financeManage ? { href: '/rh/remunerations', label: 'Rémunérations', icon: WalletCards } : null,
-    capabilities.accessManage ? { href: '/rh/documents', label: 'Documents', icon: FileLock2 } : null,
-    capabilities.accessManage ? { href: '/rh/contestations', label: 'Contestations', icon: MessageSquare } : null,
-    capabilities.hrManage ? { href: '/rh/rapports', label: 'Rapports', icon: FileSpreadsheet } : null,
-    capabilities.accessManage ? { href: '/rh/parametres', label: 'Paramètres', icon: Settings } : null,
+    capabilities.hrManage ? { href: '/rh/equipe', label: 'Équipe', icon: UsersRound, badge: unreadMgmt.cv } : null,
+    capabilities.hrManage ? { href: '/rh/prestations', label: 'Prestations', icon: ClipboardList, badge: Math.max(submissionsPending ?? 0, unreadMgmt.prestation) } : null,
+    capabilities.hrManage ? { href: '/rh/presence', label: 'Présence', icon: UserCheck, badge: 0 } : null,
+    capabilities.hrManage ? { href: '/rh/conges', label: 'Congés', icon: CalendarDays, badge: Math.max(absencesPending ?? 0, unreadMgmt.absence) } : null,
+    capabilities.hrManage && youtubeEnabled ? { href: '/rh/prestations#performances-youtube', label: 'YouTube', icon: TrendingUp, badge: 0 } : null,
+    capabilities.financeManage ? { href: '/rh/retraits', label: 'Retraits', icon: ArrowDownUp, badge: Math.max(withdrawalsPending ?? 0, unreadMgmt.retrait) } : null,
+    capabilities.financeManage ? { href: '/rh/remunerations', label: 'Rémunérations', icon: WalletCards, badge: 0 } : null,
+    capabilities.accessManage ? { href: '/rh/documents', label: 'Documents', icon: FileLock2, badge: 0 } : null,
+    capabilities.accessManage ? { href: '/rh/contestations', label: 'Contestations', icon: MessageSquare, badge: Math.max(disputesOpen ?? 0, unreadMgmt.contestation) } : null,
+    capabilities.hrManage ? { href: '/rh/rapports', label: 'Rapports', icon: FileSpreadsheet, badge: 0 } : null,
+    capabilities.accessManage ? { href: '/rh/parametres', label: 'Paramètres', icon: Settings, badge: 0 } : null,
   ].filter((item): item is NonNullable<typeof item> => Boolean(item));
 
   const primary = [
@@ -160,11 +174,8 @@ export function RhDashboard(props: RhDashboardProps) {
       {quickLinks.length > 0 && <section className="px-1">
         <h2 className="mb-3 text-sm font-bold">Actions rapides</h2>
         <div className="grid grid-cols-4 gap-2 sm:gap-3 lg:grid-cols-6">
-          {quickLinks.map(({ href, label, icon: Icon }) => (
-            <Link key={href} href={href} className="flex flex-col items-center gap-1.5 rounded-xl p-2 text-center transition hover:bg-card">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-card text-primary shadow-sm"><Icon className="h-5 w-5" /></span>
-              <span className="text-[11px] font-medium leading-tight text-foreground">{label}</span>
-            </Link>
+          {quickLinks.map((item) => (
+            <RhQuickActionTile key={item.href} href={item.href} label={item.label} icon={item.icon} badge={item.badge} />
           ))}
         </div>
       </section>}

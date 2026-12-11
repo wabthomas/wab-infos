@@ -102,7 +102,7 @@ export function buildAdminAccountGroups({ flags, capabilities, rhOnly, hasPerson
     ] },
     buildPreferencesGroup({ flags, hasPerson }),
     { title: 'Équipe et suivi', items: [
-      ...when(flags.chatEnabled && isSuperAdmin, { href: '/mon-rh/chat', label: 'Chat RH', icon: 'chat', tone: 'rose' }),
+      ...when(flags.chatEnabled && isSuperAdmin, { href: '/mon-rh/chat?from=rh', label: 'Chat RH', icon: 'chat', tone: 'rose' }),
       { href: '/rh', label: 'Vue d’ensemble', text: 'Indicateurs RH du jour', icon: 'dashboard', tone: 'blue' },
       ...when(capabilities.teamRead && flags.rhEnabled, { href: '/rh/equipe', label: 'Collaborateurs', text: 'Dossiers et comptes liés', icon: 'users', tone: 'violet' }),
       ...when(hr, { href: '/rh/prestations', label: 'Prestations', text: 'Déclarations et journées', icon: 'clipboard', tone: 'sky' }),

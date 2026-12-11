@@ -647,6 +647,7 @@ export function RedactionShell({
   const [collapsed, setCollapsed] = useState(initialSidebarCollapsed);
   const [aiOpen, setAiOpen] = useState(false);
   const [chatConversation, setChatConversation] = useState(false);
+  const [chatFromRh, setChatFromRh] = useState(false);
 
   /** Hors éditeur : une proposition d'article s'ouvre dans un nouveau brouillon. */
   const handleAiActions = useCallback(
@@ -674,14 +675,24 @@ export function RedactionShell({
   // Tous les écrans RH sauf les accueils ont leur barre de titre ; « Mon compte » sans flèche (révision 4, B).
   const rhSubHeader = !!rhScreen && !rhScreen.home && !inChat;
   const rhBarHidden = !!rhScreen && !rhScreen.showBar;
+  const chatReturnToRh = inChat && ((!rhAccess && (rhAdmin || isSuperAdmin)) || chatFromRh);
   const rhParentRef = useRef<string | null>(null);
-  rhParentRef.current = rhScreen?.parent ?? null;
+  rhParentRef.current = chatReturnToRh ? '/rh' : (rhScreen?.parent ?? null);
   const firstPathname = useRef(pathname);
   useEffect(() => {
     // Premier écran : la page parente est insérée dans l’historique (notification, rechargement).
-    seedParentHistory(rhScreenInfo(firstPathname.current)?.parent ?? null);
+    const firstScreen = rhScreenInfo(firstPathname.current);
+    const initialFromRh = firstPathname.current === '/mon-rh/chat' && (
+      (!rhAccess && (rhAdmin || isSuperAdmin)) ||
+      new URLSearchParams(window.location.search).get('from') === 'rh'
+    );
+    seedParentHistory(initialFromRh ? '/rh' : (firstScreen?.parent ?? null));
     return installNativeBackHandler(() => rhParentRef.current, (href) => router.push(href));
-  }, [router]);
+  }, [router, rhAccess, rhAdmin, isSuperAdmin]);
+  useEffect(() => {
+    if (!inChat) { setChatFromRh(false); return; }
+    setChatFromRh(new URLSearchParams(window.location.search).get('from') === 'rh');
+  }, [inChat, pathname]);
   useEffect(() => { if (pathname !== firstPathname.current) noteInAppNavigation(); }, [pathname]);
   useEffect(() => { if (inRh || inMyRh) setAiOpen(false); }, [inRh, inMyRh]);
   const mobileNav: NavItem[] = inRh ? RH_MOBILE_ADMIN : inMyRh ? RH_MOBILE_MY : MOBILE_NAV;
@@ -774,7 +785,11 @@ export function RedactionShell({
         <header className={cn('redaction-mobile-header z-40 shrink-0 border-b border-border bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 pt-[max(0.75rem,env(safe-area-inset-top))] lg:hidden', inChat && `border-transparent ${RH_GRADIENT_BAR} text-white`, inChat && chatConversation && 'hidden', inProfile && 'hidden', inMyRhHome && 'hidden', inRhHome && 'hidden', rhSubHeader && 'hidden')}>
             <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
               {inChat ? <div className="flex min-w-0 items-center gap-2">
-                <Link href="/mon-rh" aria-label="Retour à mon espace RH" className="-ml-2 grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-white/15"><ArrowLeft className="h-5 w-5" /></Link>
+                {chatReturnToRh ? (
+                  <Link href="/rh" aria-label="Retour à l’accueil RH" className="-ml-2 grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-white/15"><ArrowLeft className="h-5 w-5" /></Link>
+                ) : (
+                  <Link href="/mon-rh" aria-label="Retour à mon espace RH" className="-ml-2 grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-white/15"><ArrowLeft className="h-5 w-5" /></Link>
+                )}
                 <span className="truncate font-display text-lg font-bold">Chat RH</span>
               </div> : <div className="min-w-0">
                 <p className="text-xs font-bold tracking-[0.04em] text-primary">

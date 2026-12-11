@@ -4,6 +4,7 @@ import {
   getMyCollaborator,
   getMyDailyTasks,
   getMyDashboardStats,
+  listMyDisputes,
   listMyDocuments,
   listMyNotifications,
   myWithdrawalView,
@@ -24,12 +25,14 @@ export default async function MyRhPage() {
   if (!person) redirect('/profil');
 
   const flags = await getRhFlags();
-  const [withdrawalView, documents, currencyPreferences, performances, dashboardStats] = await Promise.all([
+  const [withdrawalView, documents, currencyPreferences, performances, dashboardStats, notifications, disputes] = await Promise.all([
     flags.withdrawalsEnabled ? myWithdrawalView(principal).catch(() => null) : Promise.resolve(null),
     flags.documentsEnabled ? listMyDocuments(principal).catch(() => []) : Promise.resolve([]),
     flags.financeEnabled && flags.withdrawalsEnabled ? listMyCurrencyPreferences(principal).catch(() => []) : Promise.resolve([]),
     youtubePerformanceEnabled() ? myYoutubePerformances(principal).catch(() => []) : Promise.resolve([]),
     getMyDashboardStats(principal).catch(() => ({ presences: 0, prestations: 0 })),
+    flags.notificationsEnabled ? listMyNotifications(principal).catch(() => []) : Promise.resolve([]),
+    flags.disputesEnabled ? listMyDisputes(principal).catch(() => []) : Promise.resolve([]),
   ]);
 
   return (
@@ -40,6 +43,8 @@ export default async function MyRhPage() {
       presencesCount={dashboardStats.presences}
       prestationsCount={dashboardStats.prestations}
       documentsCount={documents.length}
+      notifications={notifications}
+      openDisputesCount={disputes.filter((d) => d.status === 'open').length}
       youtubeEnabled={youtubePerformanceEnabled()}
       performances={performances.filter(item => item.status === 'approved' && item.submissionStatus === 'approved')}
       dailyTasks={await getMyDailyTasks(principal, kinshasaToday()).catch(() => null)}

@@ -22,7 +22,7 @@ export default async function MyRhLayout({ children }: { children: React.ReactNo
     if (!(user && isRedactionSuperAdmin(user) && pathname.startsWith('/mon-rh/chat'))) redirect('/profil');
   }
   return (
-    <RhSectionShell mode="employee" flags={await getRhFlags()}>
+    <RhSectionShell mode="employee" flags={await getRhFlags()} hasPersonalProfile={Boolean(person)}>
       <RhReleasePopup accountId={accountId} />
       {children}
     </RhSectionShell>

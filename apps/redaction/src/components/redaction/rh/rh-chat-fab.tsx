@@ -45,7 +45,9 @@ export function RhChatFab({ enabled = true, stacked = false }: { enabled?: boole
   const position = stacked
     ? 'bottom-[calc(14.75rem+env(safe-area-inset-bottom))] right-5 lg:bottom-24 lg:right-6'
     : `${raised ? 'bottom-[calc(6.25rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(1rem+env(safe-area-inset-bottom))]'} right-4 lg:bottom-6 lg:right-6`;
-  return <Link href="/mon-rh/chat" aria-label={count ? `Chat RH, ${count >= 100 ? 'plus de 99' : count} message${count > 1 ? 's' : ''} non lu${count > 1 ? 's' : ''}` : 'Ouvrir le Chat RH'} className={`fixed ${position} z-50 grid h-14 w-14 place-items-center rounded-full ${RH_GRADIENT_BUTTON} text-white shadow-lg shadow-[#c41e3a]/30 ring-2 ring-white/80 dark:ring-white/20 transition-transform active:scale-95`}>
+  const fromRh = pathname === '/rh' || pathname.startsWith('/rh/');
+  const targetHref = fromRh ? '/mon-rh/chat?from=rh' : '/mon-rh/chat';
+  return <Link href={targetHref} aria-label={count ? `Chat RH, ${count >= 100 ? 'plus de 99' : count} message${count > 1 ? 's' : ''} non lu${count > 1 ? 's' : ''}` : 'Ouvrir le Chat RH'} className={`fixed ${position} z-50 grid h-14 w-14 place-items-center rounded-full ${RH_GRADIENT_BUTTON} text-white shadow-lg shadow-[#c41e3a]/30 ring-2 ring-white/80 dark:ring-white/20 transition-transform active:scale-95`}>
     <MessageCircle className="h-6 w-6" aria-hidden="true" />
     {count > 0 && <span aria-hidden="true" className="absolute -right-1 -top-1 grid min-h-6 min-w-6 place-items-center rounded-full border-2 border-background bg-red-600 px-1 text-[10px] font-bold text-white">{count >= 100 ? '99+' : count}</span>}
   </Link>;

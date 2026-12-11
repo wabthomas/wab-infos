@@ -73,7 +73,7 @@ export function renderRhNotificationEmail(input: {
 }): { html: string; text: string } {
   const { brand } = input;
   const title = input.title.slice(0, 140);
-  const body = input.body.slice(0, 900);
+  const body = input.body.slice(0, 5000);
   const preheader = escapeHtml(input.preheader || body);
   const year = new Date().getFullYear();
   const websiteLabel = brand.website.replace(/^https?:\/\//, '').replace(/\/$/, '');
@@ -143,7 +143,7 @@ export function renderRhNotificationEmail(input: {
           <p style="margin:0 0 6px;font:600 13px/1.5 ${RH_FONTS.text};color:${RH_PALETTE.muted};">${greeting}</p>
           <h1 style="margin:0 0 14px;font:700 24px/1.32 ${RH_FONTS.display};color:${RH_PALETTE.ink};letter-spacing:-.015em;">${escapeHtml(title)}</h1>
           <div style="width:46px;height:3px;border-radius:999px;background:${RH_PALETTE.red};margin:0 0 18px;font-size:0;line-height:0;">&nbsp;</div>
-          <p style="margin:0 0 22px;font:400 15px/1.7 ${RH_FONTS.text};color:${RH_PALETTE.body};">${escapeHtml(body)}</p>
+          <p style="margin:0 0 22px;font:400 15px/1.7 ${RH_FONTS.text};color:${RH_PALETTE.body};white-space:pre-line;">${escapeHtml(body)}</p>
           ${rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;border-top:1px solid ${RH_PALETTE.line};border-bottom:1px solid ${RH_PALETTE.line};background:${RH_PALETTE.wash};border-radius:12px;padding:2px 16px;">
             <tr><td style="padding:0 16px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows}</table></td></tr>
           </table>` : ''}

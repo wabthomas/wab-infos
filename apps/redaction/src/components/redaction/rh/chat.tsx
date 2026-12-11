@@ -1,11 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react';
-import { ArrowLeft, Check, CheckCheck, Clock3, Lock, Mail, MessageCircle, Mic, MoreVertical, Palette, Paperclip, Phone, Plus, Reply, Search, Send, Settings, ShieldCheck, Smile, Square, UserPlus, Users, X } from 'lucide-react';
+import { ArrowLeft, Check, CheckCheck, Clock3, Forward, Lock, Mail, MessageCircle, Mic, MoreVertical, Palette, Paperclip, Phone, Plus, Reply, Search, Send, Settings, ShieldCheck, Smile, Square, UserPlus, Users, X } from 'lucide-react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { useEditorKeyboardInset } from '@/lib/redaction/use-editor-keyboard-inset';
+import { DEFAULT_CHAT_MAX_CHARS } from '@/lib/redaction/rh/message-limits-config';
 import { useRhNotice } from './use-rh-notice';
 import { EphemeralTag, RichMessage, UnreadBadge, type LinkPreviewData } from './chat-whatsapp';
+import { ForwardToDisputesModal, type ForwardChatCandidate } from './forward-to-disputes-modal';
 
 type Room = { id: string; title: string; kind: 'group' | 'private'; photoId: string | null; lastMessageAt: string | null; lastBody?: string | null; expiresAt?: string | null; unread?: number };
 type Person = { id: string; firstName: string; lastName: string; jobTitle?: string | null };
@@ -50,6 +52,8 @@ export function RhChat() {
   const [actingAs, setActingAs] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
   const [ownAccount, setOwnAccount] = useState<{ id: string; firstName: string; lastName: string } | null>(null);
+  const [canForwardToDisputes, setCanForwardToDisputes] = useState(false);
+  const [forwardCandidate, setForwardCandidate] = useState<ForwardChatCandidate | null>(null);
   const [room, setRoom] = useState('');
   const [mobileView, setMobileView] = useState<'list' | 'conversation'>('list');
   const [mobileTab, setMobileTab] = useState<'discussions' | 'forum' | 'contacts' | 'settings'>('discussions');
@@ -75,6 +79,7 @@ export function RhChat() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [online, setOnline] = useState<Presence[]>([]);
   const [text, setText] = useState('');
+  const [maxChars, setMaxChars] = useState(DEFAULT_CHAT_MAX_CHARS);
   const [reply, setReply] = useState<Msg | null>(null);
   const [error, setError] = useRhNotice('error');
   const [creating, setCreating] = useState(false);
@@ -108,6 +113,8 @@ export function RhChat() {
       setTargets(data.targets ?? []);
       setActingAs(data.actingAs ?? null);
       setOwnAccount(data.own ?? null);
+      setCanForwardToDisputes(data.canForwardToDisputes === true);
+      if (typeof data.maxChars === 'number' && data.maxChars >= 500) setMaxChars(data.maxChars);
       // La conversation ouverte reste affichée ; un changement d'identité la recharge.
       setRoom(current => (current && data.rooms?.some((item: Room) => item.id === current) ? current : data.rooms?.[0]?.id ?? ''));
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Chat indisponible.'); }
@@ -121,6 +128,7 @@ export function RhChat() {
       if (roomRef.current !== room) return;
       setMessages(data.messages ?? []);
       setOnline(data.presence ?? []);
+      if (typeof data.maxChars === 'number' && data.maxChars >= 500) setMaxChars(data.maxChars);
       setRoomInfo(data.room ? { expiresAt: data.room.expiresAt ?? null } : null);
       const last = data.messages?.at(-1);
       // Lu seulement si le fil est à l'écran et que le dernier message vient d'un autre :
@@ -392,12 +400,12 @@ export function RhChat() {
       </div>
     </div>}
     <button type="button" onClick={() => setThemeOpen(true)} className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left text-sm font-semibold hover:bg-muted/40"><Palette className="h-5 w-5 text-[#c41e3a] dark:text-rose-400" />Thème de la discussion<span className="ml-auto text-xs text-muted-foreground">{theme === 'classic' ? 'Classique' : theme === 'sand' ? 'Sable' : 'Nuit'}</span></button>
-    <a href="/mon-rh/parametres" className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-sm font-semibold hover:bg-muted/40"><Settings className="h-5 w-5 text-[#c41e3a] dark:text-rose-400" />Préférences</a>
+    <a href={ownAccount ? '/mon-rh/parametres' : '/rh/parametres'} className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-sm font-semibold hover:bg-muted/40"><Settings className="h-5 w-5 text-[#c41e3a] dark:text-rose-400" />Préférences</a>
     <button type="button" onClick={() => { void loadRooms(); }} className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left text-sm font-semibold hover:bg-muted/40"><MessageCircle className="h-5 w-5 text-[#c41e3a] dark:text-rose-400" />Actualiser les discussions</button>
     <p className="px-1 text-xs leading-5 text-muted-foreground">Les messages restent privés dans votre espace RH. Le thème choisi ici s'applique aux conversations sur cet appareil.</p>
   </div>;
 
-  return <section ref={section} aria-label="Chat RH" className="relative overflow-hidden bg-card max-lg:border-0 lg:rounded-2xl lg:border lg:border-border lg:shadow-sm">
+  return <section ref={section} data-no-pull-refresh="true" aria-label="Chat RH" className="relative overflow-hidden bg-card max-lg:border-0 lg:rounded-2xl lg:border lg:border-border lg:shadow-sm">
     <div className="grid h-[var(--rh-chat-height)] min-h-0 md:h-[min(75vh,820px)] md:min-h-[520px] md:grid-cols-[20rem_minmax(0,1fr)]" style={{ '--rh-chat-height': chatHeight } as React.CSSProperties}>
       <aside aria-label="Conversations" className="hidden min-h-0 flex-col border-r border-border bg-card md:flex">
         <div className="shrink-0 border-b border-border px-4 py-3">
@@ -556,7 +564,7 @@ export function RhChat() {
             {message.fileMime?.startsWith('image/') && <img src={fileUrl(message.id)} alt={message.fileName ?? 'Image partagée'} className="mt-2 max-h-60 max-w-full rounded-xl object-contain" />}
             {message.fileExpiresAt && <p className="mt-1.5 flex items-center gap-1 text-[10px] font-semibold opacity-75"><Clock3 className="h-3 w-3" aria-hidden="true" />Pièce jointe éphémère · {new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(message.fileExpiresAt))}</p>}
             {message.fileMime?.startsWith('audio/') ? <audio controls src={fileUrl(message.id)} className="mt-2 max-w-full" /> : message.fileName && !message.fileMime?.startsWith('image/') ? <a href={fileUrl(message.id)} className="mt-2 flex items-center gap-1.5 break-all underline" target="_blank" rel="noopener noreferrer"><Paperclip className="h-4 w-4 shrink-0" />{message.fileName}</a> : null}
-            <div className="flex items-center justify-end gap-2 text-[10px] opacity-70">{(!message.body || message.fileName) && <span className="inline-flex items-center gap-1"><time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</time>{own && (message.read ? <CheckCheck aria-label="Lu" className="h-3.5 w-3.5 text-sky-600" /> : <Check aria-label="Envoyé, non lu" className="h-3.5 w-3.5" />)}</span>}<button type="button" onClick={() => { setReply(message); input.current?.focus(); }} aria-label={`Répondre à ${message.firstName}`} className="rounded-full p-1 hover:bg-foreground/10"><Reply className="h-4 w-4" /></button></div>
+            <div className="flex items-center justify-end gap-2 text-[10px] opacity-70">{(!message.body || message.fileName) && <span className="inline-flex items-center gap-1"><time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</time>{own && (message.read ? <CheckCheck aria-label="Lu" className="h-3.5 w-3.5 text-sky-600" /> : <Check aria-label="Envoyé, non lu" className="h-3.5 w-3.5" />)}</span>}{canForwardToDisputes && active?.kind === 'private' && !own && !message.rh && <button type="button" onClick={() => setForwardCandidate({ chatMessageId: message.id, collaboratorId: message.senderId, collaboratorName: `${message.firstName} ${message.lastName}`.trim(), body: message.body, fileName: message.fileName, createdAt: message.createdAt })} title="Transférer aux Contestations" aria-label="Transférer aux Contestations" className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold hover:bg-foreground/10"><Forward className="h-3.5 w-3.5" />Contestations</button>}<button type="button" onClick={() => { setReply(message); input.current?.focus(); }} aria-label={`Répondre à ${message.firstName}`} className="rounded-full p-1 hover:bg-foreground/10"><Reply className="h-4 w-4" /></button></div>
           </article>; })}
           <div ref={bottom} aria-hidden="true" />
         </div>
@@ -567,7 +575,12 @@ export function RhChat() {
             <button type="button" aria-label="Ajouter un emoji" title="Ajouter un emoji" onClick={() => { setText(value => value + ' 😊'); input.current?.focus(); }} className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:text-foreground"><Smile className="h-5 w-5" /></button>
             <button type="button" disabled={busy || !room} aria-label="Joindre un fichier" title={`Joindre un fichier${fileEphemeral !== 'none' ? ' (éphémère)' : ''}`} onClick={() => fileInput.current?.click()} className={`relative grid h-8 w-8 shrink-0 place-items-center rounded-full hover:text-foreground disabled:opacity-50 ${fileEphemeral !== 'none' ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'}`}><Paperclip className="h-5 w-5" />{fileEphemeral !== 'none' && <Clock3 className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-card" />}</button>
             <button type="button" disabled={busy || !room} aria-label={`Pièce jointe éphémère : ${fileEphemeral === 'none' ? 'désactivée' : fileEphemeral === '1h' ? '1 heure' : fileEphemeral === '24h' ? '24 heures' : '7 jours'}`} title="Durée de la pièce jointe" onClick={() => setFileEphemeral(current => current === 'none' ? '1h' : current === '1h' ? '24h' : current === '24h' ? '7d' : 'none')} className={`hidden h-8 shrink-0 items-center rounded-full px-1.5 text-[10px] font-bold sm:flex ${fileEphemeral === 'none' ? 'text-muted-foreground' : 'bg-amber-500/10 text-amber-700 dark:text-amber-400'}`}><Lock className="h-3 w-3" /></button>
-            <textarea ref={input} rows={1} value={text} maxLength={4000} onChange={event => { setText(event.target.value); presence(true); }} onKeyDown={composerKeyDown} onFocus={() => window.setTimeout(() => composer.current?.scrollIntoView({ block: 'nearest' }), 80)} placeholder="Écrire un message…" aria-label="Écrire un message" className="max-h-36 min-h-7 w-full min-w-0 resize-none overflow-y-auto bg-transparent px-1 py-1 text-base leading-6 outline-none placeholder:text-muted-foreground" />
+            <textarea ref={input} rows={1} value={text} maxLength={maxChars} onChange={event => { setText(event.target.value); presence(true); }} onKeyDown={composerKeyDown} onFocus={() => window.setTimeout(() => composer.current?.scrollIntoView({ block: 'nearest' }), 80)} placeholder="Écrire un message…" aria-label="Écrire un message" className="max-h-36 min-h-7 w-full min-w-0 resize-none overflow-y-auto bg-transparent px-1 py-1 text-base leading-6 outline-none placeholder:text-muted-foreground" />
+            {text.length > Math.floor(maxChars * 0.7) && (
+              <span className={`shrink-0 pb-1.5 pl-1 pr-1 text-[10px] font-medium tabular-nums ${text.length > Math.floor(maxChars * 0.9) ? 'text-amber-600' : 'text-muted-foreground'}`}>
+                {text.length}/{maxChars}
+              </span>
+            )}
           </div>
           <button type="button" disabled={busy || !room} aria-label={recording ? 'Arrêter l’enregistrement vocal' : 'Enregistrer un vocal'} title={recording ? 'Arrêter le vocal' : 'Enregistrer un vocal'} onClick={() => void recordVoice()} className={`grid h-10 w-10 shrink-0 place-items-center rounded-full disabled:opacity-50 ${recording ? 'bg-red-500/10 text-red-600' : 'text-muted-foreground hover:bg-muted'}`}>{recording ? <Square className="h-4 w-4" /> : <Mic className="h-5 w-5" />}</button>
           <button type="submit" disabled={busy || !text.trim() || !room} aria-label="Envoyer le message" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#c41e3a] to-[#1d3557] text-white shadow-sm disabled:opacity-40 md:bg-primary md:text-primary-foreground"><Send className="h-4 w-4" /></button>
@@ -629,5 +642,6 @@ export function RhChat() {
         </button>)}
       </div>
     </div>}
+    <ForwardToDisputesModal candidate={forwardCandidate} onClose={() => setForwardCandidate(null)} />
   </section>;
 }

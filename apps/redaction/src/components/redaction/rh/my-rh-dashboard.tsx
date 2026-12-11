@@ -1,7 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { fetchRedaction } from '@/lib/redaction/public-path';
+import type { RhNotification } from '@/lib/redaction/rh/notifications';
+import { RhQuickActionTile } from './rh-quick-action-tile';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { MyRhTopbarActions } from './my-rh-topbar';
 import { AlertTriangle, ArrowDownUp, Banknote, Bell, CalendarDays, ChevronRight, CircleCheck, ClipboardList, Eye, EyeOff, FileCheck2, FileLock2, FileText, IdCard, MessageSquare, WalletCards } from 'lucide-react';
@@ -40,6 +43,8 @@ export function MyRhDashboard({
   presencesCount,
   prestationsCount,
   documentsCount,
+  notifications: initialNotifications = [],
+  openDisputesCount = 0,
   performances,
   youtubeEnabled,
   dailyTasks,
@@ -51,6 +56,8 @@ export function MyRhDashboard({
   presencesCount: number;
   prestationsCount: number;
   documentsCount: number;
+  notifications?: RhNotification[];
+  openDisputesCount?: number;
   performances: YoutubePerformance[];
   youtubeEnabled: boolean;
   dailyTasks?: { presence: boolean; prestation: boolean } | null;
@@ -64,18 +71,53 @@ export function MyRhDashboard({
   };
 }) {
   const [showBalances, setShowBalances] = useState(false);
+  const [notifications, setNotifications] = useState<RhNotification[]>(initialNotifications);
+
+  useEffect(() => {
+    setNotifications(initialNotifications);
+  }, [initialNotifications]);
+
+  useEffect(() => {
+    if (!flags.notificationsEnabled) return;
+    let active = true;
+    const refresh = () => {
+      void fetchRedaction('/api/redaction/rh/mon-espace/notifications', { cache: 'no-store' })
+        .then(async (res) => {
+          if (!res.ok) return;
+          const data = await res.json();
+          if (active && Array.isArray(data.notifications)) {
+            setNotifications(data.notifications as RhNotification[]);
+          }
+        })
+        .catch(() => undefined);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [flags.notificationsEnabled]);
+
+  const unreadNotifications = notifications.filter((item) => !item.readAt);
+  const unreadCountByPrefix = (prefixes: string[]) =>
+    unreadNotifications.filter((item) => prefixes.some((prefix) => item.type.startsWith(prefix))).length;
+  const pendingWithdrawalsCount = withdrawals.filter((item) => item.status === 'pending' || item.status === 'approved').length;
+
   const quickLinks = [
-    { href: '/mon-rh/presence', label: 'Présences', icon: CalendarDays, show: true },
-    { href: '/mon-rh/prestations', label: 'Prestations', icon: ClipboardList, show: true },
-    { href: '/mon-rh/paiements-anciens', label: 'Anciens paiements', icon: WalletCards, show: true },
-    { href: '/mon-rh/retraits', label: 'Retraits', icon: ArrowDownUp, show: flags.financeEnabled && flags.withdrawalsEnabled },
-    { href: '/mon-rh/remunerations', label: 'Rémunérations', icon: Banknote, show: flags.financeEnabled },
-    { href: '/mon-rh/releve', label: 'Relevé', icon: FileText, show: flags.financeEnabled && flags.withdrawalsEnabled },
-    { href: '/mon-rh/rapports', label: 'Rapports', icon: FileCheck2, show: flags.documentsEnabled },
-    { href: '/mon-rh/documents', label: 'Documents', icon: FileLock2, show: flags.documentsEnabled },
-    { href: '/mon-rh/carte-service', label: 'Carte de service', icon: IdCard, show: flags.serviceCardsEnabled },
-    { href: '/mon-rh/contestations', label: 'Contestations', icon: MessageSquare, show: flags.disputesEnabled },
-    { href: '/mon-rh/notifications', label: 'Notifications', icon: Bell, show: flags.notificationsEnabled },
+    { href: '/mon-rh/presence', label: 'Présences', icon: CalendarDays, show: true, badge: unreadCountByPrefix(['attendance_correction', 'absence']) },
+    { href: '/mon-rh/prestations', label: 'Prestations', icon: ClipboardList, show: true, badge: unreadCountByPrefix(['prestation']) },
+    { href: '/mon-rh/paiements-anciens', label: 'Anciens paiements', icon: WalletCards, show: true, badge: unreadCountByPrefix(['historical']) },
+    { href: '/mon-rh/retraits', label: 'Retraits', icon: ArrowDownUp, show: flags.financeEnabled && flags.withdrawalsEnabled, badge: Math.max(pendingWithdrawalsCount, unreadCountByPrefix(['retrait'])) },
+    { href: '/mon-rh/remunerations', label: 'Rémunérations', icon: Banknote, show: flags.financeEnabled, badge: unreadCountByPrefix(['remuneration']) },
+    { href: '/mon-rh/releve', label: 'Relevé', icon: FileText, show: flags.financeEnabled && flags.withdrawalsEnabled, badge: 0 },
+    { href: '/mon-rh/rapports', label: 'Rapports', icon: FileCheck2, show: flags.documentsEnabled, badge: 0 },
+    { href: '/mon-rh/documents', label: 'Documents', icon: FileLock2, show: flags.documentsEnabled, badge: unreadCountByPrefix(['document_available']) },
+    { href: '/mon-rh/carte-service', label: 'Carte de service', icon: IdCard, show: flags.serviceCardsEnabled, badge: unreadCountByPrefix(['service_card']) },
+    { href: '/mon-rh/contestations', label: 'Contestations', icon: MessageSquare, show: flags.disputesEnabled, badge: Math.max(openDisputesCount, unreadCountByPrefix(['dispute'])) },
+    { href: '/mon-rh/notifications', label: 'Notifications', icon: Bell, show: flags.notificationsEnabled, badge: unreadNotifications.length },
   ].filter((item) => item.show);
 
   const viewChart = performances
@@ -184,21 +226,9 @@ export function MyRhDashboard({
           </Link>
         </div>
         <div className="grid grid-cols-4 gap-2 sm:gap-3">
-          {quickLinks.map((item) => {
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.label}
-                href={item.href}
-                className="flex flex-col items-center gap-1.5 rounded-xl p-2 text-center transition hover:bg-card"
-              >
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-card text-primary shadow-sm">
-                  <Icon className="h-5 w-5" />
-                </span>
-                <span className="text-[11px] font-medium leading-tight text-foreground">{item.label}</span>
-              </Link>
-            );
-          })}
+          {quickLinks.map((item) => (
+            <RhQuickActionTile key={item.label} href={item.href} label={item.label} icon={item.icon} badge={item.badge} />
+          ))}
         </div>
       </section>
 

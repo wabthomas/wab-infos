@@ -52,12 +52,14 @@ export function RhSectionShell({
   capabilities,
   flags,
   rhOnly = false,
+  hasPersonalProfile = true,
   children,
 }: {
   mode: 'admin' | 'employee';
   capabilities?: RhCapabilities;
   flags: RhFlags;
   rhOnly?: boolean;
+  hasPersonalProfile?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -131,18 +133,18 @@ export function RhSectionShell({
   const info = rhScreenInfo(pathname) ?? RH_SCREENS[mode === 'admin' ? '/rh' : '/mon-rh'];
 
   return (
-    <div className={pathname === '/mon-rh/chat' ? 'space-y-0 pb-0 lg:space-y-5 lg:pb-14' : 'space-y-5 pb-14'}>
+    <div className={pathname === '/mon-rh/chat' ? 'space-y-0 pb-0 lg:space-y-5 lg:pb-14' : (pathname === '/mon-rh/contestations' || pathname === '/rh/contestations') ? 'space-y-4 pb-0 lg:space-y-5 lg:pb-6' : 'space-y-5 pb-14'}>
       <header className={`relative hidden overflow-hidden rounded-[1.75rem] bg-[#191923] px-5 py-6 text-white shadow-sm sm:px-8 sm:py-7 lg:block`}>
         <div aria-hidden className="pointer-events-none absolute -right-10 -top-24 h-64 w-64 rounded-full border border-white/[0.06] bg-white/[0.03]" />
         <div aria-hidden className="pointer-events-none absolute -right-20 top-10 h-44 w-44 rounded-full border border-white/[0.05]" />
         <div className="relative flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
             {(mode === 'employee' || !rhOnly) && <Link
-              href={mode === 'admin' ? '/' : '/mon-rh'}
+              href={mode === 'admin' ? '/' : hasPersonalProfile ? '/mon-rh' : '/rh'}
               className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-400 transition-colors hover:text-white"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              {mode === 'admin' ? 'Retour à la rédaction' : 'Mon espace RH'}
+              {mode === 'admin' ? 'Retour à la rédaction' : hasPersonalProfile ? 'Mon espace RH' : 'Accueil RH'}
             </Link>}
             <p className="mt-4 text-[10px] font-bold uppercase tracking-[0.2em] text-rose-300">{info.eyebrow}</p>
             <h1 className="mt-1.5 font-display text-2xl font-bold tracking-tight sm:text-3xl">

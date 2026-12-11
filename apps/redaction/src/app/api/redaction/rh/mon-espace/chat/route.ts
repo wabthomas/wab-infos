@@ -6,9 +6,11 @@ import { handleError, json, readBody, validOrigin } from '@/lib/redaction/rh/api
 import { pushRhChatMessage } from '@/lib/redaction/rh/chat-push';
 import { rhChatRoomNotice } from '@/lib/redaction/rh/chat-notify';
 import { getRhFlags } from '@/lib/redaction/rh/flags';
+import { getRhCapabilities } from '@/lib/redaction/rh/authorization';
 import { ensureRhThread } from '@/lib/redaction/rh/chat-rh';
 import { purgeEphemeralChat } from '@/lib/redaction/rh/chat-ephemeral';
 import { linkPreview } from '@/lib/redaction/rh/chat-links';
+import { loadRhMessageLimits, RH_MESSAGE_BODY_MAX_BYTES } from '@/lib/redaction/rh/message-limits';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,9 +43,14 @@ export async function GET(request: Request) {
   try {
     const identity = await resolveChatIdentity();
     if (!identity.person && !identity.superAdmin) return json({ error: 'Dossier RH indisponible.' }, 403);
-    if (!(await getRhFlags()).chatEnabled) return json({ error: 'Chat RH désactivé.' }, 503);
+    const flags = await getRhFlags();
+    if (!flags.chatEnabled) return json({ error: 'Chat RH désactivé.' }, 503);
+    const canForwardToDisputes = flags.disputesEnabled
+      ? await getRhCapabilities().then((c) => c.accessManage).catch(() => false)
+      : false;
+    const { chatMaxChars } = await loadRhMessageLimits();
     const person = identity.person;
-    const base = { superAdmin: identity.superAdmin, actingAs: identity.actingAs, targets: identity.targets, own: identity.own };
+    const base = { superAdmin: identity.superAdmin, actingAs: identity.actingAs, targets: identity.targets, own: identity.own, canForwardToDisputes, maxChars: chatMaxChars };
     if (!person) return json({ rooms: [], people: [], currentId: null, ...base });
 
     await purgeEphemeralChat();
@@ -130,8 +137,10 @@ export async function POST(request: Request) {
     if (!identity.person && !identity.superAdmin) return json({ error: 'Dossier RH indisponible.' }, 403);
     if (!(await getRhFlags()).chatEnabled) return json({ error: 'Chat RH désactivé.' }, 503);
     if (!validOrigin(request)) return json({ error: 'Origine non autorisée.' }, 403);
+    const { chatMaxChars } = await loadRhMessageLimits();
+    const maxBytes = Math.max(RH_MESSAGE_BODY_MAX_BYTES, chatMaxChars * 4 + 4096);
     let body: unknown;
-    try { body = await readBody(request); } catch { return json({ error: 'Requête invalide.' }, 400); }
+    try { body = await readBody(request, maxBytes); } catch { return json({ error: 'Requête invalide.' }, 400); }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'Requête invalide.' }, 400);
     const d = body as Record<string, unknown>;
 
@@ -238,9 +247,9 @@ export async function POST(request: Request) {
         return json({ ok: true });
       }
       if (d.action === 'message') {
-        if (!uuid(d.roomId) || typeof d.body !== 'string' || d.body.length > 4000 || !d.body.trim()) {
+        if (!uuid(d.roomId) || typeof d.body !== 'string' || d.body.trim().length > chatMaxChars || !d.body.trim()) {
           await client.query('ROLLBACK');
-          return json({ error: 'Message vide ou trop long.' }, 400);
+          return json({ error: `Message vide ou trop long (max ${chatMaxChars.toLocaleString('fr-FR')} caractères).` }, 400);
         }
         if (!await canAccess(client, d.roomId, person.id)) { await client.query('ROLLBACK'); return json({ error: 'Conversation indisponible.' }, 404); }
         if (d.replyTo && !uuid(d.replyTo)) { await client.query('ROLLBACK'); return json({ error: 'Réponse invalide.' }, 400); }

@@ -961,71 +961,23 @@ export async function decideAdjustment(id: string, version: number, action: 'val
   finally { client.release(); }
 }
 
-const disputeCols = `id,category,message,status,response,version,created_at AS "createdAt",resolved_at AS "resolvedAt"`;
-export async function listMyDisputes(principal: import('./principal').RhPrincipal): Promise<import('./disputes').Dispute[]> {
-  return (await db().query(`SELECT d.id,d.category,d.message,d.status,d.response,d.version,d.created_at AS "createdAt",d.resolved_at AS "resolvedAt" FROM redaction_rh.disputes d JOIN redaction_rh.collaborators c ON c.id=d.collaborator_id JOIN redaction_rh.account_links l ON l.collaborator_id=c.id AND l.account_id=d.requester_account_id AND l.account_email=d.requester_email WHERE l.account_id=$1 AND l.account_email=$2 AND NOT c.archived ORDER BY d.created_at DESC,d.id LIMIT 500`, [principal.id,principal.email])).rows;
-}
-export async function listOpenDisputes(): Promise<{ id: string; collaboratorId: string; firstName: string; lastName: string; category: import('./disputes').DisputeCategory; createdAt: string }[]> {
-  return (await db().query(`SELECT d.id,d.collaborator_id AS "collaboratorId",c.first_name AS "firstName",c.last_name AS "lastName",d.category,d.created_at AS "createdAt" FROM redaction_rh.disputes d JOIN redaction_rh.collaborators c ON c.id=d.collaborator_id WHERE d.status='open' AND NOT c.archived ORDER BY d.created_at ASC,d.id LIMIT 100`)).rows;
-}
-export async function listDisputes(collaboratorId: string): Promise<import('./disputes').Dispute[]> {
-  return (await db().query(`SELECT ${disputeCols} FROM redaction_rh.disputes WHERE collaborator_id=$1 ORDER BY created_at DESC,id LIMIT 500`, [collaboratorId])).rows;
-}
-export async function createMyDispute(principal: import('./principal').RhPrincipal, input: { key: string; category: import('./disputes').DisputeCategory; message: string }): Promise<import('./disputes').Dispute | null> {
-  const client = await db().connect();
-  try {
-    await client.query('BEGIN');
-    const person = await client.query(`SELECT c.id FROM redaction_rh.collaborators c JOIN redaction_rh.account_links l ON l.collaborator_id=c.id WHERE l.account_id=$1 AND l.account_email=$2 AND NOT c.archived FOR UPDATE OF c`, [principal.id,principal.email]);
-    if (!person.rowCount) { await client.query('ROLLBACK'); return null; }
-    const id = person.rows[0].id;
-    const link = await client.query('SELECT 1 FROM redaction_rh.account_links WHERE collaborator_id=$1 AND account_id=$2 AND account_email=$3',[id,principal.id,principal.email]);
-    if (!link.rowCount) { await client.query('ROLLBACK'); return null; }
-    const result = await client.query(`INSERT INTO redaction_rh.disputes (id,collaborator_id,requester_account_id,requester_email,idempotency_key,category,message) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (requester_account_id,idempotency_key) DO NOTHING RETURNING ${disputeCols}`, [randomUUID(),id,principal.id,principal.email,input.key,input.category,input.message]);
-    if (!result.rowCount) {
-      const previous = await client.query(`SELECT ${disputeCols} FROM redaction_rh.disputes WHERE collaborator_id=$1 AND requester_account_id=$2 AND requester_email=$3 AND idempotency_key=$4 AND category=$5 AND message=$6`,[id,principal.id,principal.email,input.key,input.category,input.message]);
-      if (!previous.rowCount) { await client.query('ROLLBACK'); return null; }
-      await client.query('COMMIT'); return previous.rows[0];
-    }
-    await client.query('INSERT INTO redaction_rh.audit_log (actor_email,action,collaborator_id,dispute_id) VALUES ($1,$2,$3,$4)',[principal.email,'dispute_create',id,result.rows[0].id]);
-    await queueManagementEvent(client, 'contestation', result.rows[0].id);
-    await queueRhNotification(client, id, 'dispute_created', result.rows[0].id, 1);
-    await client.query('COMMIT'); return result.rows[0];
-  } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
-}
-export async function cancelMyDispute(principal: import('./principal').RhPrincipal, id: string, version: number): Promise<boolean> {
-  const client = await db().connect();
-  try {
-    await client.query('BEGIN');
-    const person = await client.query(`SELECT c.id FROM redaction_rh.collaborators c JOIN redaction_rh.account_links l ON l.collaborator_id=c.id WHERE l.account_id=$1 AND l.account_email=$2 AND NOT c.archived FOR UPDATE OF c`, [principal.id,principal.email]);
-    if (!person.rowCount) { await client.query('ROLLBACK'); return false; }
-    const collaboratorId = person.rows[0].id;
-    const linked = await client.query('SELECT 1 FROM redaction_rh.account_links WHERE collaborator_id=$1 AND account_id=$2 AND account_email=$3',[collaboratorId,principal.id,principal.email]);
-    if (!linked.rowCount) { await client.query('ROLLBACK'); return false; }
-    const result = await client.query(`UPDATE redaction_rh.disputes SET status='cancelled',version=version+1 WHERE id=$1 AND collaborator_id=$2 AND requester_account_id=$3 AND requester_email=$4 AND version=$5 AND status='open' RETURNING id`, [id,collaboratorId,principal.id,principal.email,version]);
-    if (!result.rowCount) { await client.query('ROLLBACK'); return false; }
-    await client.query('INSERT INTO redaction_rh.audit_log (actor_email,action,collaborator_id,dispute_id) VALUES ($1,$2,$3,$4)',[principal.email,'dispute_cancel',collaboratorId,id]);
-    await client.query('COMMIT'); return true;
-  } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
-}
-export async function answerDispute(id: string, version: number, response: string, actor: string): Promise<boolean> {
-  const client = await db().connect();
-  try {
-    await client.query('BEGIN');
-    const record = await client.query('SELECT collaborator_id,requester_account_id,requester_email FROM redaction_rh.disputes WHERE id=$1',[id]);
-    if (!record.rowCount) { await client.query('ROLLBACK'); return false; }
-    const collaboratorId = record.rows[0].collaborator_id;
-    const person = await client.query('SELECT id FROM redaction_rh.collaborators WHERE id=$1 AND NOT archived FOR UPDATE',[collaboratorId]);
-    if (!person.rowCount) { await client.query('ROLLBACK'); return false; }
-    const link = await client.query('SELECT account_id,account_email FROM redaction_rh.account_links WHERE collaborator_id=$1',[collaboratorId]);
-    if (!link.rowCount || link.rows[0].account_id !== record.rows[0].requester_account_id || link.rows[0].account_email !== record.rows[0].requester_email || !mayReviewWithdrawal(actor,record.rows[0].requester_email,link.rows[0]?.account_email ?? null)) { await client.query('ROLLBACK'); return false; }
-    const result = await client.query(`UPDATE redaction_rh.disputes SET status='answered',response=$1,resolved_at=now(),version=version+1 WHERE id=$2 AND collaborator_id=$3 AND version=$4 AND status='open' RETURNING id`, [response,id,collaboratorId,version]);
-    if (!result.rowCount) { await client.query('ROLLBACK'); return false; }
-    await client.query('INSERT INTO redaction_rh.audit_log (actor_email,action,collaborator_id,dispute_id) VALUES ($1,$2,$3,$4)',[actor,'dispute_answer',collaboratorId,id]);
-    await client.query('COMMIT');
-    void pushRhDecision(record.rows[0].requester_email ?? null, 'dispute');
-    return true;
-  } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
-}
+export {
+  listMyDisputes,
+  listOpenDisputes,
+  listAllDisputes,
+  listDisputes,
+  getDisputeById,
+  createMyDispute,
+  replyMyDispute,
+  closeMyDispute,
+  cancelMyDispute,
+  replyDisputeAsRh,
+  closeDisputeAsRh,
+  reopenDisputeAsRh,
+  forwardChatMessageToDispute,
+  answerDispute,
+  type AdminDisputeSummary,
+} from './disputes-db';
 
 export async function listAuditLog(limit = 200): Promise<Array<{ id: string; actorEmail: string; action: string; createdAt: string; collaboratorId: string | null; collaborator: string | null }>> {
   const safeLimit = Math.min(Math.max(limit, 1), 500);

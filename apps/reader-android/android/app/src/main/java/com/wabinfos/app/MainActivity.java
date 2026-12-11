@@ -113,8 +113,10 @@ public class MainActivity extends AppCompatActivity {
     private View offlineLayout;
     private View launchOverlay;
     private boolean launchOverlayDismissed = false;
-    /** Mis ÃƒÆ’Ã‚Â  jour par le JS de la page (conteneurs internes type #redaction-main-scroll). */
+    /** Mis à jour par le JS de la page (conteneurs internes type #redaction-main-scroll). */
     private volatile boolean webCanScrollUp = false;
+    private volatile boolean webPullRefreshBlocked = false;
+    private volatile boolean routeAllowsPullRefresh = true;
 
     // Gestion de l'upload de fichiers depuis le WebView (<input type="file">)
     private ValueCallback<Uri[]> filePathCallback;
@@ -261,6 +263,7 @@ public class MainActivity extends AppCompatActivity {
         dismissLaunchOverlay();
         // FLAG_SECURE dépend de l'activité : la page RH restaurée reste protégée.
         refreshRhScreenshotProtection(url);
+        updatePullRefreshForUrl(url);
         webView.postDelayed(() -> {
             String stillPending = pendingRestoreUrl;
             pendingRestoreUrl = null;
@@ -474,7 +477,59 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private boolean canWebContentScrollUp() {
-        return webCanScrollUp || webView.getScrollY() > 0 || webView.canScrollVertically(-1);
+        return !routeAllowsPullRefresh || webPullRefreshBlocked || webCanScrollUp || webView.getScrollY() > 0 || webView.canScrollVertically(-1);
+    }
+
+    private String normalizeAppPath(String url) {
+        if (url == null || url.isEmpty()) return "/";
+        try {
+            String path = Uri.parse(url).getPath();
+            if (path == null || path.isEmpty()) return "/";
+            if (path.equals("/redaction")) return "/";
+            if (path.startsWith("/redaction/")) return path.substring("/redaction".length());
+            return path;
+        } catch (Exception ignored) {
+            return "/";
+        }
+    }
+
+    private boolean isPullRefreshRouteAllowed(String url) {
+        if (!isRedactionProduct()) return true;
+        String path = normalizeAppPath(url);
+        if (path.equals("/login") || path.equals("/nouveau") || path.equals("/profil/modifier")) return false;
+        if (path.startsWith("/articles/") && path.endsWith("/edit")) return false;
+        if (path.startsWith("/mon-rh/chat") || path.startsWith("/rh/chat")) return false;
+        if (path.startsWith("/mon-rh/contestations") || path.startsWith("/rh/contestations")) return false;
+        if (path.startsWith("/mon-rh/cv") || path.startsWith("/rh/cv")) return false;
+        if (path.startsWith("/mon-rh/contrats") || path.startsWith("/rh/contrats")) return false;
+        if (path.startsWith("/rh/correspondance")) return false;
+        if (path.startsWith("/mon-rh/parametres") || path.startsWith("/rh/parametres")) return false;
+        if (path.startsWith("/mon-rh/fiche") || (path.startsWith("/rh/equipe/") && path.endsWith("/fiche"))) return false;
+        if (path.startsWith("/mon-rh/prestations") || path.startsWith("/rh/prestations")) return false;
+        if (path.startsWith("/mon-rh/presence") || path.startsWith("/rh/presence")) return false;
+        if (path.startsWith("/mon-rh/conges") || path.startsWith("/rh/conges")) return false;
+        if (path.startsWith("/mon-rh/retraits") || path.startsWith("/rh/retraits")) return false;
+        if (path.startsWith("/mon-rh/remunerations") || path.startsWith("/rh/remunerations")) return false;
+        if (path.startsWith("/mon-rh/documents") || path.startsWith("/rh/documents")) return false;
+        if (path.startsWith("/mon-rh/rapports") || path.startsWith("/rh/rapports")) return false;
+        if (path.startsWith("/mon-rh/paiements-anciens") || path.startsWith("/rh/paiements-anciens")) return false;
+        if (path.startsWith("/mon-rh/releve") || path.startsWith("/rh/releves")) return false;
+        if (path.startsWith("/rh/equipe") || path.startsWith("/rh/medias") || path.startsWith("/rh/acces") || path.startsWith("/rh/audit")) return false;
+        return true;
+    }
+
+    private void updatePullRefreshForUrl(String url) {
+        routeAllowsPullRefresh = isPullRefreshRouteAllowed(url);
+        updateSwipeRefreshEnabled();
+    }
+
+    private void updateSwipeRefreshEnabled() {
+        if (swipeRefresh == null) return;
+        boolean enabled = routeAllowsPullRefresh && !webPullRefreshBlocked;
+        swipeRefresh.setEnabled(enabled);
+        if (!enabled && swipeRefresh.isRefreshing()) {
+            swipeRefresh.setRefreshing(false);
+        }
     }
 
     private void requestRuntimePermissionsIfNeeded() {
@@ -735,6 +790,7 @@ public class MainActivity extends AppCompatActivity {
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 super.onPageStarted(view, url, favicon);
                 rememberLastPage(url);
+                updatePullRefreshForUrl(url);
                 if (isRedactionProduct()) {
                     rhScreenshotGeneration++;
                     rhScreenshotPolicyKnown = false;
@@ -748,6 +804,7 @@ public class MainActivity extends AppCompatActivity {
                 super.doUpdateVisitedHistory(view, url, isReload);
                 // Les navigations internes (SPA) ne déclenchent pas onPageStarted : on garde l'URL ici.
                 rememberLastPage(url);
+                updatePullRefreshForUrl(url);
                 if (isRedactionProduct()) {
                     rhScreenshotGeneration++;
                     rhScreenshotPolicyKnown = false;
@@ -810,6 +867,7 @@ public class MainActivity extends AppCompatActivity {
                 }
                 maybeRestoreDefaultUserAgent(url);
                 refreshRhScreenshotProtection();
+                updatePullRefreshForUrl(url);
                 swipeRefresh.setRefreshing(false);
                 progressBar.setVisibility(View.GONE);
                 if (isOnline()) {
@@ -1156,29 +1214,63 @@ public class MainActivity extends AppCompatActivity {
     private void injectPullRefreshScrollSync(WebView view) {
         String script =
                 "(function(){" +
-                "  if (window.__wabInfosPullRefreshSync) return;" +
+                "  if (window.__wabInfosPullRefreshSync) { if (window.__wabInfosPullRefreshNotify) window.__wabInfosPullRefreshNotify(); return; }" +
                 "  window.__wabInfosPullRefreshSync = true;" +
                 "  var roots = ['#redaction-main-scroll', '.jetpack-editor-scroll'];" +
-                "  function computeCanScrollUp() {" +
+                "  var touchBlocked = false;" +
+                "  function isScrollableEl(el) {" +
+                "    if (!el || el === document.documentElement || el === document.body) return false;" +
+                "    var style = window.getComputedStyle(el);" +
+                "    var oy = style ? style.overflowY : '';" +
+                "    return (oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 2;" +
+                "  }" +
+                "  function isBlockedTarget(target) {" +
+                "    var el = target && target.nodeType === 1 ? target : (target && target.parentElement);" +
+                "    while (el && el !== document.documentElement) {" +
+                "      var tag = el.tagName;" +
+                "      if (tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || el.isContentEditable) return true;" +
+                "      if (el.getAttribute && (el.getAttribute('data-no-pull-refresh') === 'true' || el.getAttribute('role') === 'dialog' || el.getAttribute('aria-modal') === 'true')) return true;" +
+                "      if (isScrollableEl(el) && el.id !== 'redaction-main-scroll') return true;" +
+                "      el = el.parentElement;" +
+                "    }" +
+                "    return false;" +
+                "  }" +
+                "  function computePageBlocked() {" +
                 "    if (document.documentElement && document.documentElement.classList.contains('redaction-writing')) return true;" +
-                "    if (document.querySelector('.jetpack-editor-screen')) return true;" +
+                "    if (document.querySelector('.jetpack-editor-screen, [data-no-pull-refresh=\"true\"], [role=\"dialog\"], [aria-modal=\"true\"]')) return true;" +
+                "    return false;" +
+                "  }" +
+                "  function computeCanScrollUp() {" +
+                "    if (touchBlocked || computePageBlocked()) return true;" +
                 "    if (window.scrollY > 2) return true;" +
-                "  if (document.documentElement && document.documentElement.scrollTop > 2) return true;" +
+                "    if (document.documentElement && document.documentElement.scrollTop > 2) return true;" +
                 "    for (var i = 0; i < roots.length; i++) {" +
                 "      var el = document.querySelector(roots[i]);" +
                 "      if (el && el.scrollTop > 2) return true;" +
                 "    }" +
+                "    var scrollers = document.querySelectorAll('.overflow-y-auto, .overflow-auto');" +
+                "    for (var j = 0; j < scrollers.length; j++) {" +
+                "      if (scrollers[j].scrollTop > 2) return true;" +
+                "    }" +
                 "    return false;" +
                 "  }" +
                 "  function notify() {" +
-                "    if (!window.AndroidBridge || !window.AndroidBridge.setWebCanScrollUp) return;" +
-                "    try { window.AndroidBridge.setWebCanScrollUp(computeCanScrollUp()); } catch (e) {}" +
+                "    if (!window.AndroidBridge) return;" +
+                "    var canUp = computeCanScrollUp();" +
+                "    var blocked = computePageBlocked();" +
+                "    try {" +
+                "      if (window.AndroidBridge.setWebPullRefreshState) window.AndroidBridge.setWebPullRefreshState(canUp, blocked);" +
+                "      else if (window.AndroidBridge.setWebCanScrollUp) window.AndroidBridge.setWebCanScrollUp(canUp);" +
+                "    } catch (e) {}" +
                 "  }" +
+                "  window.__wabInfosPullRefreshNotify = notify;" +
                 "  document.addEventListener('scroll', notify, true);" +
                 "  window.addEventListener('scroll', notify, { passive: true });" +
-                "  window.addEventListener('touchstart', notify, { passive: true });" +
-                "  window.addEventListener('touchend', notify, { passive: true });" +
-                "  new MutationObserver(notify).observe(document.documentElement, { childList: true, subtree: true });" +
+                "  window.addEventListener('popstate', notify);" +
+                "  document.addEventListener('touchstart', function(e){ touchBlocked = isBlockedTarget(e.target); notify(); }, { capture: true, passive: true });" +
+                "  document.addEventListener('touchend', function(){ touchBlocked = false; notify(); }, { capture: true, passive: true });" +
+                "  document.addEventListener('touchcancel', function(){ touchBlocked = false; notify(); }, { capture: true, passive: true });" +
+                "  new MutationObserver(notify).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-no-pull-refresh', 'class'] });" +
                 "  notify();" +
                 "})();";
         view.evaluateJavascript(script, null);
@@ -1757,6 +1849,15 @@ public class MainActivity extends AppCompatActivity {
         @android.webkit.JavascriptInterface
         public void setWebCanScrollUp(boolean canScrollUp) {
             webCanScrollUp = canScrollUp;
+        }
+
+        @android.webkit.JavascriptInterface
+        public void setWebPullRefreshState(boolean canScrollUp, boolean blocked) {
+            webCanScrollUp = canScrollUp;
+            if (webPullRefreshBlocked != blocked) {
+                webPullRefreshBlocked = blocked;
+                runOnUiThread(MainActivity.this::updateSwipeRefreshEnabled);
+            }
         }
 
         @android.webkit.JavascriptInterface

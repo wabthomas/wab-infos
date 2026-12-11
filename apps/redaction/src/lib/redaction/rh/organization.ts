@@ -16,6 +16,8 @@ export const ORGANIZATION_SETTING_LABELS = {
   documentFooter: 'Pied de page des documents',
   communiqueReferenceMode: 'Attribution du numéro du communiqué',
   communiqueReferenceFormat: 'Format de référence du communiqué',
+  disputeMaxChars: 'Limite de caractères des Contestations',
+  chatMaxChars: 'Limite de caractères du Chat RH',
 } as const;
 
 export type OrganizationSettingKey = keyof typeof ORGANIZATION_SETTING_LABELS;
@@ -39,6 +41,8 @@ export const DEFAULT_ORGANIZATION_SETTINGS: OrganizationSettings = {
   documentFooter: 'Document interne — émis par Wab-infos.',
   communiqueReferenceMode: 'automatic',
   communiqueReferenceFormat: 'COM-RH-{AAAA}-{SEQ:6}',
+  disputeMaxChars: '5000',
+  chatMaxChars: '5000',
 };
 
 export const ORGANIZATION_ASSETS = {

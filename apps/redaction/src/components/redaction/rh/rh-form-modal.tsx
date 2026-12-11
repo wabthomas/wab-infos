@@ -57,7 +57,7 @@ export function RhFormModal({ open, busy = false, onClose, children, width = 'ma
     return () => { visual.removeEventListener('resize', resize); visual.removeEventListener('scroll', resize); };
   }, [open]);
   if (!open || !mounted) return null;
-  return createPortal(<div ref={layer} style={{ '--rh-modal-top': viewport.top, '--rh-modal-height': viewport.height } as React.CSSProperties}
+  return createPortal(<div ref={layer} data-no-pull-refresh="true" style={{ '--rh-modal-top': viewport.top, '--rh-modal-height': viewport.height } as React.CSSProperties}
     className="fixed inset-x-0 top-[var(--rh-modal-top)] z-[150] flex h-[var(--rh-modal-height)] items-end justify-center bg-black/65 backdrop-blur-sm print:hidden sm:items-center sm:p-4"
     onMouseDown={event => { if (event.target === event.currentTarget && !busyRef.current) closeRef.current(); }}>
     <div className={`flex max-h-full w-full min-h-0 flex-col overflow-hidden rounded-t-3xl border border-border bg-card shadow-2xl sm:max-h-[calc(100%-2rem)] sm:rounded-3xl ${width}`}>{children}</div>
