@@ -162,6 +162,18 @@ export function whatsAppCanSend(optIn: WhatsAppOptIn): boolean {
   return optIn.consented && optIn.consentVersion === WHATSAPP_CONSENT_VERSION && !!optIn.consentedAt && !!optIn.number;
 }
 
+/**
+ * Notifications WhatsApp actives par défaut dès qu’un numéro international valide est présent
+ * sur la fiche collaborateur, tant que le collaborateur ne s’y est pas explicitement opposé (`consented === false`).
+ */
+export function whatsAppEnabledForRow(row: WhatsAppOptInRow): boolean {
+  const number = row.number ? normalizeWhatsAppNumber(row.number) : null;
+  if (!number) return false;
+  if (row.consented === false) return false;
+  if (row.consented === null || row.consented === undefined) return true;
+  return row.version === WHATSAPP_CONSENT_VERSION && !!row.consentedAt;
+}
+
 export function whatsAppEventUrl(event: WhatsAppEvent): string {
   switch (event) {
     case 'paiement':

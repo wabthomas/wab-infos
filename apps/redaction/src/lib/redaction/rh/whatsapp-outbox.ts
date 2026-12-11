@@ -1,8 +1,8 @@
 import 'server-only';
 import { db } from './database';
 import {
-  WHATSAPP_CONSENT_VERSION, isWhatsAppEvent, maskWhatsAppNumber, whatsAppCategory, whatsAppTemplateFor,
-  type WhatsAppEvent, type WhatsAppTemplateContent,
+  WHATSAPP_CONSENT_VERSION, isWhatsAppEvent, maskWhatsAppNumber, normalizeWhatsAppNumber, whatsAppCategory,
+  whatsAppEnabledForRow, whatsAppTemplateFor, type WhatsAppEvent, type WhatsAppTemplateContent,
 } from './whatsapp';
 import { deliverWhatsApp, resolveWhatsAppSettings } from './whatsapp-settings';
 
@@ -62,11 +62,17 @@ export async function saveWhatsAppAmountChoice(collaboratorId: string, allowed: 
   const client = await db().connect();
   try {
     await client.query('BEGIN');
+    const profileRes = await client.query<{ phone: string | null }>(
+      'SELECT phone FROM redaction_rh.employee_profiles WHERE collaborator_id=$1',
+      [collaboratorId],
+    );
+    const normalized = normalizeWhatsAppNumber(profileRes.rows[0]?.phone);
+    const defaultConsented = Boolean(normalized);
     await client.query(
-      `INSERT INTO redaction_rh.whatsapp_consents (collaborator_id,version,consented,number_snapshot,amount_allowed,updated_by)
-       VALUES ($1,$2,false,'',$3,$4)
-       ON CONFLICT (collaborator_id) DO UPDATE SET amount_allowed=EXCLUDED.amount_allowed,updated_at=now()`,
-      [collaboratorId, WHATSAPP_CONSENT_VERSION, allowed, actor],
+      `INSERT INTO redaction_rh.whatsapp_consents (collaborator_id,version,consented,consented_at,number_snapshot,amount_allowed,updated_by)
+       VALUES ($1,$2,$3,(CASE WHEN $3 THEN now() ELSE NULL END),$4,$5,$6)
+       ON CONFLICT (collaborator_id) DO UPDATE SET amount_allowed=EXCLUDED.amount_allowed,updated_by=EXCLUDED.updated_by,updated_at=now()`,
+      [collaboratorId, WHATSAPP_CONSENT_VERSION, defaultConsented, normalized ?? '', allowed, actor],
     );
     await client.query('COMMIT');
   } catch (error) {
@@ -102,11 +108,18 @@ export async function whatsAppGate(collaboratorId: string, event: WhatsAppEvent)
       [collaboratorId, whatsAppCategory(event), event],
     );
     const row = result.rows[0];
-    if (!row || row.consented !== true || row.version !== WHATSAPP_CONSENT_VERSION || !row.consented_at || !row.phone) return closed;
+    if (!row || !whatsAppEnabledForRow({
+      consented: row.consented ?? null,
+      version: row.version ?? null,
+      consentedAt: row.consented_at ?? null,
+      number: row.phone ?? null,
+    })) return closed;
+    const normalized = normalizeWhatsAppNumber(row.phone);
+    if (!normalized) return closed;
     if (row.pref === false || row.event_pref === false) return closed;
     return {
       allowed: true,
-      phone: row.phone,
+      phone: normalized,
       includeAmount: row.amount_allowed === true && row.pref !== false,
       firstName: String(row.first_name ?? '').trim(),
     };

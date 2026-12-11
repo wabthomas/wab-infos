@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 const {
   WHATSAPP_EVENTS, WHATSAPP_EVENT_INFO, WHATSAPP_CONSENT_TEXT, WHATSAPP_CONSENT_VERSION, WHATSAPP_TEMPLATES,
   normalizeWhatsAppNumber, formatWhatsAppNumber, maskWhatsAppNumber, formatWhatsAppAmount,
-  whatsAppOptInFromRow, whatsAppCanSend, whatsAppTemplateFor, whatsAppEventUrl, whatsAppCategory,
+  whatsAppOptInFromRow, whatsAppCanSend, whatsAppEnabledForRow, whatsAppTemplateFor, whatsAppEventUrl, whatsAppCategory,
   whatsAppEventForNotification,
 } = await import('../apps/redaction/src/lib/redaction/rh/whatsapp.ts');
 
@@ -117,6 +117,14 @@ test('les modèles déclarés couvrent exactement les accents utilisés', () => 
   for (const template of WHATSAPP_TEMPLATES.filter((item) => item.hasAmount)) {
     assert.match(template.body, /\{\{2\}\} \{\{3\}\}/);
   }
+});
+
+test('les notifications WhatsApp sont actives par défaut si numéro international valide et pas de refus', () => {
+  assert.equal(whatsAppEnabledForRow({ consented: null, version: null, consentedAt: null, number: '+243991850610' }), true);
+  assert.equal(whatsAppEnabledForRow({ consented: false, version: WHATSAPP_CONSENT_VERSION, consentedAt: null, number: '+243991850610' }), false);
+  assert.equal(whatsAppEnabledForRow({ consented: null, version: null, consentedAt: null, number: '0991850610' }), false);
+  assert.equal(whatsAppEnabledForRow({ consented: null, version: null, consentedAt: null, number: null }), false);
+  assert.equal(whatsAppEnabledForRow({ consented: true, version: WHATSAPP_CONSENT_VERSION, consentedAt: '2026-12-01T08:00:00.000Z', number: '+243991850610' }), true);
 });
 
 test('les réglages refusent un identifiant ou un jeton mal formé', () => {

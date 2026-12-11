@@ -12,6 +12,9 @@ type ConsentData = { consented: boolean; consentVersion: number | null; consente
 
 interface Response {
   consent: ConsentData;
+  enabled?: boolean;
+  activeByDefault?: boolean;
+  optedOut?: boolean;
   amountAllowed: boolean;
   phone: string;
   available: boolean;
@@ -44,7 +47,8 @@ export function WhatsAppConsentPanel({ onClose }: { onClose: () => void }) {
     return () => { active = false; };
   }, []);
 
-  const consented = data?.consent.consented === true;
+  const consented = data?.enabled ?? (data?.consent.consented === true);
+  const displayNumber = data?.consent.number ?? normalizeWhatsAppNumber(data?.phone);
 
   async function consent(next: boolean) {
     setSaving(true); setError(''); setNotice('');
@@ -56,8 +60,16 @@ export function WhatsAppConsentPanel({ onClose }: { onClose: () => void }) {
       });
       const body = await readApiJsonResponse<{ error?: string }>(response);
       if (!response.ok) throw new Error(body.error || 'Enregistrement impossible.');
-      setData((current) => current ? { ...current, consent: { consented: next, consentVersion: next ? 1 : null, consentedAt: next ? new Date().toISOString() : null, number: next ? normalizeWhatsAppNumber(phone) : null } } : current);
-      setNotice(next ? 'Accord enregistré : vous recevrez les notifications choisies sur WhatsApp.' : 'Accord retiré : plus aucun message WhatsApp ne sera envoyé.');
+      const normalized = normalizeWhatsAppNumber(phone);
+      setData((current) => current ? {
+        ...current,
+        enabled: next,
+        activeByDefault: false,
+        optedOut: !next,
+        phone: next && normalized ? `+${normalized}` : current.phone,
+        consent: { consented: next, consentVersion: next ? 1 : null, consentedAt: next ? new Date().toISOString() : null, number: next ? normalized : null },
+      } : current);
+      setNotice(next ? 'Notifications WhatsApp activées pour ce numéro.' : 'Notifications WhatsApp désactivées : plus aucun message WhatsApp ne sera envoyé.');
       toast.success(next ? 'WhatsApp activé' : 'WhatsApp désactivé');
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Enregistrement impossible.'); }
     finally { setSaving(false); }
@@ -105,10 +117,17 @@ export function WhatsAppConsentPanel({ onClose }: { onClose: () => void }) {
     {consented ? <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-3">
         <div className="min-w-0">
-          <p className="text-sm font-semibold">Accord donné</p>
-          <p className="text-xs text-muted-foreground">{data?.consent.number ? maskWhatsAppNumber(data.consent.number) : 'numéro non communiqué'}{data?.consent.consentedAt ? ` · ${new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' }).format(new Date(data.consent.consentedAt))}` : ''}</p>
+          <p className="text-sm font-semibold">{data?.activeByDefault ? 'Activées par défaut' : 'Notifications WhatsApp activées'}</p>
+          <p className="text-xs text-muted-foreground">{displayNumber ? maskWhatsAppNumber(displayNumber) : 'numéro non communiqué'}{data?.consent.consentedAt ? ` · ${new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' }).format(new Date(data.consent.consentedAt))}` : ''}</p>
         </div>
-        <button type="button" disabled={saving} onClick={() => void consent(false)} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-50 dark:text-red-300"><X className="h-3.5 w-3.5" /> Retirer mon accord</button>
+        <button type="button" disabled={saving} onClick={() => void consent(false)} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-50 dark:text-red-300"><X className="h-3.5 w-3.5" /> Désactiver WhatsApp</button>
+      </div>
+
+      <div className="flex flex-wrap items-end gap-2 rounded-xl border border-border bg-muted/20 p-3">
+        <label className="min-w-[12rem] flex-1 text-xs font-medium">Numéro WhatsApp
+          <input type="tel" value={phone} placeholder="+243 970 123 456" onChange={(event) => setPhone(event.target.value)} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary" autoComplete="tel" />
+        </label>
+        <button type="button" disabled={saving} onClick={() => void consent(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold hover:bg-muted disabled:opacity-50"><Check className="h-3.5 w-3.5 text-primary" /> Mettre à jour le numéro</button>
       </div>
 
       <ul className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border bg-card">
@@ -128,11 +147,16 @@ export function WhatsAppConsentPanel({ onClose }: { onClose: () => void }) {
         <span><span className="font-semibold">Afficher les montants dans les messages</span><span className="mt-0.5 block text-xs text-muted-foreground">Désactivé par défaut : le message indique seulement qu’un paiement ou un retrait a été traité. Activé, le montant en dollars ou en francs apparaît sur l’écran de notification du téléphone.</span></span>
       </label>
     </div> : <div className="space-y-3">
+      <p className="text-xs leading-5 text-muted-foreground">
+        {data?.optedOut
+          ? 'Vous avez désactivé les notifications WhatsApp. Vous pouvez les réactiver à tout moment ci-dessous.'
+          : 'Ajoutez votre numéro au format international (avec indicatif du pays, ex. +243…) pour recevoir vos alertes RH sur WhatsApp.'}
+      </p>
       <label className="block text-sm font-medium">Mon numéro WhatsApp
         <input type="tel" value={phone} placeholder="+243 970 123 456" onChange={(event) => setPhone(event.target.value)} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary" autoComplete="tel" />
       </label>
       <p className="flex items-start gap-2 rounded-xl border border-border bg-muted/30 p-3 text-xs leading-5 text-muted-foreground"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />{WHATSAPP_CONSENT_TEXT}</p>
-      <button type="button" disabled={saving} onClick={() => void consent(true)} className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground disabled:opacity-50">{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}Accepter et activer WhatsApp</button>
+      <button type="button" disabled={saving} onClick={() => void consent(true)} className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground disabled:opacity-50">{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}Activer les notifications WhatsApp</button>
     </div>}
 
     {error && <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}

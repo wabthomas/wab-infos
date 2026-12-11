@@ -1,7 +1,10 @@
 import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
 import { getMyCollaborator, db } from '@/lib/redaction/rh/database';
 import { handleError, json, readBody, validOrigin } from '@/lib/redaction/rh/api';
-import { normalizeWhatsAppNumber, WHATSAPP_EVENTS, WHATSAPP_EVENT_INFO, whatsAppOptInFromRow, type WhatsAppEvent } from '@/lib/redaction/rh/whatsapp';
+import {
+  normalizeWhatsAppNumber, WHATSAPP_EVENTS, WHATSAPP_EVENT_INFO, whatsAppEnabledForRow,
+  whatsAppOptInFromRow, type WhatsAppEvent,
+} from '@/lib/redaction/rh/whatsapp';
 import { readWhatsAppConsent, saveWhatsAppAmountChoice, saveWhatsAppConsent } from '@/lib/redaction/rh/whatsapp-outbox';
 import { resolveWhatsAppSettings } from '@/lib/redaction/rh/whatsapp-settings';
 
@@ -27,8 +30,16 @@ export async function GET() {
       eventSettings(person.id),
       db().query('SELECT phone FROM redaction_rh.employee_profiles WHERE collaborator_id=$1', [person.id]).then((result) => String(result.rows[0]?.phone ?? '')).catch(() => ''),
     ]);
+    const consent = whatsAppOptInFromRow(optIn);
+    const normalizedProfile = normalizeWhatsAppNumber(profile);
+    const enabled = whatsAppEnabledForRow(optIn);
+    const activeByDefault = optIn.consented === null && !!normalizedProfile;
+    const optedOut = optIn.consented === false;
     return json({
-      consent: whatsAppOptInFromRow(optIn),
+      consent,
+      enabled,
+      activeByDefault,
+      optedOut,
       amountAllowed: optIn.amountAllowed === true,
       phone: profile,
       available: !!settings?.enabled,

@@ -220,7 +220,7 @@ export function MySettings({ initial }: { /** Données connues (aperçu) : pas d
     <div className="mx-auto max-w-2xl space-y-4 pb-24">
       <Group id="notifications" icon={Bell} title="Notifications">
         <ValueRow icon={Smartphone} label="Notifications sur cet appareil" value={permission ? PERMISSION_LABEL[permission] : 'Vérification…'} onClick={() => setPanel('push')} />
-        <ValueRow icon={MessageCircle} label="Notifications WhatsApp" value="Numéro et accord" onClick={() => setPanel('whatsapp')} />
+        <ValueRow icon={MessageCircle} label="Notifications WhatsApp" value="Activées par défaut · réglages" onClick={() => setPanel('whatsapp')} />
         {data ? data.categories.map((item) => (
           <SwitchRow key={item.key} icon={CATEGORY_ICONS[item.key]} label={item.label} text={item.text}
             checked={values[item.key] ?? true} onChange={(value) => setValues((current) => ({ ...current, [item.key]: value }))} />
