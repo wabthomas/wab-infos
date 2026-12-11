@@ -44,7 +44,7 @@ interface MatchedCollaborator {
 }
 
 async function findCollaboratorByPhoneDigits(digits: string): Promise<{ ok: true; match: MatchedCollaborator } | { ok: false; error: string }> {
-  // Accepte également en base une fiche historique saisie sans +243 (ex. 0991850610 -> 243991850610)
+  // Accepte également en base une fiche historique saisie sans +243 (ex. 0991234567 -> 243991234567)
   const localRdcDigits = digits.startsWith('243') && digits.length >= 11 ? `0${digits.slice(3)}` : '';
   const result = await db().query<{ collaborator_id: string; account_id: number; account_email: string; stored_phone: string }>(
     `SELECT c.id AS collaborator_id, l.account_id, lower(l.account_email) AS account_email, p.phone AS stored_phone
@@ -82,7 +82,7 @@ export async function requestWhatsAppLoginCode(
 ): Promise<{ ok: true; maskedPhone: string; expiresInSeconds: number } | { ok: false; status: number; error: string }> {
   const digits = resolveLoginPhoneDigits(rawPhone);
   if (!digits) {
-    return { ok: false, status: 400, error: 'Saisissez un numéro WhatsApp valide (ex. +243 991 850 610 ou 0991850610).' };
+    return { ok: false, status: 400, error: 'Saisissez un numéro WhatsApp valide (ex. +243991234567 ou 0991234567).' };
   }
 
   const lookup = await findCollaboratorByPhoneDigits(digits);

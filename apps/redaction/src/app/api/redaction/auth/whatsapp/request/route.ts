@@ -35,7 +35,7 @@ export async function POST(request: Request) {
     const digits = resolveLoginPhoneDigits(rawPhone);
     if (!digits) {
       return NextResponse.json(
-        { error: 'Saisissez un numéro WhatsApp valide (ex. +243 991 850 610 ou 0991850610).' },
+        { error: 'Saisissez un numéro WhatsApp valide (ex. +243991234567 ou 0991234567).' },
         { status: 400 },
       );
     }

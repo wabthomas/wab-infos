@@ -123,19 +123,19 @@ test('les modèles déclarés couvrent exactement les accents utilisés', () => 
 });
 
 test('les notifications WhatsApp sont actives par défaut si numéro international valide et pas de refus', () => {
-  assert.equal(whatsAppEnabledForRow({ consented: null, version: null, consentedAt: null, number: '+243991850610' }), true);
-  assert.equal(whatsAppEnabledForRow({ consented: false, version: WHATSAPP_CONSENT_VERSION, consentedAt: null, number: '+243991850610' }), false);
-  assert.equal(whatsAppEnabledForRow({ consented: null, version: null, consentedAt: null, number: '0991850610' }), false);
+  assert.equal(whatsAppEnabledForRow({ consented: null, version: null, consentedAt: null, number: '+243991234567' }), true);
+  assert.equal(whatsAppEnabledForRow({ consented: false, version: WHATSAPP_CONSENT_VERSION, consentedAt: null, number: '+243991234567' }), false);
+  assert.equal(whatsAppEnabledForRow({ consented: null, version: null, consentedAt: null, number: '0991234567' }), false);
   assert.equal(whatsAppEnabledForRow({ consented: null, version: null, consentedAt: null, number: null }), false);
-  assert.equal(whatsAppEnabledForRow({ consented: true, version: WHATSAPP_CONSENT_VERSION, consentedAt: '2026-12-01T08:00:00.000Z', number: '+243991850610' }), true);
+  assert.equal(whatsAppEnabledForRow({ consented: true, version: WHATSAPP_CONSENT_VERSION, consentedAt: '2026-12-01T08:00:00.000Z', number: '+243991234567' }), true);
 });
 
 test('formatInternationalPhoneInput normalise les numéros locaux RDC 0... en +243...', () => {
-  assert.equal(formatInternationalPhoneInput('0991850610'), '+243991850610');
+  assert.equal(formatInternationalPhoneInput('0991234567'), '+243991234567');
   assert.equal(formatInternationalPhoneInput('081 234 56 78'), '+243812345678');
-  assert.equal(formatInternationalPhoneInput('00243 991 850 610'), '+243991850610');
-  assert.equal(formatInternationalPhoneInput('243991850610'), '+243991850610');
-  assert.equal(formatInternationalPhoneInput('+243991850610'), '+243991850610');
+  assert.equal(formatInternationalPhoneInput('00243 991 234 567'), '+243991234567');
+  assert.equal(formatInternationalPhoneInput('243991234567'), '+243991234567');
+  assert.equal(formatInternationalPhoneInput('+243991234567'), '+243991234567');
   assert.equal(formatInternationalPhoneInput('12345'), null);
   assert.equal(formatInternationalPhoneInput(''), null);
   assert.equal(WHATSAPP_AUTH_TEMPLATE_KEY, 'wab_rh_code_connexion');
@@ -169,12 +169,12 @@ test('migration SQL WhatsApp OTP & modification téléphone admin', async () => 
     );
     await db.query(
       `INSERT INTO redaction_rh.whatsapp_login_codes (id,collaborator_id,account_id,account_email,phone_digits,code_hash,expires_at)
-       VALUES ('11111111-1111-4111-8111-111111111111',$1,42,'a@wab-infos.com','243991850610','abc',now()+interval '10 minutes')`,
+       VALUES ('11111111-1111-4111-8111-111111111111',$1,42,'a@wab-infos.com','243991234567','abc',now()+interval '10 minutes')`,
       [person],
     );
     const res = await db.query(`SELECT account_id, phone_digits, attempts FROM redaction_rh.whatsapp_login_codes WHERE collaborator_id=$1`, [person]);
     assert.equal(res.rows[0].account_id, 42);
-    assert.equal(res.rows[0].phone_digits, '243991850610');
+    assert.equal(res.rows[0].phone_digits, '243991234567');
     assert.equal(res.rows[0].attempts, 0);
   } finally {
     await db.close();

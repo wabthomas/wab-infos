@@ -167,7 +167,7 @@ export function IdentityAdmin({ personId, personName }: { personId: string; pers
                 type="tel"
                 maxLength={40}
                 value={phone}
-                placeholder="+243 991 850 610"
+                placeholder="+243991234567"
                 onChange={(e) => setPhone(e.target.value)}
                 className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
               />

@@ -572,7 +572,7 @@ export function RedactionLoginForm() {
                       value={waPhone}
                       onChange={(e) => setWaPhone(e.target.value)}
                       className="h-12 w-full rounded-xl border border-border bg-background pl-10 pr-4 text-base outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/15"
-                      placeholder="+243 991 850 610"
+                      placeholder="+243991234567"
                     />
                   </div>
                   <p className="text-xs text-muted-foreground">

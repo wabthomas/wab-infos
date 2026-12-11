@@ -36,7 +36,7 @@ function parsePhoneField(raw: unknown): { ok: true; value: string } | { ok: fals
   }
   const intl = formatInternationalPhoneInput(trimmed);
   if (!intl) {
-    return { ok: false, error: 'Format invalide. Utilisez un indicatif international (ex. +243 991 850 610 ou 0991850610).' };
+    return { ok: false, error: 'Format invalide. Utilisez un indicatif international (ex. +243991234567 ou 0991234567).' };
   }
   return { ok: true, value: intl };
 }
