@@ -2,6 +2,7 @@ import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
 import { getMyCollaborator, db } from '@/lib/redaction/rh/database';
 import { handleError, json, readBody, validOrigin } from '@/lib/redaction/rh/api';
 import { COUNTRIES, LANGUAGES, RDC_PROVINCES } from '@/lib/redaction/rh/geo';
+import { formatInternationalPhoneInput } from '@/lib/redaction/rh/whatsapp';
 
 export const dynamic = 'force-dynamic';
 const profileSelect = `to_char(p.birth_date,'YYYY-MM-DD') AS "birthDate", p.employee_number AS "employeeNumber", p.work_location AS "workLocation", p.contract_type AS "contractType", to_char(p.contract_end_date,'YYYY-MM-DD') AS "contractEndDate", p.phone, p.work_email AS "workEmail", p.address, p.country, p.province, p.city, p.emergency_contact AS "emergencyContact", p.specialty, p.languages, p.signature, CASE WHEN p.photo_bytes IS NULL THEN NULL ELSE 'data:' || p.photo_mime || ';base64,' || encode(p.photo_bytes,'base64') END AS photo, to_char(c.start_date,'YYYY-MM-DD') AS "startDate"`;
@@ -34,7 +35,12 @@ export async function PATCH(request: Request) {
     for (const key of personalKeys) {
       const value = input[key];
       if (typeof value !== 'string' || value.length > (key === 'address' ? 300 : key === 'workEmail' ? 320 : key === 'signature' ? 120 : key === 'languages' ? 300 : key === 'phone' ? 40 : ['country','province','city'].includes(key) ? 100 : 180) || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)) return json({ error: 'Vérifiez les champs de la fiche.' }, 400);
-      values.push(value.trim());
+      if (key === 'phone' && value.trim()) {
+        const intlPhone = formatInternationalPhoneInput(value);
+        values.push(intlPhone ?? value.trim());
+      } else {
+        values.push(value.trim());
+      }
     }
     if (values[1] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values[1])) return json({ error: 'Adresse e-mail invalide.' }, 400);
     const country = String(input.country).trim(), province = String(input.province).trim(), city = String(input.city).trim();

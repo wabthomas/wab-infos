@@ -2545,6 +2545,55 @@ export async function loginRedactionUser(
   throw new RedactionAuthError('Identifiants incorrects');
 }
 
+/**
+ * Émet une session Strapi Users & Permissions pour un compte RH déjà vérifié par OTP WhatsApp.
+ */
+export async function loginRedactionUserByAccount(
+  accountId: number,
+  email: string
+): Promise<{ jwt: string; user: RedactionUser }> {
+  const secret =
+    process.env.REVALIDATION_SECRET?.trim() || process.env.PUSH_SECRET?.trim() || '';
+  if (!secret) {
+    throw new RedactionAuthError('Service de connexion WhatsApp non configuré');
+  }
+
+  const res = await fetch(`${getStrapiUrl()}/auth/redaction-whatsapp-jwt`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-revalidation-secret': secret,
+    },
+    body: JSON.stringify({ accountId, email: email.trim().toLowerCase() }),
+    cache: 'no-store',
+  });
+
+  const data = (await res.json().catch(() => ({}))) as {
+    jwt?: string;
+    user?: { id: number; email?: string; username?: string };
+    error?: string;
+  };
+
+  if (!res.ok || !data.jwt || !data.user?.email) {
+    throw new RedactionAuthError(
+      data.error === 'Account unavailable'
+        ? 'Compte utilisateur introuvable ou bloqué dans le CMS'
+        : 'Impossible d’ouvrir la session après validation WhatsApp'
+    );
+  }
+
+  const resolvedUser = await resolveRedactionUserAfterAuth(
+    {
+      id: data.user.id,
+      email: data.user.email,
+      username: data.user.username || data.user.email.split('@')[0] || 'user',
+    },
+    data.jwt
+  );
+
+  return { jwt: data.jwt, user: resolvedUser };
+}
+
 function isGoogleEmailAllowed(email: string): boolean {
   const domains = (process.env.REDACTION_GOOGLE_ALLOWED_DOMAINS || '')
     .split(',')

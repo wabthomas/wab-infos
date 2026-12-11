@@ -5,7 +5,7 @@ import { AlertTriangle, CheckCircle2, CircleDashed, ExternalLink, KeyRound, Load
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { readApiJsonResponse } from '@/lib/redaction/api-response';
 import { useToast } from '@/components/ui/toast';
-import { WHATSAPP_TEMPLATES } from '@/lib/redaction/rh/whatsapp';
+import { WHATSAPP_AUTH_TEMPLATE, WHATSAPP_TEMPLATES } from '@/lib/redaction/rh/whatsapp';
 
 type WhatsAppSettings = {
   enabled: boolean;
@@ -214,7 +214,7 @@ export function RhWhatsAppSettings() {
       {templatesError && <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">{templatesError}</p>}
 
       <ul className="mt-2 grid gap-1 text-xs sm:grid-cols-2">
-        {WHATSAPP_TEMPLATES.map((template) => {
+        {[...WHATSAPP_TEMPLATES, { key: WHATSAPP_AUTH_TEMPLATE.key, label: WHATSAPP_AUTH_TEMPLATE.label }].map((template) => {
           const status = statusFor(template.key);
           return <li key={template.key} className="flex items-center justify-between gap-2 rounded bg-muted/40 px-2 py-1">
             <span className="font-mono">{template.key}</span>
@@ -222,6 +222,9 @@ export function RhWhatsAppSettings() {
           </li>;
         })}
       </ul>
+      <p className="mt-2 rounded bg-muted/40 px-2.5 py-2 text-[11px] leading-5 text-muted-foreground">
+        Modèle OTP de connexion (<span className="font-mono font-semibold text-foreground">{WHATSAPP_AUTH_TEMPLATE.key}</span>, langue <span className="font-semibold">{settings.templateLanguage}</span>, catégorie <span className="font-semibold">UTILITY</span> ou <span className="font-semibold">AUTHENTICATION</span>, 1 variable <span className="font-mono">{'{{1}}'}</span> = code à 6 chiffres) : <span className="italic">{WHATSAPP_AUTH_TEMPLATE.body}</span>
+      </p>
       <p className="mt-1 text-xs text-muted-foreground">Langue <span className="font-semibold">{settings.templateLanguage}</span>, catégorie Utility, aucun motif ni coordonnée dans le corps. La vérification lit l’état réel chez Meta ; elle ne crée pas les modèles.</p>
     </div>
 
@@ -231,7 +234,7 @@ export function RhWhatsAppSettings() {
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
         <input type="tel" value={testTo} placeholder="+243 81 234 5678" onChange={(event) => setTestTo(event.target.value)} className="min-h-10 rounded-lg border border-border bg-background px-3 py-2 text-sm" autoComplete="tel" />
         <select value={testTemplate} onChange={(event) => setTestTemplate(event.target.value)} className={inputClass.replace('mt-1 block w-full', 'block w-full')}>
-          {WHATSAPP_TEMPLATES.map((template) => <option key={template.key} value={template.key}>{template.key}</option>)}
+          {[...WHATSAPP_TEMPLATES, { key: WHATSAPP_AUTH_TEMPLATE.key }].map((template) => <option key={template.key} value={template.key}>{template.key}</option>)}
         </select>
       </div>
       <button type="button" onClick={() => void test()} disabled={testing || !testTo.trim() || !settings.tokenSet} className="mt-2 inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-semibold disabled:opacity-50">{testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}Envoyer le test</button>

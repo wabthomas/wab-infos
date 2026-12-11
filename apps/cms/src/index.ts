@@ -157,7 +157,7 @@ type KoaCtx = {
   body: unknown;
   status: number;
   response: { get: (k: string) => string };
-  request?: { headers?: Record<string, string | string[] | undefined> };
+  request?: { headers?: Record<string, string | string[] | undefined>; body?: unknown };
 };
 
 function readInternalSecret(ctx: KoaCtx): string {
@@ -458,6 +458,52 @@ export default {
 
           ctx.set('Cache-Control', 'no-store');
           ctx.body = { adminPanelRoles, usersPermissionsRole };
+        },
+        config: { auth: false },
+      },
+      {
+        method: 'POST',
+        path: '/auth/redaction-whatsapp-jwt',
+        handler: async (ctx: KoaCtx) => {
+          const expected = process.env.REVALIDATION_SECRET?.trim() || '';
+          const provided = readInternalSecret(ctx);
+          if (!expected || provided !== expected) {
+            ctx.status = 403;
+            ctx.body = { error: 'Forbidden' };
+            return;
+          }
+
+          const body = (ctx.request?.body && typeof ctx.request.body === 'object'
+            ? ctx.request.body
+            : {}) as Record<string, unknown>;
+          const accountId = Number(body.accountId);
+          const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+          if (!Number.isSafeInteger(accountId) || accountId < 1 || !email) {
+            ctx.status = 400;
+            ctx.body = { error: 'accountId and email required' };
+            return;
+          }
+
+          const upUser = (await strapi.db.query('plugin::users-permissions.user').findOne({
+            where: { id: accountId },
+          })) as { id: number; email?: string; username?: string; blocked?: boolean } | null;
+
+          if (!upUser || upUser.blocked || (upUser.email || '').toLowerCase() !== email) {
+            ctx.status = 403;
+            ctx.body = { error: 'Account unavailable' };
+            return;
+          }
+
+          const jwt = strapi.plugin('users-permissions').service('jwt').issue({ id: upUser.id });
+          ctx.set('Cache-Control', 'no-store');
+          ctx.body = {
+            jwt,
+            user: {
+              id: upUser.id,
+              email: upUser.email,
+              username: upUser.username || email.split('@')[0] || 'user',
+            },
+          };
         },
         config: { auth: false },
       },

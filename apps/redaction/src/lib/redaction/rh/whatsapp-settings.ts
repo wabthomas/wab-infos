@@ -1,6 +1,11 @@
 import 'server-only';
 import { db } from './database';
-import { WHATSAPP_TEMPLATES, normalizeWhatsAppNumber, type WhatsAppTemplateContent } from './whatsapp';
+import {
+  WHATSAPP_AUTH_TEMPLATE_KEY,
+  WHATSAPP_TEMPLATES,
+  normalizeWhatsAppNumber,
+  type WhatsAppTemplateContent,
+} from './whatsapp';
 
 export interface WhatsAppSettingsView {
   enabled: boolean;
@@ -277,6 +282,12 @@ export async function sendWhatsAppTest(to: string, templateKey: string): Promise
   if (!settings) return { ok: false, error: 'Enregistrez d’abord le compte WhatsApp.' };
   const number = normalizeWhatsAppNumber(to);
   if (!number) return { ok: false, error: 'Numéro international invalide (exemple +243 81 234 5678).' };
+  if (templateKey === WHATSAPP_AUTH_TEMPLATE_KEY) {
+    const authRes = await sendWhatsAppLoginOtp(number, '123456');
+    return authRes.ok
+      ? { ok: true, templateKey: WHATSAPP_AUTH_TEMPLATE_KEY }
+      : { ok: false, error: authRes.error || 'Envoi refusé par Meta.', templateKey: WHATSAPP_AUTH_TEMPLATE_KEY };
+  }
   const entry = WHATSAPP_TEMPLATES.find((template) => template.key === templateKey);
   if (!entry) return { ok: false, error: 'Modèle inconnu.' };
   const content: WhatsAppTemplateContent = {
@@ -301,6 +312,71 @@ export async function sendWhatsAppTest(to: string, templateKey: string): Promise
     return { ok: false, error, templateKey: entry.key };
   }
   return { ok: true, templateKey: entry.key };
+}
+
+export async function sendWhatsAppLoginOtp(to: string, code: string): Promise<WhatsAppSendResult & { missingTemplate?: boolean }> {
+  const settings = await resolveWhatsAppSettings();
+  if (!settings || !settings.enabled) return { ok: false, skipped: 'disabled', status: null, error: 'L’envoi WhatsApp n’est pas activé sur la plateforme.' };
+  const number = normalizeWhatsAppNumber(to);
+  if (!number) return { ok: false, skipped: 'invalid-number', status: null, error: 'Numéro WhatsApp invalide.' };
+
+  const basePayload = {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to: number,
+    type: 'template',
+    template: {
+      name: WHATSAPP_AUTH_TEMPLATE_KEY,
+      language: { code: settings.templateLanguage || 'fr' },
+      components: [{ type: 'body', parameters: [{ type: 'text', text: code }] }],
+    },
+  };
+
+  try {
+    let response = await fetch(`${metaBaseUrl()}/${settings.graphVersion}/${settings.phoneNumberId}/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${settings.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(basePayload),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (response.ok) return { ok: true, status: response.status };
+
+    let detail = await response.text().catch(() => '');
+    // Certains modèles Meta de catégorie AUTHENTICATION exigent aussi le paramètre du bouton Copier le code (index 0).
+    if (response.status === 400 && (detail.includes('132000') || detail.includes('button'))) {
+      const withButtonPayload = {
+        ...basePayload,
+        template: {
+          ...basePayload.template,
+          components: [
+            ...basePayload.template.components,
+            { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: code }] },
+          ],
+        },
+      };
+      response = await fetch(`${metaBaseUrl()}/${settings.graphVersion}/${settings.phoneNumberId}/messages`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${settings.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(withButtonPayload),
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (response.ok) return { ok: true, status: response.status };
+      detail = await response.text().catch(() => '');
+    }
+
+    const missingTemplate = response.status === 404 || detail.includes('132001');
+    return {
+      ok: false,
+      rejected: response.status === 400 || response.status === 403 || response.status === 404,
+      missingTemplate,
+      status: response.status,
+      error: missingTemplate
+        ? `Le modèle « ${WHATSAPP_AUTH_TEMPLATE_KEY} » n’est pas encore approuvé chez Meta (${settings.templateLanguage || 'fr'}).`
+        : `Meta ${response.status}: ${detail.slice(0, 300)}`,
+    };
+  } catch (error) {
+    return { ok: false, status: null, error: error instanceof Error ? error.name : 'réseau indisponible' };
+  }
 }
 
 export async function deliverWhatsApp(content: WhatsAppTemplateContent, to: string): Promise<WhatsAppSendResult> {

@@ -72,6 +72,16 @@ export const WHATSAPP_TEMPLATES: readonly WhatsAppTemplate[] = [
   template('nouveau_message', 'Bonjour {{1}}, vous avez reçu un nouveau message du service RH. Ouvrez le Chat RH pour le lire.'),
 ];
 
+export const WHATSAPP_AUTH_TEMPLATE_KEY = 'wab_rh_code_connexion';
+
+export const WHATSAPP_AUTH_TEMPLATE = {
+  key: WHATSAPP_AUTH_TEMPLATE_KEY,
+  label: 'Code de connexion WhatsApp',
+  language: WHATSAPP_TEMPLATE_LANGUAGE,
+  category: 'UTILITY / AUTHENTICATION',
+  body: 'Votre code de connexion Wab-infos Rédaction est *{{1}}*. Ce code est valable 10 minutes. Ne le partagez avec personne.',
+} as const;
+
 export interface WhatsAppTemplateContent {
   key: string;
   event: WhatsAppEvent;
@@ -126,6 +136,35 @@ export function normalizeWhatsAppNumber(raw: string | null | undefined): string 
   if (!/^\d{8,15}$/.test(digits)) return null;
   if (digits.startsWith('0')) return null;
   return digits;
+}
+
+/**
+ * Convertit un numéro saisi (local RDC 09xxxxxxxx / 08xxxxxxxx, 00243..., 243..., ou +...)
+ * vers un numéro international `+...` normalisé. Retourne null si le format est invalide.
+ */
+export function formatInternationalPhoneInput(
+  raw: string | null | undefined,
+  defaultCountryCode = '243',
+): string | null {
+  if (typeof raw !== 'string') return null;
+  let cleaned = raw.trim().replace(/[\s.\-()\u00a0]/g, '');
+  if (!cleaned) return null;
+  if (cleaned.startsWith('00')) {
+    cleaned = `+${cleaned.slice(2)}`;
+  }
+  const hasPlus = cleaned.startsWith('+');
+  const digits = hasPlus ? cleaned.slice(1) : cleaned;
+  if (!/^\d{8,15}$/.test(digits)) return null;
+  if (hasPlus) {
+    return digits.startsWith('0') ? null : `+${digits}`;
+  }
+  if (digits.startsWith('0')) {
+    const national = digits.slice(1);
+    if (!/^[1-9]\d{7,11}$/.test(national)) return null;
+    const intl = `${defaultCountryCode}${national}`;
+    return intl.length <= 15 ? `+${intl}` : null;
+  }
+  return `+${digits}`;
 }
 
 export function formatWhatsAppNumber(digits: string): string {

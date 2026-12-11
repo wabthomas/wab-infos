@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
 
 const {
   WHATSAPP_EVENTS, WHATSAPP_EVENT_INFO, WHATSAPP_CONSENT_TEXT, WHATSAPP_CONSENT_VERSION, WHATSAPP_TEMPLATES,
-  normalizeWhatsAppNumber, formatWhatsAppNumber, maskWhatsAppNumber, formatWhatsAppAmount,
+  WHATSAPP_AUTH_TEMPLATE, WHATSAPP_AUTH_TEMPLATE_KEY,
+  normalizeWhatsAppNumber, formatInternationalPhoneInput, formatWhatsAppNumber, maskWhatsAppNumber, formatWhatsAppAmount,
   whatsAppOptInFromRow, whatsAppCanSend, whatsAppEnabledForRow, whatsAppTemplateFor, whatsAppEventUrl, whatsAppCategory,
   whatsAppEventForNotification,
 } = await import('../apps/redaction/src/lib/redaction/rh/whatsapp.ts');
@@ -127,6 +130,18 @@ test('les notifications WhatsApp sont actives par défaut si numéro internation
   assert.equal(whatsAppEnabledForRow({ consented: true, version: WHATSAPP_CONSENT_VERSION, consentedAt: '2026-12-01T08:00:00.000Z', number: '+243991850610' }), true);
 });
 
+test('formatInternationalPhoneInput normalise les numéros locaux RDC 0... en +243...', () => {
+  assert.equal(formatInternationalPhoneInput('0991850610'), '+243991850610');
+  assert.equal(formatInternationalPhoneInput('081 234 56 78'), '+243812345678');
+  assert.equal(formatInternationalPhoneInput('00243 991 850 610'), '+243991850610');
+  assert.equal(formatInternationalPhoneInput('243991850610'), '+243991850610');
+  assert.equal(formatInternationalPhoneInput('+243991850610'), '+243991850610');
+  assert.equal(formatInternationalPhoneInput('12345'), null);
+  assert.equal(formatInternationalPhoneInput(''), null);
+  assert.equal(WHATSAPP_AUTH_TEMPLATE_KEY, 'wab_rh_code_connexion');
+  assert.match(WHATSAPP_AUTH_TEMPLATE.body, /\{\{1\}\}/);
+});
+
 test('les réglages refusent un identifiant ou un jeton mal formé', () => {
   assert.equal(validateWhatsAppSettings(null), null);
   assert.equal(validateWhatsAppSettings({ phoneNumberId: 'abc' }), null);
@@ -139,4 +154,39 @@ test('les réglages refusent un identifiant ou un jeton mal formé', () => {
   const withAccount = validateWhatsAppSettings({ settings: { phoneNumberId: '123456789', businessAccountId: '987654321', token: 'jeton-factice' } });
   assert.equal(withAccount.businessAccountId, '987654321');
   assert.equal(withAccount.token, 'jeton-factice');
+});
+
+test('migration SQL WhatsApp OTP & modification téléphone admin', async () => {
+  const read = (p) => readFile(new URL(p, import.meta.url), 'utf8');
+  const db = new PGlite();
+  try {
+    await db.exec(await read('../docs/sql/rh-initial.sql'));
+    await db.exec(await read('../docs/sql/rh-whatsapp-login-otp.sql'));
+    const person = '01234567-89ab-cdef-0123-456789abcdef';
+    await db.query(
+      `INSERT INTO redaction_rh.collaborators (id,first_name,last_name,job_title,team,contract_status) VALUES ($1,'A','B','Journaliste','Rédaction','Salarié')`,
+      [person],
+    );
+    await db.query(
+      `INSERT INTO redaction_rh.whatsapp_login_codes (id,collaborator_id,account_id,account_email,phone_digits,code_hash,expires_at)
+       VALUES ('11111111-1111-4111-8111-111111111111',$1,42,'a@wab-infos.com','243991850610','abc',now()+interval '10 minutes')`,
+      [person],
+    );
+    const res = await db.query(`SELECT account_id, phone_digits, attempts FROM redaction_rh.whatsapp_login_codes WHERE collaborator_id=$1`, [person]);
+    assert.equal(res.rows[0].account_id, 42);
+    assert.equal(res.rows[0].phone_digits, '243991850610');
+    assert.equal(res.rows[0].attempts, 0);
+  } finally {
+    await db.close();
+  }
+
+  const [identityAdmin, waSettingsUi, loginForm] = await Promise.all([
+    read('../apps/redaction/src/components/redaction/rh/identity-admin.tsx'),
+    read('../apps/redaction/src/components/redaction/rh/rh-whatsapp-settings.tsx'),
+    read('../apps/redaction/src/components/redaction/redaction-login-form.tsx'),
+  ]);
+  assert.match(identityAdmin, /Enregistrer le téléphone/);
+  assert.match(waSettingsUi, /WHATSAPP_AUTH_TEMPLATE/);
+  assert.match(loginForm, /Recevoir le code sur WhatsApp/);
+  assert.match(loginForm, /\/api\/redaction\/auth\/whatsapp\/verify/);
 });
