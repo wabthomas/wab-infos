@@ -243,10 +243,14 @@ export function isNonFinancialSasPayPing(rawBody: string): boolean {
 function extractObject(payload: unknown): Record<string, unknown> {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return {};
   const obj = payload as Record<string, unknown>;
+  let merged = obj;
   if (obj.data && typeof obj.data === 'object' && !Array.isArray(obj.data)) {
-    return { ...obj, ...(obj.data as Record<string, unknown>) };
+    merged = { ...merged, ...(obj.data as Record<string, unknown>) };
   }
-  return obj;
+  if (obj.error && typeof obj.error === 'object' && !Array.isArray(obj.error)) {
+    merged = { ...merged, ...(obj.error as Record<string, unknown>) };
+  }
+  return merged;
 }
 
 function extractErrorCode(obj: Record<string, unknown>): string | null {
@@ -278,23 +282,33 @@ function flattenValidationErrors(value: unknown, prefix = ''): string[] {
 
 function formatSasPayError(httpStatus: number, obj: Record<string, unknown>, fallback: string): string {
   const code = extractErrorCode(obj);
-  const rawMessage = typeof obj.message === 'string' ? obj.message.trim() : typeof obj.detail === 'string' ? obj.detail.trim() : '';
-  if (code === 'ip_not_whitelisted' || httpStatus === 403) {
-    return 'IP serveur non autorisée dans SasPay (ajoutez l’IP du serveur dans le tableau de bord SasPay).';
+  const rawMessage =
+    typeof obj.message === 'string'
+      ? obj.message.trim()
+      : typeof obj.detail === 'string'
+        ? obj.detail.trim()
+        : typeof obj.error === 'string'
+          ? obj.error.trim()
+          : '';
+  if (code === 'ip_not_whitelisted' || /ip.*whitelist|whitelist.*ip/i.test(rawMessage)) {
+    return rawMessage || 'IP serveur non autorisée dans SasPay (ajoutez l’IP du serveur dans le tableau de bord SasPay).';
+  }
+  if (code === 'payout_not_enabled') {
+    return rawMessage || 'Les payouts ne sont pas encore activés sur votre compte marchand SasPay.';
   }
   if (code === 'currency_country_mismatch') {
     return 'Devise incompatible avec la RDC sur SasPay (CDF requis).';
   }
-  if (code === 'insufficient_balance' || /insufficient/i.test(rawMessage)) {
+  if (code === 'insufficient_balance' || /insufficient.*balance|solde.*insuffisant/i.test(rawMessage)) {
     return 'Solde marchand SasPay insuffisant pour effectuer ce décaissement.';
   }
   if (httpStatus === 401) {
     return 'Clé API SasPay invalide ou sans autorisation PAYOUT.';
   }
-  if (rawMessage) return rawMessage;
+  if (rawMessage) return code ? `${rawMessage} (${code})` : rawMessage;
   const fieldErrors = flattenValidationErrors(obj);
   if (fieldErrors.length > 0) return `SasPay (${httpStatus}) : ${fieldErrors.slice(0, 3).join(' · ')}`;
-  return fallback;
+  return code ? `${fallback} (${code})` : fallback;
 }
 
 export async function initializeSasPayPayout(

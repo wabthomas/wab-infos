@@ -208,6 +208,27 @@ test('SasPay : payload /payouts/initialize/ conforme OpenAPI (method, customer, 
     assert.equal(res.httpStatus, 400);
     assert.match(res.error ?? '', /method: Champ requis/);
     assert.match(res.error ?? '', /recipient\.msisdn: Format invalide/);
+
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ code: 'payout_not_enabled', message: 'Payouts désactivés pour ce marchand' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    const res403 = await initializeSasPayPayout(
+      { mode: 'live', secretKey: 'sk_live_123' },
+      {
+        idempotencyKey: '00000000-0000-4000-8000-000000000002',
+        amountMinorCdf: BigInt(474000),
+        network: 'airtel_cd',
+        msisdn: '+243991800000',
+        firstName: 'Thomas',
+        lastName: 'Zawadi',
+        description: 'Retrait RH',
+      }
+    );
+    assert.equal(res403.httpStatus, 403);
+    assert.equal(res403.errorCode, 'payout_not_enabled');
+    assert.match(res403.error ?? '', /Payouts désactivés/);
   } finally {
     globalThis.fetch = originalFetch;
   }
