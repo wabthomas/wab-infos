@@ -268,13 +268,13 @@ export function MyWithdrawals({
     setBusy(true);
     setError('');
     setMessage('');
-    let stepTimer: number | null = null;
     const isAutoAttempt =
       methodName === 'POST' &&
       method === 'mobile_money' &&
       Boolean(payoutPolicy?.autoPayoutEnabled) &&
       (currency === 'CDF' || Boolean(payoutPolicy?.allowUsdToCdf));
 
+    const startedAt = Date.now();
     if (methodName === 'POST') {
       const formattedDraft = parsedDraftMinor ? formatMinorUnits(parsedDraftMinor, currency) : amount;
       setRequestOpen(false);
@@ -285,22 +285,23 @@ export function MyWithdrawals({
         convertedLabel: convertedCdfPreview,
         withdrawal: null,
       });
-      if (isAutoAttempt) {
-        stepTimer = window.setTimeout(() => {
-          setPopupFlow((current) => (current && current.phase === 'preparing' ? { ...current, phase: 'sending' } : current));
-        }, 650);
-      }
     }
 
     try {
-      const response = await fetchRedaction(endpoint, {
+      const responsePromise = fetchRedaction(endpoint, {
         method: methodName,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Opération impossible.');
-      if (methodName === 'POST') {
+
+      if (methodName === 'POST' && isAutoAttempt) {
+        const waitMs = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+        const [response] = await Promise.all([responsePromise, waitMs(750)]);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Opération impossible.');
+        setPopupFlow((current) => (current ? { ...current, phase: 'sending' } : current));
+        const elapsed = Date.now() - startedAt;
+        if (elapsed < 1500) await waitMs(1500 - elapsed);
         key.current = null;
         setAmount('');
         const created = data.withdrawal as Withdrawal;
@@ -313,14 +314,38 @@ export function MyWithdrawals({
                 ? 'failed'
                 : 'pending_review';
         setPopupFlow((current) => ({
-          isAuto: current?.isAuto ?? isAutoAttempt,
+          isAuto: true,
           phase: nextPhase,
           amountLabel: formatMinorUnits(BigInt(created.amountMinor), created.currency),
           convertedLabel: current?.convertedLabel ?? null,
           withdrawal: created,
         }));
       } else {
-        setMessage('Demande annulée.');
+        const response = await responsePromise;
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Opération impossible.');
+        if (methodName === 'POST') {
+          key.current = null;
+          setAmount('');
+          const created = data.withdrawal as Withdrawal;
+          const nextPhase: 'paid' | 'processing' | 'pending_review' | 'failed' =
+            created.status === 'paid'
+              ? 'paid'
+              : created.status === 'processing'
+                ? 'processing'
+                : created.status === 'rejected'
+                  ? 'failed'
+                  : 'pending_review';
+          setPopupFlow((current) => ({
+            isAuto: false,
+            phase: nextPhase,
+            amountLabel: formatMinorUnits(BigInt(created.amountMinor), created.currency),
+            convertedLabel: current?.convertedLabel ?? null,
+            withdrawal: created,
+          }));
+        } else {
+          setMessage('Demande annulée.');
+        }
       }
       setReload((n) => n + 1);
     } catch (e) {
@@ -330,7 +355,6 @@ export function MyWithdrawals({
       }
       setError(e instanceof Error ? e.message : 'Opération impossible.');
     } finally {
-      if (stepTimer !== null) window.clearTimeout(stepTimer);
       setBusy(false);
     }
   }

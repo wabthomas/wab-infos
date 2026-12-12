@@ -355,12 +355,20 @@ export function RhSasPaySettings() {
           </button>
           {balanceCheck && (
             balanceCheck.ok ? (
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                <CheckCircle2 className="h-4 w-4" />
-                {balanceCheck.balances.length
-                  ? balanceCheck.balances.map((b) => `${b.country || 'Wallet'}: ${b.availableAmount} ${b.currency}${b.isFrozen ? ' (gelé)' : ''}`).join(' · ')
-                  : 'Connexion OK (aucun solde remonté)'}
-              </span>
+              <div className="space-y-1">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                  <CheckCircle2 className="h-4 w-4" />
+                  {balanceCheck.balances.length
+                    ? balanceCheck.balances.map((b) => `${b.country || 'Wallet'}: ${b.availableAmount} ${b.currency}${b.isFrozen ? ' (gelé)' : ''}`).join(' · ')
+                    : 'Connexion OK (aucun solde remonté)'}
+                </span>
+                {balanceCheck.balances.some((b) => b.country === 'CD' && Number(b.availableAmount) <= 0) &&
+                  balanceCheck.balances.some((b) => b.country !== 'CD' && Number(b.availableAmount) > 0) && (
+                    <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                      Les retraits RDC débitent le wallet <strong>CD (CDF)</strong>. Transférez vos fonds vers le wallet <strong>CD</strong> depuis SasPay → Wallet → Transferts interwallet.
+                    </p>
+                  )}
+              </div>
             ) : (
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-700 dark:text-red-300">
                 <AlertTriangle className="h-4 w-4" /> {balanceCheck.error}

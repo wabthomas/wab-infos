@@ -7,6 +7,7 @@ import {
   computeProRataQuotasCdf,
   convertCdfCapToCurrencyMinor,
   convertToCdfMinor,
+  fetchSasPayMerchantBalances,
   formatMinorToDecimalString,
   initializeSasPayPayout,
   isNonFinancialSasPayPing,
@@ -207,6 +208,38 @@ test('SasPay : payload /payouts/initialize/ conforme OpenAPI (method, customer, 
     assert.equal(res.httpStatus, 400);
     assert.match(res.error ?? '', /method: Champ requis/);
     assert.match(res.error ?? '', /recipient\.msisdn: Format invalide/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('SasPay : fetchSasPayMerchantBalances lit data.results paginé et remonte CD + soldes > 0', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (url) => {
+      assert.match(String(url), /page_size=100/);
+      return new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            count: 29,
+            results: [
+              { country: 'BJ', currency: 'XOF', available_amount: '0.00', pending_amount: '0.00', is_frozen: false },
+              { country: 'XC', currency: 'USD', available_amount: '5.00', pending_amount: '0.00', is_frozen: false },
+              { country: 'CD', currency: 'CDF', available_amount: '0.00', pending_amount: '0.00', is_frozen: false },
+            ],
+          },
+          code: 200,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    };
+    const res = await fetchSasPayMerchantBalances({ mode: 'live', secretKey: 'sk_live_test' });
+    assert.equal(res.ok, true);
+    assert.deepEqual(res.balances, [
+      { country: 'CD', currency: 'CDF', availableAmount: '0.00', pendingAmount: '0.00', isFrozen: false },
+      { country: 'XC', currency: 'USD', availableAmount: '5.00', pendingAmount: '0.00', isFrozen: false },
+    ]);
   } finally {
     globalThis.fetch = originalFetch;
   }

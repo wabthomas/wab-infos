@@ -439,7 +439,7 @@ export async function verifySasPayPayout(
 export async function fetchSasPayMerchantBalances(
   credentials: SasPayCredentials
 ): Promise<{ ok: boolean; balances: SasPayBalanceEntry[]; error?: string }> {
-  const url = `${saspayBaseUrl(credentials.mode)}/merchant-balances/`;
+  const url = `${saspayBaseUrl(credentials.mode)}/merchant-balances/?page_size=100`;
   try {
     const response = await fetch(url, {
       method: 'GET',
@@ -447,13 +447,20 @@ export async function fetchSasPayMerchantBalances(
       signal: AbortSignal.timeout(15_000),
     });
     const raw = (await response.json().catch(() => ({}))) as unknown;
+    const rawObj = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+    const nestedData =
+      rawObj?.data && typeof rawObj.data === 'object' && !Array.isArray(rawObj.data)
+        ? (rawObj.data as Record<string, unknown>)
+        : null;
     const list = Array.isArray(raw)
       ? raw
-      : raw && typeof raw === 'object' && Array.isArray((raw as { results?: unknown[]; data?: unknown[] }).results)
-        ? (raw as { results: unknown[] }).results
-        : raw && typeof raw === 'object' && Array.isArray((raw as { data?: unknown[] }).data)
-          ? (raw as { data: unknown[] }).data
-          : [];
+      : Array.isArray(nestedData?.results)
+        ? (nestedData.results as unknown[])
+        : Array.isArray(rawObj?.results)
+          ? (rawObj.results as unknown[])
+          : Array.isArray(rawObj?.data)
+            ? (rawObj.data as unknown[])
+            : [];
     if (!response.ok) {
       return {
         ok: false,
@@ -461,16 +468,19 @@ export async function fetchSasPayMerchantBalances(
         error: formatSasPayError(response.status, extractObject(raw), `SasPay a répondu ${response.status}.`),
       };
     }
-    const balances: SasPayBalanceEntry[] = list
+    const allBalances: SasPayBalanceEntry[] = list
       .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
       .map((item) => ({
         country: String(item.country ?? item.country_code ?? ''),
         currency: String(item.currency ?? ''),
-        availableAmount: String(item.available_amount ?? item.available ?? '0'),
-        pendingAmount: String(item.pending_amount ?? item.pending ?? '0'),
+        availableAmount: String(item.available_amount ?? item.available ?? '0.00'),
+        pendingAmount: String(item.pending_amount ?? item.pending ?? '0.00'),
         isFrozen: item.is_frozen === true,
       }));
-    return { ok: true, balances };
+    const balances = allBalances
+      .filter((b) => b.country === 'CD' || Number(b.availableAmount) > 0 || Number(b.pendingAmount) > 0)
+      .sort((a, b) => Number(b.country === 'CD') - Number(a.country === 'CD') || Number(b.availableAmount) - Number(a.availableAmount));
+    return { ok: true, balances: balances.length > 0 ? balances : allBalances.slice(0, 5) };
   } catch (error) {
     return {
       ok: false,
