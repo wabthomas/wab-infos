@@ -255,7 +255,7 @@ export async function attemptAutoSasPayPayout(withdrawalId: string): Promise<Sas
     return {
       ok: true,
       status: 'paid',
-      message: 'Retrait crédité automatiquement sur Mobile Money.',
+      message: 'Paiement Mobile Money crédité avec succès.',
       payoutId: init.payoutId,
       reference: init.reference,
     };
@@ -271,13 +271,14 @@ export async function attemptAutoSasPayPayout(withdrawalId: string): Promise<Sas
     return {
       ok: true,
       status: 'processing',
-      message: 'Paiement Mobile Money initié via SasPay, confirmation en attente.',
+      message: 'Paiement Mobile Money envoyé, confirmation en cours…',
       payoutId: init.payoutId,
       reference: init.reference,
     };
   }
 
-  // En cas de rejet immédiat, on remet en pending pour traitement manuel Finance sans perte de solde.
+  // En cas de rejet immédiat, on remet en pending pour traitement manuel Finance sans perte de solde,
+  // et sans exposer de détail technique au collaborateur.
   const rollbackClient = await db().connect();
   try {
     await rollbackClient.query('BEGIN');
@@ -303,7 +304,7 @@ export async function attemptAutoSasPayPayout(withdrawalId: string): Promise<Sas
   } finally {
     rollbackClient.release();
   }
-  return { ok: false, status: 'pending', message: init.error ?? 'Paiement automatique indisponible, demande transmise à la Finance.' };
+  return { ok: false, status: 'pending', message: 'Demande enregistrée et transmise à la Finance pour validation.' };
 }
 
 /** Paiement 1-clic (total ou partiel) déclenché par un responsable Finance. */
@@ -549,6 +550,26 @@ export async function syncSasPayPayout(withdrawalId: string, actorEmail: string)
     return { ok: false, status: 'approved', message: check.error ?? 'Paiement refusé par l’opérateur.' };
   }
   return { ok: true, status: 'processing', message: 'Toujours en attente de confirmation opérateur.', payoutId: check.payoutId };
+}
+
+/** Synchronise silencieusement les retraits en cours (`processing`) d'un collaborateur lors du suivi temps réel. */
+export async function syncCollaboratorProcessingWithdrawals(withdrawalIds: string[]): Promise<boolean> {
+  if (!withdrawalIds.length) return false;
+  const res = await db().query<{ id: string }>(
+    `SELECT id FROM redaction_rh.withdrawals
+     WHERE id = ANY($1::uuid[]) AND status='processing' AND payout_provider='saspay' AND provider_payout_id IS NOT NULL
+     LIMIT 3`,
+    [withdrawalIds]
+  );
+  if (!res.rowCount) return false;
+  let changed = false;
+  for (const row of res.rows) {
+    const outcome = await syncSasPayPayout(row.id, 'saspay-auto').catch(() => null);
+    if (outcome && outcome.status !== 'processing' && outcome.status !== 'error') {
+      changed = true;
+    }
+  }
+  return changed;
 }
 
 /** Traite un webhook SasPay signé (`X-Webhook-Signature`, `X-Webhook-Timestamp`). */

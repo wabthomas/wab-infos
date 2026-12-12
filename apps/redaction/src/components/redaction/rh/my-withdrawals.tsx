@@ -4,7 +4,7 @@ import { useRhNotice } from './use-rh-notice';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import { ArrowDownUp, Banknote, CheckCircle2, Clock3, Landmark, Loader2, PlusCircle, Smartphone, Wallet, WalletCards, X, Send } from 'lucide-react';
+import { AlertTriangle, ArrowDownUp, Banknote, Check, CheckCircle2, Clock3, Landmark, Loader2, PlusCircle, Send, Smartphone, Wallet, WalletCards, X } from 'lucide-react';
 import { MyPaymentHistory } from './my-payment-history';
 import { BalanceHero } from './balance-hero';
 import { fetchRedaction } from '@/lib/redaction/public-path';
@@ -93,7 +93,13 @@ export function MyWithdrawals({
   const [method, setMethod] = useState<WithdrawalMethod>('mobile_money');
   const [loading, setLoading] = useState(true);
   const [requestOpen, setRequestOpen] = useState(false);
-  const [submitted, setSubmitted] = useState<Withdrawal | null>(null);
+  const [popupFlow, setPopupFlow] = useState<{
+    isAuto: boolean;
+    phase: 'preparing' | 'sending' | 'processing' | 'paid' | 'pending_review' | 'failed';
+    amountLabel: string;
+    convertedLabel: string | null;
+    withdrawal: Withdrawal | null;
+  } | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
@@ -110,13 +116,15 @@ export function MyWithdrawals({
   const { keyboardInset } = useEditorKeyboardInset();
   const [viewport, setViewport] = useState({ top: '0px', height: '100dvh' });
   useEffect(() => setMounted(true), []);
+  const popupOpen = Boolean(popupFlow);
+  const canClosePopup = !popupFlow || Boolean(popupFlow.withdrawal);
   useEffect(() => {
-    if (!requestOpen && !submitted) return;
+    if (!requestOpen && !popupOpen) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const frame = requestAnimationFrame(() => (requestOpen ? closeRef.current : document.getElementById('withdrawal-success-close'))?.focus());
     const keydown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busyRef.current) { event.preventDefault(); setRequestOpen(false); setSubmitted(null); }
+      if (event.key === 'Escape' && !busyRef.current) { event.preventDefault(); setRequestOpen(false); setPopupFlow(null); }
       if (event.key !== 'Tab') return;
       const dialog = document.querySelector<HTMLElement>('#withdrawal-request-dialog, #withdrawal-success-dialog');
       const focusable = dialog?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled)');
@@ -128,9 +136,9 @@ export function MyWithdrawals({
     };
     window.addEventListener('keydown', keydown);
     return () => { cancelAnimationFrame(frame); window.removeEventListener('keydown', keydown); document.body.style.overflow = previous; requestAnimationFrame(() => triggerRef.current?.focus()); };
-  }, [requestOpen, submitted]);
+  }, [requestOpen, popupOpen]);
   useEffect(() => {
-    if (!requestOpen && !submitted) return;
+    if (!requestOpen && !popupOpen) return;
     const visual = window.visualViewport;
     if (!visual) return;
     const resize = () => {
@@ -152,7 +160,51 @@ export function MyWithdrawals({
     visual.addEventListener('resize', resize);
     visual.addEventListener('scroll', resize);
     return () => { visual.removeEventListener('resize', resize); visual.removeEventListener('scroll', resize); };
-  }, [requestOpen, submitted, keyboardInset]);
+  }, [requestOpen, popupOpen, keyboardInset]);
+
+  const processingWithdrawalId = popupFlow?.phase === 'processing' ? popupFlow.withdrawal?.id ?? null : null;
+  useEffect(() => {
+    if (!processingWithdrawalId) return;
+    let cancelled = false;
+    let attempts = 0;
+    const timer = window.setInterval(async () => {
+      attempts += 1;
+      if (attempts > 15 || cancelled) {
+        window.clearInterval(timer);
+        return;
+      }
+      try {
+        const response = await fetchRedaction(endpoint, { cache: 'no-store' });
+        if (!response.ok || cancelled) return;
+        const data = await response.json();
+        const list = (data.withdrawals ?? []) as Withdrawal[];
+        const updated = list.find((entry) => entry.id === processingWithdrawalId);
+        if (!updated) return;
+        if (updated.status !== 'processing') {
+          window.clearInterval(timer);
+          setBalances(data.balances ?? []);
+          setItems(list);
+          if (data.payoutPolicy) setPayoutPolicy(data.payoutPolicy);
+          setPopupFlow((current) => {
+            if (!current || current.withdrawal?.id !== updated.id) return current;
+            const nextPhase =
+              updated.status === 'paid'
+                ? 'paid'
+                : updated.status === 'rejected'
+                  ? 'failed'
+                  : 'pending_review';
+            return { ...current, phase: nextPhase, withdrawal: updated };
+          });
+        }
+      } catch {
+        // Ignore polling errors cleanly while waiting for operator webhook/status
+      }
+    }, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [processingWithdrawalId]);
 
   useEffect(() => {
     if (!enabled) {
@@ -216,6 +268,30 @@ export function MyWithdrawals({
     setBusy(true);
     setError('');
     setMessage('');
+    let stepTimer: number | null = null;
+    const isAutoAttempt =
+      methodName === 'POST' &&
+      method === 'mobile_money' &&
+      Boolean(payoutPolicy?.autoPayoutEnabled) &&
+      (currency === 'CDF' || Boolean(payoutPolicy?.allowUsdToCdf));
+
+    if (methodName === 'POST') {
+      const formattedDraft = parsedDraftMinor ? formatMinorUnits(parsedDraftMinor, currency) : amount;
+      setRequestOpen(false);
+      setPopupFlow({
+        isAuto: isAutoAttempt,
+        phase: 'preparing',
+        amountLabel: formattedDraft,
+        convertedLabel: convertedCdfPreview,
+        withdrawal: null,
+      });
+      if (isAutoAttempt) {
+        stepTimer = window.setTimeout(() => {
+          setPopupFlow((current) => (current && current.phase === 'preparing' ? { ...current, phase: 'sending' } : current));
+        }, 650);
+      }
+    }
+
     try {
       const response = await fetchRedaction(endpoint, {
         method: methodName,
@@ -227,18 +303,34 @@ export function MyWithdrawals({
       if (methodName === 'POST') {
         key.current = null;
         setAmount('');
-        setRequestOpen(false);
-        setSubmitted(data.withdrawal as Withdrawal);
+        const created = data.withdrawal as Withdrawal;
+        const nextPhase: 'paid' | 'processing' | 'pending_review' | 'failed' =
+          created.status === 'paid'
+            ? 'paid'
+            : created.status === 'processing'
+              ? 'processing'
+              : created.status === 'rejected'
+                ? 'failed'
+                : 'pending_review';
+        setPopupFlow((current) => ({
+          isAuto: current?.isAuto ?? isAutoAttempt,
+          phase: nextPhase,
+          amountLabel: formatMinorUnits(BigInt(created.amountMinor), created.currency),
+          convertedLabel: current?.convertedLabel ?? null,
+          withdrawal: created,
+        }));
+      } else {
+        setMessage('Demande annulée.');
       }
-      setMessage(
-        methodName === 'POST'
-          ? (data.autoPayout?.message ?? 'Demande envoyée, en attente de traitement.')
-          : 'Demande annulée.'
-      );
       setReload((n) => n + 1);
     } catch (e) {
+      if (methodName === 'POST') {
+        setPopupFlow(null);
+        setRequestOpen(true);
+      }
       setError(e instanceof Error ? e.message : 'Opération impossible.');
     } finally {
+      if (stepTimer !== null) window.clearTimeout(stepTimer);
       setBusy(false);
     }
   }
@@ -437,9 +529,6 @@ export function MyWithdrawals({
                     {statuses[item.status]}
                   </span>
                 </div>
-                {item.providerError && item.status !== 'paid' && (
-                  <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">Note opérateur : {item.providerError}</p>
-                )}
                 {item.decisionNote && (
                   <p className="mt-1 text-[11px] text-muted-foreground">Motif : {repairLegacyMojibake(item.decisionNote)}</p>
                 )}
@@ -477,32 +566,159 @@ export function MyWithdrawals({
       <MyPaymentHistory refresh={reload} />
       <Link href="/mon-rh/paiements-anciens" className="block rounded-xl border border-border bg-card p-4 text-sm font-semibold text-primary underline">Déclarer un paiement ancien</Link>
 
-      {submitted && mounted && createPortal(<div style={{ '--rh-viewport-top': viewport.top, '--rh-viewport-height': viewport.height } as React.CSSProperties} className="fixed inset-x-0 top-[var(--rh-viewport-top)] z-[150] flex h-[var(--rh-viewport-height)] items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget) setSubmitted(null); }}>
-        <section id="withdrawal-success-dialog" role="dialog" aria-modal="true" aria-labelledby="withdrawal-success-title" aria-describedby="withdrawal-success-description" onKeyDown={event => { if (event.key === 'Escape') setSubmitted(null); }} className="relative w-full max-w-md rounded-t-3xl border border-border bg-card p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center shadow-2xl sm:rounded-3xl sm:p-8">
-          <button id="withdrawal-success-close" type="button" aria-label="Fermer" onClick={() => setSubmitted(null)} className="absolute right-4 top-4 rounded-full p-2 text-muted-foreground hover:bg-muted"><X className="h-5 w-5" /></button>
-          <div className={`relative mx-auto mb-5 grid h-24 w-24 place-items-center rounded-full ${submitted.status === 'paid' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : submitted.status === 'processing' ? 'bg-sky-500/10 text-sky-700 dark:text-sky-400' : 'bg-amber-500/10 text-amber-700 dark:text-amber-400'}`}>
-            <span className={`absolute inset-1 rounded-full border-2 border-dashed ${submitted.status === 'paid' ? 'border-emerald-500/45' : submitted.status === 'processing' ? 'border-sky-500/45 motion-safe:animate-spin motion-reduce:animate-none' : 'border-amber-500/45 motion-safe:animate-spin motion-reduce:animate-none'}`} aria-hidden="true" />
-            {submitted.status === 'paid' ? <CheckCircle2 className="h-11 w-11" aria-hidden="true" /> : <Clock3 className="h-11 w-11" aria-hidden="true" />}
+      {popupFlow && mounted && createPortal(<div style={{ '--rh-viewport-top': viewport.top, '--rh-viewport-height': viewport.height } as React.CSSProperties} className="fixed inset-x-0 top-[var(--rh-viewport-top)] z-[150] flex h-[var(--rh-viewport-height)] items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget && canClosePopup) setPopupFlow(null); }}>
+        <section id="withdrawal-success-dialog" role="dialog" aria-modal="true" aria-labelledby="withdrawal-success-title" aria-describedby="withdrawal-success-description" onKeyDown={event => { if (event.key === 'Escape' && canClosePopup) setPopupFlow(null); }} className="relative w-full max-w-md rounded-t-3xl border border-border bg-card p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center shadow-2xl sm:rounded-3xl sm:p-8">
+          <button id="withdrawal-success-close" type="button" disabled={!canClosePopup} aria-label="Fermer" onClick={() => setPopupFlow(null)} className="absolute right-4 top-4 rounded-full p-2 text-muted-foreground hover:bg-muted disabled:opacity-40"><X className="h-5 w-5" /></button>
+          <div className={`relative mx-auto mb-5 grid h-24 w-24 place-items-center rounded-full ${
+            popupFlow.phase === 'paid'
+              ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+              : popupFlow.phase === 'failed'
+                ? 'bg-rose-500/10 text-rose-700 dark:text-rose-400'
+                : popupFlow.phase === 'preparing' || popupFlow.phase === 'sending' || popupFlow.phase === 'processing'
+                  ? 'bg-sky-500/10 text-sky-700 dark:text-sky-400'
+                  : 'bg-amber-500/10 text-amber-700 dark:text-amber-400'
+          }`}>
+            <span className={`absolute inset-1 rounded-full border-2 border-dashed ${
+              popupFlow.phase === 'paid'
+                ? 'border-emerald-500/50'
+                : popupFlow.phase === 'failed'
+                  ? 'border-rose-500/50'
+                  : popupFlow.phase === 'preparing' || popupFlow.phase === 'sending' || popupFlow.phase === 'processing'
+                    ? 'border-sky-500/50 motion-safe:animate-spin motion-reduce:animate-none'
+                    : 'border-amber-500/45 motion-safe:animate-spin motion-reduce:animate-none'
+            }`} aria-hidden="true" />
+            {popupFlow.phase === 'paid' ? (
+              <CheckCircle2 className="h-11 w-11" aria-hidden="true" />
+            ) : popupFlow.phase === 'failed' ? (
+              <AlertTriangle className="h-11 w-11" aria-hidden="true" />
+            ) : popupFlow.phase === 'sending' ? (
+              <Send className="h-10 w-10 motion-safe:animate-pulse" aria-hidden="true" />
+            ) : (
+              <Clock3 className="h-11 w-11" aria-hidden="true" />
+            )}
           </div>
+
           <h2 id="withdrawal-success-title" className="font-display text-xl font-bold">
-            {submitted.status === 'paid' ? 'Retrait payé sur Mobile Money' : submitted.status === 'processing' ? 'Paiement Mobile Money en cours' : 'Demande de retrait envoyée'}
+            {popupFlow.phase === 'preparing'
+              ? 'Traitement de votre demande'
+              : popupFlow.phase === 'sending'
+                ? 'Envoi vers Mobile Money'
+                : popupFlow.phase === 'processing'
+                  ? 'Confirmation en cours'
+                  : popupFlow.phase === 'paid'
+                    ? 'Retrait payé sur Mobile Money'
+                    : popupFlow.phase === 'failed'
+                      ? 'Paiement non abouti'
+                      : 'Demande de retrait envoyée'}
           </h2>
+
+          {popupFlow.isAuto && (
+            <ol aria-label="Étapes du paiement automatique" className="mt-4 grid grid-cols-3 gap-2 text-left text-[11px]">
+              {[
+                { key: 'preparing', label: 'Traitement' },
+                { key: 'sending', label: 'Envoi Mobile' },
+                {
+                  key: 'done',
+                  label:
+                    popupFlow.phase === 'paid'
+                      ? 'Réussi'
+                      : popupFlow.phase === 'failed'
+                        ? 'Non abouti'
+                        : popupFlow.phase === 'pending_review'
+                          ? 'Validation Finance'
+                          : 'Confirmation',
+                },
+              ].map((step, idx) => {
+                const state = (() => {
+                  if (idx === 0) {
+                    return popupFlow.phase === 'preparing' ? 'active' : 'done';
+                  }
+                  if (idx === 1) {
+                    if (popupFlow.phase === 'preparing') return 'idle';
+                    if (popupFlow.phase === 'sending') return 'active';
+                    if (popupFlow.phase === 'failed') return 'error';
+                    if (popupFlow.phase === 'pending_review') return 'warn';
+                    return 'done';
+                  }
+                  if (popupFlow.phase === 'paid') return 'done';
+                  if (popupFlow.phase === 'failed') return 'error';
+                  if (popupFlow.phase === 'pending_review') return 'warn';
+                  if (popupFlow.phase === 'processing') return 'active';
+                  return 'idle';
+                })();
+                return (
+                  <li
+                    key={step.key}
+                    className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-2 font-semibold transition-colors ${
+                      state === 'done'
+                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
+                        : state === 'active'
+                          ? 'border-sky-500/40 bg-sky-500/10 text-sky-800 dark:text-sky-300'
+                          : state === 'warn'
+                            ? 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+                            : state === 'error'
+                              ? 'border-rose-500/35 bg-rose-500/10 text-rose-800 dark:text-rose-300'
+                              : 'border-border bg-muted/40 text-muted-foreground'
+                    }`}
+                  >
+                    {state === 'done' ? (
+                      <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    ) : state === 'active' ? (
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-current opacity-60" aria-hidden="true" />
+                    )}
+                    <span className="truncate">{step.label}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+
           <p id="withdrawal-success-description" className="mt-3 text-sm leading-6 text-muted-foreground">
-            {submitted.status === 'paid'
-              ? `Votre retrait de ${formatMinorUnits(BigInt(submitted.amountMinor), submitted.currency)} a été crédité automatiquement sur votre compte Mobile Money.`
-              : submitted.status === 'processing'
-                ? `Votre retrait de ${formatMinorUnits(BigInt(submitted.amountMinor), submitted.currency)} a été transmis à SasPay. La confirmation opérateur est en cours.`
-                : `Votre demande de ${formatMinorUnits(BigInt(submitted.amountMinor), submitted.currency)} a bien été enregistrée. Elle est en attente de vérification puis de paiement par l’administration.`}
+            {popupFlow.phase === 'preparing'
+              ? `Vérification de votre solde et préparation de votre retrait de ${popupFlow.amountLabel}…`
+              : popupFlow.phase === 'sending'
+                ? `Envoi automatique de ${popupFlow.amountLabel}${popupFlow.convertedLabel ? ` (${popupFlow.convertedLabel})` : ''} vers votre compte Mobile Money…`
+                : popupFlow.phase === 'processing'
+                  ? `Votre transfert de ${popupFlow.amountLabel} a été transmis à l’opérateur Mobile Money. La confirmation est en cours.`
+                  : popupFlow.phase === 'paid'
+                    ? `Votre retrait de ${popupFlow.amountLabel} a été crédité automatiquement sur votre compte Mobile Money.`
+                    : popupFlow.phase === 'failed'
+                      ? `Le transfert automatique de ${popupFlow.amountLabel} n’a pas abouti. Consultez vos notifications ou contactez la Finance.`
+                      : `Votre demande de ${popupFlow.amountLabel} a bien été enregistrée et transmise à la Finance pour validation puis paiement.`}
           </p>
-          <p className={`mt-4 rounded-xl px-3 py-2 text-xs font-semibold ${submitted.status === 'paid' ? 'bg-emerald-500/10 text-emerald-900 dark:text-emerald-300' : submitted.status === 'processing' ? 'bg-sky-500/10 text-sky-900 dark:text-sky-300' : 'bg-amber-500/10 text-amber-900 dark:text-amber-300'}`}>
-            {submitted.status === 'paid'
-              ? `Payé · référence ${withdrawalRef(submitted)}`
-              : submitted.status === 'processing'
-                ? 'En cours de versement Mobile Money'
-                : 'En attente de paiement · aucun versement n’a encore été effectué.'}
+
+          <p className={`mt-4 rounded-xl px-3 py-2 text-xs font-semibold ${
+            popupFlow.phase === 'paid'
+              ? 'bg-emerald-500/10 text-emerald-900 dark:text-emerald-300'
+              : popupFlow.phase === 'failed'
+                ? 'bg-rose-500/10 text-rose-900 dark:text-rose-300'
+                : popupFlow.phase === 'preparing' || popupFlow.phase === 'sending' || popupFlow.phase === 'processing'
+                  ? 'bg-sky-500/10 text-sky-900 dark:text-sky-300'
+                  : 'bg-amber-500/10 text-amber-900 dark:text-amber-300'
+          }`}>
+            {popupFlow.phase === 'paid' && popupFlow.withdrawal
+              ? `Payé · référence ${withdrawalRef(popupFlow.withdrawal)}`
+              : popupFlow.phase === 'failed'
+                ? 'Opération non finalisée'
+                : popupFlow.phase === 'preparing' || popupFlow.phase === 'sending' || popupFlow.phase === 'processing'
+                  ? 'Paiement automatique en cours…'
+                  : 'En attente de validation Finance · aucun versement effectué pour le moment.'}
           </p>
-          <p className="mt-2 text-xs text-muted-foreground">Suivi : {withdrawalRef(submitted)}</p>
-          <button type="button" autoFocus onClick={() => setSubmitted(null)} className="mt-6 w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground">Voir mes demandes</button>
+
+          {popupFlow.withdrawal && (
+            <p className="mt-2 text-xs text-muted-foreground">Suivi : {withdrawalRef(popupFlow.withdrawal)}</p>
+          )}
+          <button
+            type="button"
+            autoFocus
+            disabled={!canClosePopup}
+            onClick={() => setPopupFlow(null)}
+            className="mt-6 w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground disabled:opacity-50"
+          >
+            {canClosePopup ? 'Voir mes demandes' : 'Traitement en cours…'}
+          </button>
         </section>
       </div>, document.body)}
 

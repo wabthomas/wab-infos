@@ -614,6 +614,7 @@ export async function decideRemuneration(id: string, version: number, decision: 
 }
 
 const withdrawalCols = `id,currency,amount_minor::text AS "amountMinor",method,status,decision_note AS "decisionNote",to_char(payment_date,'YYYY-MM-DD') AS "paymentDate",payment_reference AS "paymentReference",payout_method_id AS "payoutMethodId",payout_label AS "payoutLabel",version`;
+const withdrawalCollaboratorExtraCols = `,requested_amount_minor::text AS "requestedAmountMinor",disbursed_currency AS "disbursedCurrency",disbursed_amount_minor::text AS "disbursedAmountMinor",fx_rate_used::text AS "fxRateUsed",auto_disbursed AS "autoDisbursed"`;
 const withdrawalSasPayExtraCols = `,requested_amount_minor::text AS "requestedAmountMinor",payout_provider AS "payoutProvider",provider_payout_id AS "providerPayoutId",provider_status AS "providerStatus",provider_error AS "providerError",disbursed_currency AS "disbursedCurrency",disbursed_amount_minor::text AS "disbursedAmountMinor",fx_rate_used::text AS "fxRateUsed",auto_disbursed AS "autoDisbursed"`;
 async function hasWithdrawalSasPayCols(client: import('pg').PoolClient): Promise<boolean> {
   const res = await client.query<{ ok: boolean }>(`SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='redaction_rh' AND table_name='withdrawals' AND column_name='provider_payout_id') AS ok`);
@@ -638,7 +639,7 @@ export async function myWithdrawalView(principal: import('./principal').RhPrinci
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const person = await client.query(`SELECT c.id FROM redaction_rh.collaborators c JOIN redaction_rh.account_links l ON l.collaborator_id=c.id WHERE l.account_id=$1 AND l.account_email=$2 AND NOT c.archived`, [principal.id, principal.email]);
     if (!person.rowCount) { await client.query('ROLLBACK'); return null; }
-    const extra = (await hasWithdrawalSasPayCols(client)) ? withdrawalSasPayExtraCols : '';
+    const extra = (await hasWithdrawalSasPayCols(client)) ? withdrawalCollaboratorExtraCols : '';
     const [balances, withdrawals] = await Promise.all([
       client.query(balanceSql, [person.rows[0].id]),
       client.query(`SELECT ${withdrawalCols}${extra} FROM redaction_rh.withdrawals WHERE collaborator_id=$1 ORDER BY created_at DESC,id LIMIT 500`, [person.rows[0].id]),

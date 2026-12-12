@@ -9,15 +9,22 @@ import {
   computeCollaboratorTreasuryState,
   resolveSasPaySettings,
 } from '@/lib/redaction/rh/saspay-settings';
-import { attemptAutoSasPayPayout } from '@/lib/redaction/rh/saspay-payout-service';
+import { attemptAutoSasPayPayout, syncCollaboratorProcessingWithdrawals } from '@/lib/redaction/rh/saspay-payout-service';
 export const dynamic = 'force-dynamic';
 async function enabled() { const flags=await getRhFlags(); return flags.financeEnabled && flags.withdrawalsEnabled; }
 export async function GET() {
   try {
     const principal = await requireRhPrincipal();
     if (!(await enabled())) return json({ error: 'Retraits désactivés.' }, 503);
-    const result = await myWithdrawalView(principal);
+    let result = await myWithdrawalView(principal);
     if (!result) return json({ error: 'Aucun dossier RH actif lié à ce compte.' }, 403);
+    const processingIds = result.withdrawals.filter((entry) => entry.status === 'processing').map((entry) => entry.id);
+    if (processingIds.length > 0) {
+      const updated = await syncCollaboratorProcessingWithdrawals(processingIds).catch(() => false);
+      if (updated) {
+        result = (await myWithdrawalView(principal)) ?? result;
+      }
+    }
     const saspay = await resolveSasPaySettings().catch(() => null);
     let collaboratorCapCdf: bigint | null = null;
     if (saspay && saspay.treasuryCapCdfMinor !== null) {
@@ -50,7 +57,7 @@ export async function POST(request: Request) {
 
     let finalWithdrawal = withdrawal;
     let autoPayout: { status: string; message: string } | null = null;
-    if (withdrawal.status === 'pending' && input.method === 'mobile_money' && input.payoutMethodId) {
+    if (withdrawal.status === 'pending' && withdrawal.method === 'mobile_money' && withdrawal.payoutMethodId) {
       const outcome = await attemptAutoSasPayPayout(withdrawal.id).catch(() => null);
       if (outcome && outcome.status !== 'skipped') {
         autoPayout = { status: outcome.status, message: outcome.message };
