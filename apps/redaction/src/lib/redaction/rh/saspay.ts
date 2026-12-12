@@ -256,6 +256,26 @@ function extractErrorCode(obj: Record<string, unknown>): string | null {
   return null;
 }
 
+function flattenValidationErrors(value: unknown, prefix = ''): string[] {
+  if (typeof value === 'string') {
+    const clean = value.trim();
+    return clean ? [prefix ? `${prefix}: ${clean}` : clean] : [];
+  }
+  if (Array.isArray(value)) {
+    return value.flatMap((entry) => flattenValidationErrors(entry, prefix));
+  }
+  if (value && typeof value === 'object') {
+    const out: string[] = [];
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      if (key === 'code' || key === 'error_code' || key === 'errorCode') continue;
+      const nextPrefix = prefix ? `${prefix}.${key}` : key;
+      out.push(...flattenValidationErrors(val, nextPrefix));
+    }
+    return out;
+  }
+  return [];
+}
+
 function formatSasPayError(httpStatus: number, obj: Record<string, unknown>, fallback: string): string {
   const code = extractErrorCode(obj);
   const rawMessage = typeof obj.message === 'string' ? obj.message.trim() : typeof obj.detail === 'string' ? obj.detail.trim() : '';
@@ -271,7 +291,10 @@ function formatSasPayError(httpStatus: number, obj: Record<string, unknown>, fal
   if (httpStatus === 401) {
     return 'Clé API SasPay invalide ou sans autorisation PAYOUT.';
   }
-  return rawMessage || fallback;
+  if (rawMessage) return rawMessage;
+  const fieldErrors = flattenValidationErrors(obj);
+  if (fieldErrors.length > 0) return `SasPay (${httpStatus}) : ${fieldErrors.slice(0, 3).join(' · ')}`;
+  return fallback;
 }
 
 export async function initializeSasPayPayout(
@@ -291,11 +314,14 @@ export async function initializeSasPayPayout(
         amount: formatMinorToDecimalString(input.amountMinorCdf),
         currency: 'CDF',
         country: 'CD',
-        network: input.network,
-        recipient: {
-          msisdn: input.msisdn,
+        method: input.network,
+        customer: {
           first_name: input.firstName.trim().slice(0, 60) || 'Collaborateur',
           last_name: input.lastName.trim().slice(0, 60) || 'Wab',
+          phone: input.msisdn,
+        },
+        recipient: {
+          msisdn: input.msisdn,
         },
         description: input.description.slice(0, 140),
       }),

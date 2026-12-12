@@ -8,6 +8,7 @@ import {
   convertCdfCapToCurrencyMinor,
   convertToCdfMinor,
   formatMinorToDecimalString,
+  initializeSasPayPayout,
   isNonFinancialSasPayPing,
   mapSasPayStatus,
   normalizeCdMsisdn,
@@ -168,4 +169,45 @@ test('Répartition automatique au prorata : exemple Jean 70 USD, Louis 57 USD, P
   assert.equal(cdfToUsd(full.get('jean').remainingQuotaCdfMinor), BigInt(7000));
   assert.equal(cdfToUsd(full.get('louis').remainingQuotaCdfMinor), BigInt(5700));
   assert.equal(cdfToUsd(full.get('paul').remainingQuotaCdfMinor), BigInt(7500));
+});
+
+test('SasPay : payload /payouts/initialize/ conforme OpenAPI (method, customer, recipient) et erreurs DRF 400 lisibles', async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedBody = null;
+  try {
+    globalThis.fetch = async (_url, init) => {
+      capturedBody = JSON.parse(String(init.body));
+      return new Response(
+        JSON.stringify({ method: ['Champ requis'], recipient: { msisdn: ['Format invalide'] } }),
+        { status: 400, headers: { 'Content-Type': 'application/json' } }
+      );
+    };
+    const res = await initializeSasPayPayout(
+      { mode: 'sandbox', secretKey: 'sk_test_123' },
+      {
+        idempotencyKey: '00000000-0000-4000-8000-000000000001',
+        amountMinorCdf: BigInt(474000),
+        network: 'airtel_cd',
+        msisdn: '+243991800000',
+        firstName: 'Thomas',
+        lastName: 'Zawadi',
+        description: 'Retrait RH',
+      }
+    );
+    assert.deepEqual(capturedBody, {
+      amount: '4740.00',
+      currency: 'CDF',
+      country: 'CD',
+      method: 'airtel_cd',
+      customer: { first_name: 'Thomas', last_name: 'Zawadi', phone: '+243991800000' },
+      recipient: { msisdn: '+243991800000' },
+      description: 'Retrait RH',
+    });
+    assert.equal(res.ok, false);
+    assert.equal(res.httpStatus, 400);
+    assert.match(res.error ?? '', /method: Champ requis/);
+    assert.match(res.error ?? '', /recipient\.msisdn: Format invalide/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
