@@ -329,6 +329,8 @@ export async function adminPayViaSasPay(
     msisdn: string;
     firstName: string;
     lastName: string;
+    previousStatus: string;
+    collaboratorId: string;
   } | null = null;
 
   const client = await db().connect();
@@ -456,6 +458,8 @@ export async function adminPayViaSasPay(
       msisdn,
       firstName: w.first_name,
       lastName: w.last_name,
+      previousStatus: w.status,
+      collaboratorId: w.collaborator_id,
     };
   } catch (error) {
     await client.query('ROLLBACK');
@@ -504,6 +508,45 @@ export async function adminPayViaSasPay(
       payoutId: init.payoutId,
       reference: init.reference,
     };
+  }
+
+  // Si SasPay rejette immédiatement la requête avant tout envoi opérateur (ex: payout_not_enabled, 403, 401, 422),
+  // on remet le retrait à son statut précédent sans alarmer le collaborateur, et on affiche le motif exact à Finance.
+  const preDispatchRejection =
+    !init.payoutId &&
+    (init.httpStatus === 400 ||
+      init.httpStatus === 401 ||
+      init.httpStatus === 403 ||
+      init.httpStatus === 422 ||
+      init.errorCode === 'network_error');
+
+  if (preDispatchRejection) {
+    const revertClient = await db().connect();
+    try {
+      await revertClient.query('BEGIN');
+      await revertClient.query(
+        `UPDATE redaction_rh.withdrawals
+         SET status=$1,
+             amount_minor=COALESCE(requested_amount_minor, amount_minor),
+             provider_status=$2,
+             provider_error=$3,
+             version=version+1,
+             updated_at=now()
+         WHERE id=$4 AND status='processing'`,
+        [claim.previousStatus, init.rawStatus ?? 'FAILED', (init.error ?? 'Échec SasPay.').slice(0, 500), withdrawalId]
+      );
+      await revertClient.query(
+        `INSERT INTO redaction_rh.audit_log (actor_email,action,collaborator_id,withdrawal_id) VALUES ($1,$2,$3,$4)`,
+        [actorEmail, 'withdrawal_saspay_rejected_init', claim.collaboratorId, withdrawalId]
+      );
+      await revertClient.query('COMMIT');
+    } catch (err) {
+      await revertClient.query('ROLLBACK');
+      throw err;
+    } finally {
+      revertClient.release();
+    }
+    return { ok: false, status: 'error', message: init.error ?? 'Le paiement SasPay a été refusé.' };
   }
 
   await finalizeProcessingWithdrawal(withdrawalId, 'failed', {
