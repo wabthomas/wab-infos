@@ -10,6 +10,7 @@ export type RhNotificationType =
   | 'retrait_reussi'
   | 'retrait_echoue'
   | 'retrait_annule'
+  | 'retrait_fonds_disponibles'
   | 'service_card'
   | 'attendance_correction'
   | 'attendance_correction_requested'
@@ -64,6 +65,8 @@ export function rhNotificationMessage(type: RhNotificationType): string {
       return 'Votre demande de retrait n’a pas abouti. Le motif est disponible dans votre espace RH.';
     case 'retrait_annule':
       return 'Votre demande de retrait a été annulée. Consultez le détail dans votre espace RH.';
+    case 'retrait_fonds_disponibles':
+      return 'Des fonds sont de nouveau disponibles au retrait dans votre espace RH.';
     case 'service_card':
       return 'Votre carte de service a été émise. Vous pouvez la consulter et la télécharger depuis votre espace RH.';
     case 'attendance_correction':
@@ -103,6 +106,7 @@ export function rhNotificationPush(type: RhNotificationType): RhNotificationCont
     retrait_reussi: { title: 'Votre retrait a été payé', subject: 'Votre retrait a été payé', url: '/mon-rh/retraits', ctaLabel: 'Voir mon retrait', audience: 'employee' },
     retrait_echoue: { title: 'Votre retrait n’a pas abouti', subject: 'Votre demande de retrait n’a pas abouti', url: '/mon-rh/retraits', ctaLabel: 'Consulter le motif', audience: 'employee' },
     retrait_annule: { title: 'Votre retrait a été annulé', subject: 'Votre demande de retrait a été annulée', url: '/mon-rh/retraits', ctaLabel: 'Voir mes retraits', audience: 'employee' },
+    retrait_fonds_disponibles: { title: 'Fonds disponibles au retrait', subject: 'Votre solde est disponible au retrait', url: '/mon-rh/retraits', ctaLabel: 'Effectuer un retrait', audience: 'employee' },
     service_card: { title: 'Votre carte de service est disponible', subject: 'Votre carte de service est disponible', url: '/mon-rh/carte-service', ctaLabel: 'Voir ma carte', audience: 'employee' },
     attendance_correction: { title: 'Votre correction de pointage a été traitée', subject: 'Votre correction de pointage a été traitée', url: '/mon-rh/presence', ctaLabel: 'Voir mon pointage', audience: 'employee' },
     attendance_correction_requested: { title: 'Votre correction de pointage est enregistrée', subject: 'Votre correction de pointage est enregistrée', url: '/mon-rh/presence', ctaLabel: 'Suivre ma demande', audience: 'employee' },

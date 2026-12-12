@@ -19,6 +19,7 @@ import { repairLegacyMojibake } from '@/lib/redaction/rh/repair-text';
 const labels = {
   pending: 'En attente',
   approved: 'Approuvée',
+  processing: 'En cours SasPay',
   rejected: 'Refusée',
   cancelled: 'Annulée',
   paid: 'Payée',
@@ -32,11 +33,13 @@ const methods = {
 const statusTones: Record<string, string> = {
   pending: 'bg-amber-500/10 text-amber-700 dark:text-amber-400',
   approved: 'bg-sky-500/10 text-sky-700 dark:text-sky-400',
+  processing: 'bg-sky-500/10 text-sky-700 dark:text-sky-400',
   paid: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
   rejected: 'bg-rose-500/10 text-rose-700 dark:text-rose-400',
   cancelled: 'bg-muted text-muted-foreground',
 };
-const statusOrder: Record<string, number> = { pending: 0, approved: 1, paid: 2, rejected: 3, cancelled: 4 };
+const statusOrder: Record<string, number> = { pending: 0, approved: 1, processing: 2, paid: 3, rejected: 4, cancelled: 5 };
+type SasPayAdminInfo = { enabled: boolean; mode: 'sandbox' | 'live'; allowUsdToCdf: boolean; usdToCdfRate: number };
 
 function withdrawalRef(withdrawal: Withdrawal): string {
   return withdrawal.paymentReference?.trim() || `#${withdrawal.id.slice(0, 8).toUpperCase()}`;
@@ -72,6 +75,8 @@ export function WithdrawalReview({
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [dates, setDates] = useState<Record<string, string>>({});
   const [refs, setRefs] = useState<Record<string, string>>({});
+  const [partialAmounts, setPartialAmounts] = useState<Record<string, string>>({});
+  const [saspay, setSaspay] = useState<SasPayAdminInfo | null>(null);
   const [error, setError] = useRhNotice('error');
   const [message, setMessage] = useRhNotice('success');
   const [loading, setLoading] = useState(false);
@@ -131,6 +136,7 @@ export function WithdrawalReview({
         const data = await response.json();
         setItems(data.withdrawals ?? []);
         setBalances(data.balances ?? []);
+        setSaspay(data.saspay ?? null);
       })
       .catch(() => {
         if (!controller.signal.aborted) {
@@ -261,12 +267,65 @@ export function WithdrawalReview({
     }
   }
 
+  async function payViaSasPay(item: AdminWithdrawal) {
+    const partialAmount = (partialAmounts[item.id] ?? '').trim();
+    const label = partialAmount
+      ? `Verser un montant partiel de ${partialAmount} ${item.currency} via SasPay (${saspay?.mode ?? 'sandbox'}) ? Le reste demeurera dans le solde du collaborateur.`
+      : `Payer ${formatMinorUnits(BigInt(item.amountMinor), item.currency)} automatiquement via SasPay (${saspay?.mode ?? 'sandbox'}) ?`;
+    if (!window.confirm(label)) return;
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const response = await fetchRedaction('/api/redaction/rh/retraits', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'pay_saspay',
+          id: item.id,
+          version: item.version,
+          note: notes[item.id] ?? '',
+          ...(partialAmount ? { partialAmount } : {}),
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Paiement SasPay impossible.');
+      setMessage(data.result?.message || 'Paiement SasPay lancé.');
+      setReload((n) => n + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Paiement SasPay impossible.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function syncSasPay(item: AdminWithdrawal) {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const response = await fetchRedaction('/api/redaction/rh/retraits', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'sync_saspay', id: item.id }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Vérification impossible.');
+      setMessage(data.result?.message || 'Statut actualisé.');
+      setReload((n) => n + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Vérification impossible.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const selected = people.find((entry) => entry.id === person);
   const balance = balances.find((entry) => entry.currency === displayCurrency) ?? null;
   const available =
     !balance || balance.available === null ? null : formatMinorUnits(BigInt(balance.available), displayCurrency);
   const pendingCount = items.filter((item) => item.status === 'pending').length;
-  const approvedCount = items.filter((item) => item.status === 'approved').length;
+  const approvedCount = items.filter((item) => item.status === 'approved' || item.status === 'processing').length;
   const paidCount = items.filter((item) => item.status === 'paid').length;
   const visibleItems = items
     .filter((item) =>
@@ -274,7 +333,7 @@ export function WithdrawalReview({
         ? true
         : filter === 'paid'
           ? item.status === 'paid'
-          : item.status === 'pending' || item.status === 'approved'
+          : item.status === 'pending' || item.status === 'approved' || item.status === 'processing'
     )
     .sort((a, b) => (statusOrder[a.status] ?? 9) - (statusOrder[b.status] ?? 9));
 
@@ -499,6 +558,12 @@ export function WithdrawalReview({
                         <p className="text-[11px] text-muted-foreground">
                           {methods[item.method]}
                           {item.payoutLabel ? ` · ${repairLegacyMojibake(item.payoutLabel)}` : ''}
+                          {item.disbursedCurrency === 'CDF' && item.disbursedAmountMinor && item.currency !== 'CDF'
+                            ? ` · versé : ${formatMinorUnits(BigInt(item.disbursedAmountMinor), 'CDF')}`
+                            : ''}
+                          {item.requestedAmountMinor && item.requestedAmountMinor !== item.amountMinor
+                            ? ` · partiel sur ${formatMinorUnits(BigInt(item.requestedAmountMinor), item.currency)}`
+                            : ''}
                           {item.paymentDate ? ` · payé le ${item.paymentDate}` : ''}
                           {item.paymentReference ? ` · référence : ${item.paymentReference}` : ''}
                         </p>
@@ -520,9 +585,59 @@ export function WithdrawalReview({
                         </div>
                       : <p role="alert" className="rounded-lg border border-amber-400/50 bg-amber-50 p-2 text-xs text-amber-900">Destination non renseignée ou indisponible pour cette demande. Confirmez les coordonnées avec le collaborateur avant de payer.</p>)}
                     {item.decisionNote && <p className="text-[11px] text-muted-foreground">Motif : {item.decisionNote}</p>}
+                    {item.providerError && item.status !== 'paid' && (
+                      <p role="alert" className="rounded-lg border border-amber-400/50 bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+                        SasPay : {item.providerError}
+                      </p>
+                    )}
+                    {!readOnly && item.status === 'processing' && (
+                      <div className="flex flex-wrap items-center gap-3 text-xs">
+                        <span className="text-muted-foreground">
+                          Paiement SasPay en attente de confirmation {item.providerPayoutId ? `(${item.providerPayoutId})` : ''}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void syncSasPay(item)}
+                          className="rounded-lg border border-primary/30 bg-primary/10 px-3 py-1.5 font-semibold text-primary hover:bg-primary/15 disabled:opacity-50"
+                        >
+                          Vérifier statut SasPay
+                        </button>
+                      </div>
+                    )}
                     {item.status === 'paid' && selected && <button type="button" onClick={() => setReceiptWithdrawal(item)} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/[0.05]"><ReceiptText className="h-3.5 w-3.5" />Voir / imprimer le reçu PDF</button>}
                     {!readOnly && (item.status === 'pending' || item.status === 'approved') && (
                       <>
+                        {saspay?.enabled && item.method === 'mobile_money' && item.payoutDestination && (item.currency === 'CDF' || saspay.allowUsdToCdf) && (
+                          <div className="space-y-2 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.05] p-3 text-xs">
+                            <div className="flex flex-wrap items-end justify-between gap-2">
+                              <label className="min-w-44 flex-1">
+                                Montant partiel SasPay (optionnel, en {item.currency})
+                                <input
+                                  inputMode="decimal"
+                                  maxLength={18}
+                                  placeholder={`Total : ${formatMinorUnits(BigInt(item.amountMinor), item.currency)}`}
+                                  value={partialAmounts[item.id] ?? ''}
+                                  onChange={(event) => setPartialAmounts({ ...partialAmounts, [item.id]: event.target.value })}
+                                  className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-1.5 text-sm"
+                                />
+                              </label>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void payViaSasPay(item)}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                              >
+                                Payer via SasPay ({saspay.mode === 'live' ? 'Live' : 'Sandbox'})
+                              </button>
+                            </div>
+                            {item.currency === 'USD' && (
+                              <p className="text-[11px] text-muted-foreground">
+                                Conversion automatique USD → CDF au taux configuré (1 USD = {saspay.usdToCdfRate} CDF).
+                              </p>
+                            )}
+                          </div>
+                        )}
                         <label className="block text-xs">
                           Motif (obligatoire pour un refus)
                           <input

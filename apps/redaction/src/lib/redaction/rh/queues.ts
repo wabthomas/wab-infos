@@ -32,7 +32,7 @@ export type QueueSubmission = Submission & QueuePerson;
 export interface QueueWithdrawal extends QueuePerson {
   id: string; currency: 'USD' | 'CDF'; amountMinor: string; method: 'mobile_money' | 'virement' | 'especes' | 'autre';
   payoutLabel: string | null;
-  status: 'pending' | 'approved'; createdAt: string;
+  status: 'pending' | 'approved' | 'processing'; createdAt: string;
 }
 /** Ancre d’une demande de retrait dans le dossier du collaborateur (ouverture depuis la file). */
 export function withdrawalAnchor(id: string): string {
@@ -59,4 +59,4 @@ export function shortDate(iso: string): string {
 }
 
 export type StatusTone = 'amber' | 'green' | 'red' | 'slate' | 'sky';
-export const STATUS_TONE: Record<string, StatusTone> = { pending: 'amber', approved: 'green', paid: 'green', rejected: 'red', cancelled: 'slate' };
+export const STATUS_TONE: Record<string, StatusTone> = { pending: 'amber', approved: 'green', processing: 'sky', paid: 'green', rejected: 'red', cancelled: 'slate' };

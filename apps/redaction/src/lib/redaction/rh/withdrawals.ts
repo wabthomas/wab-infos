@@ -1,9 +1,21 @@
 import { isUuid, isValidDate } from './activities';
 import { parseMonthlyAmount, type RhCurrency } from './money';
 export type WithdrawalMethod = 'mobile_money' | 'virement' | 'especes' | 'autre';
-export type WithdrawalStatus = 'pending' | 'approved' | 'rejected' | 'cancelled' | 'paid';
+export type WithdrawalStatus = 'pending' | 'approved' | 'processing' | 'rejected' | 'cancelled' | 'paid';
 export type Balance = { currency: RhCurrency; opening: string | null; throughMonth: string | null; validated: string; adjustmentCredits: string; adjustmentDebits: string; reserved: string; paid: string; available: string | null };
-export interface Withdrawal { id: string; currency: RhCurrency; amountMinor: string; method: WithdrawalMethod; status: WithdrawalStatus; decisionNote: string; paymentDate: string | null; paymentReference: string | null; payoutMethodId: string | null; payoutLabel: string | null; version: number }
+export interface Withdrawal {
+  id: string; currency: RhCurrency; amountMinor: string; method: WithdrawalMethod; status: WithdrawalStatus;
+  decisionNote: string; paymentDate: string | null; paymentReference: string | null; payoutMethodId: string | null; payoutLabel: string | null; version: number;
+  requestedAmountMinor?: string | null;
+  payoutProvider?: string | null;
+  providerPayoutId?: string | null;
+  providerStatus?: string | null;
+  providerError?: string | null;
+  disbursedCurrency?: RhCurrency | null;
+  disbursedAmountMinor?: string | null;
+  fxRateUsed?: string | null;
+  autoDisbursed?: boolean;
+}
 export interface AdminWithdrawal extends Withdrawal { payoutDestination?: { kind: 'mobile_money' | 'bank'; provider: string; accountName: string; accountNumber: string; currency: RhCurrency } | null }
 /** Destination liée au canal sélectionné, jamais à un autre type de paiement. */
 export function payoutKindForWithdrawal(method: WithdrawalMethod): 'mobile_money' | 'bank' | null {
@@ -38,4 +50,12 @@ export function validateWithdrawalDecision(value: unknown, today: string): Withd
 export function mayReviewWithdrawal(actor: string, requester: string, linkedEmail: string | null): boolean {
   const normalize = (value: string) => value.trim().toLowerCase();
   return !!linkedEmail && !!normalize(actor) && normalize(actor) !== normalize(requester) && normalize(actor) !== normalize(linkedEmail);
+}
+
+/** Valide un montant partiel saisi par la Finance (strictement > 0 et <= montant demandé). */
+export function validatePartialWithdrawalAmount(rawAmount: unknown, maxMinor: bigint): string | null {
+  if (typeof rawAmount !== 'string') return null;
+  const parsed = parseMonthlyAmount(rawAmount);
+  if (parsed === null || parsed <= BigInt(0) || parsed > maxMinor) return null;
+  return parsed.toString();
 }

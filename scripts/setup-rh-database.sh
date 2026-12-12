@@ -66,6 +66,7 @@ MIGRATIONS=(
   rh-service-cards
   rh-chat
   rh-chat-read-receipts
+  rh-saspay-payouts
 )
 
 for migration in "${MIGRATIONS[@]}"; do

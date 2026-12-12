@@ -123,7 +123,7 @@ export function buildStatement(input: StatementInput, generatedAt: string): Stat
     const coveredBeyond = balance.throughMonth !== null && balance.throughMonth > periodEndMonth;
     const movements = input.movements.filter((row) => row.currency === balance.currency && row.date >= start && row.date < range.to);
     const paid = input.withdrawals.filter((row) => row.currency === balance.currency && row.status === 'paid' && row.date >= start && row.date < range.to);
-    const reserved = input.withdrawals.filter((row) => row.currency === balance.currency && (row.status === 'pending' || row.status === 'approved') && row.date < range.to);
+    const reserved = input.withdrawals.filter((row) => row.currency === balance.currency && (row.status === 'pending' || row.status === 'approved' || row.status === 'processing') && row.date < range.to);
     const remunerationCredits = sum(movements.filter((row) => row.kind === 'remuneration').map((row) => row.amountMinor));
     const adjustmentCredits = sum(movements.filter((row) => row.kind === 'adjustment' && row.direction === 'credit').map((row) => row.amountMinor));
     const adjustmentDebits = sum(movements.filter((row) => row.kind === 'adjustment' && row.direction === 'debit').map((row) => row.amountMinor));

@@ -9,7 +9,7 @@ import { MyPaymentHistory } from './my-payment-history';
 import { BalanceHero } from './balance-hero';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { useEditorKeyboardInset } from '@/lib/redaction/use-editor-keyboard-inset';
-import { formatMinorUnits, type RhCurrency } from '@/lib/redaction/rh/money';
+import { formatMinorUnits, parseMonthlyAmount, type RhCurrency } from '@/lib/redaction/rh/money';
 import { repairLegacyMojibake } from '@/lib/redaction/rh/repair-text';
 import {
   validateWithdrawal,
@@ -24,6 +24,7 @@ const endpoint = '/api/redaction/rh/mon-espace/retraits';
 const statuses = {
   pending: 'En attente',
   approved: 'Approuvée',
+  processing: 'En cours',
   rejected: 'Refusée',
   cancelled: 'Annulée',
   paid: 'Payée',
@@ -31,10 +32,29 @@ const statuses = {
 const statusTones: Record<string, string> = {
   pending: 'bg-amber-500/10 text-amber-700 dark:text-amber-400',
   approved: 'bg-sky-500/10 text-sky-700 dark:text-sky-400',
+  processing: 'bg-sky-500/10 text-sky-700 dark:text-sky-400',
   paid: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
   rejected: 'bg-rose-500/10 text-rose-700 dark:text-rose-400',
   cancelled: 'bg-muted text-muted-foreground',
 };
+type PayoutPolicy = {
+  saspayEnabled: boolean;
+  mode: 'sandbox' | 'live';
+  autoPayoutEnabled: boolean;
+  allowUsdToCdf: boolean;
+  usdToCdfRate: number | null;
+  allocationMode?: 'prorata' | 'fifo';
+  treasuryRemainingCdfMinor: string | null;
+  maxWithdrawableMinor: { CDF: string | null; USD: string | null };
+  treasuryLimited: { CDF: boolean; USD: boolean };
+};
+
+function minorToEditableDecimal(minor: string): string {
+  const value = BigInt(minor);
+  const units = value / BigInt(100);
+  const cents = (value % BigInt(100)).toString().padStart(2, '0');
+  return cents === '00' ? units.toString() : `${units}.${cents}`;
+}
 const methodsList = {
   mobile_money: 'Mobile Money',
   virement: 'Virement',
@@ -47,7 +67,7 @@ type WithdrawalFilter = 'all' | 'pending' | 'settled' | 'cancelled';
 const historyFilters: ReadonlyArray<{ value: WithdrawalFilter; label: string; statuses: readonly string[] }> = [
   { value: 'all', label: 'Toutes', statuses: [] },
   { value: 'pending', label: 'En attente', statuses: ['pending'] },
-  { value: 'settled', label: 'Validées-payées', statuses: ['approved', 'paid'] },
+  { value: 'settled', label: 'Validées-payées', statuses: ['approved', 'processing', 'paid'] },
   { value: 'cancelled', label: 'Annulées-refusées', statuses: ['rejected', 'cancelled'] },
 ];
 
@@ -64,6 +84,7 @@ export function MyWithdrawals({
 } = {}) {
   const [balances, setBalances] = useState<Balance[]>([]);
   const [items, setItems] = useState<Withdrawal[]>([]);
+  const [payoutPolicy, setPayoutPolicy] = useState<PayoutPolicy | null>(null);
   const [methods, setMethods] = useState<PayoutMethod[]>([]);
   const [logos, setLogos] = useState<Record<string, string>>({});
   const [payoutMethodId, setPayoutMethodId] = useState('');
@@ -148,6 +169,7 @@ export function MyWithdrawals({
         const data = await response.json();
         setBalances(data.balances ?? []);
         setItems(data.withdrawals ?? []);
+        setPayoutPolicy(data.payoutPolicy ?? null);
       })
       .catch(() => {
         if (!controller.signal.aborted) {
@@ -208,7 +230,11 @@ export function MyWithdrawals({
         setRequestOpen(false);
         setSubmitted(data.withdrawal as Withdrawal);
       }
-      setMessage(methodName === 'POST' ? 'Demande envoyée, en attente de traitement.' : 'Demande annulée.');
+      setMessage(
+        methodName === 'POST'
+          ? (data.autoPayout?.message ?? 'Demande envoyée, en attente de traitement.')
+          : 'Demande annulée.'
+      );
       setReload((n) => n + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Opération impossible.');
@@ -244,8 +270,19 @@ export function MyWithdrawals({
   const balance = balances.find((entry) => entry.currency === currency) ?? null;
   const available =
     !balance || balance.available === null ? null : formatMinorUnits(BigInt(balance.available), currency);
+  const maxWithdrawableRaw = payoutPolicy?.maxWithdrawableMinor?.[currency] ?? balance?.available ?? null;
+  const maxWithdrawableFormatted = maxWithdrawableRaw !== null ? formatMinorUnits(BigInt(maxWithdrawableRaw), currency) : available;
+  const isTreasuryLimited = payoutPolicy?.treasuryLimited?.[currency] ?? false;
+  const parsedDraftMinor = parseMonthlyAmount(amount);
+  const convertedCdfPreview =
+    currency === 'USD' && method === 'mobile_money' && payoutPolicy?.saspayEnabled && payoutPolicy.allowUsdToCdf && payoutPolicy.usdToCdfRate && parsedDraftMinor && parsedDraftMinor > BigInt(0)
+      ? formatMinorUnits(
+          ((parsedDraftMinor * BigInt(Math.round(payoutPolicy.usdToCdfRate * 10000)) + BigInt(5000)) / BigInt(10000) + BigInt(50)) / BigInt(100) * BigInt(100),
+          'CDF'
+        )
+      : null;
   const pendingCount = items.filter((item) => item.status === 'pending').length;
-  const approvedCount = items.filter((item) => item.status === 'approved').length;
+  const approvedCount = items.filter((item) => item.status === 'approved' || item.status === 'processing').length;
   const paidCount = items.filter((item) => item.status === 'paid').length;
   const closedCount = items.filter((item) => item.status === 'rejected' || item.status === 'cancelled').length;
   const filterCounts: Record<WithdrawalFilter, number> = {
@@ -347,6 +384,12 @@ export function MyWithdrawals({
                     <p className="text-[11px] text-muted-foreground">
                       {methodsList[item.method]}
                       {item.payoutLabel ? ` · ${repairLegacyMojibake(item.payoutLabel)}` : ''}
+                      {item.disbursedCurrency === 'CDF' && item.disbursedAmountMinor && item.currency !== 'CDF'
+                        ? ` · versé : ${formatMinorUnits(BigInt(item.disbursedAmountMinor), 'CDF')}`
+                        : ''}
+                      {item.requestedAmountMinor && item.requestedAmountMinor !== item.amountMinor
+                        ? ` · partiel sur ${formatMinorUnits(BigInt(item.requestedAmountMinor), item.currency)}`
+                        : ''}
                       {item.paymentDate ? ` · payé le ${item.paymentDate}` : ''}
                       {item.paymentReference ? ` · référence : ${item.paymentReference}` : ''}
                     </p>
@@ -359,6 +402,9 @@ export function MyWithdrawals({
                     {statuses[item.status]}
                   </span>
                 </div>
+                {item.providerError && item.status !== 'paid' && (
+                  <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">Note opérateur : {item.providerError}</p>
+                )}
                 {item.decisionNote && (
                   <p className="mt-1 text-[11px] text-muted-foreground">Motif : {repairLegacyMojibake(item.decisionNote)}</p>
                 )}
@@ -399,13 +445,27 @@ export function MyWithdrawals({
       {submitted && mounted && createPortal(<div style={{ '--rh-viewport-top': viewport.top, '--rh-viewport-height': viewport.height } as React.CSSProperties} className="fixed inset-x-0 top-[var(--rh-viewport-top)] z-[150] flex h-[var(--rh-viewport-height)] items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget) setSubmitted(null); }}>
         <section id="withdrawal-success-dialog" role="dialog" aria-modal="true" aria-labelledby="withdrawal-success-title" aria-describedby="withdrawal-success-description" onKeyDown={event => { if (event.key === 'Escape') setSubmitted(null); }} className="relative w-full max-w-md rounded-t-3xl border border-border bg-card p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center shadow-2xl sm:rounded-3xl sm:p-8">
           <button id="withdrawal-success-close" type="button" aria-label="Fermer" onClick={() => setSubmitted(null)} className="absolute right-4 top-4 rounded-full p-2 text-muted-foreground hover:bg-muted"><X className="h-5 w-5" /></button>
-          <div className="relative mx-auto mb-5 grid h-24 w-24 place-items-center rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-400">
-            <span className="absolute inset-1 rounded-full border-2 border-dashed border-amber-500/45 motion-safe:animate-spin motion-reduce:animate-none" aria-hidden="true" />
-            <Clock3 className="h-11 w-11" aria-hidden="true" />
+          <div className={`relative mx-auto mb-5 grid h-24 w-24 place-items-center rounded-full ${submitted.status === 'paid' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : submitted.status === 'processing' ? 'bg-sky-500/10 text-sky-700 dark:text-sky-400' : 'bg-amber-500/10 text-amber-700 dark:text-amber-400'}`}>
+            <span className={`absolute inset-1 rounded-full border-2 border-dashed ${submitted.status === 'paid' ? 'border-emerald-500/45' : submitted.status === 'processing' ? 'border-sky-500/45 motion-safe:animate-spin motion-reduce:animate-none' : 'border-amber-500/45 motion-safe:animate-spin motion-reduce:animate-none'}`} aria-hidden="true" />
+            {submitted.status === 'paid' ? <CheckCircle2 className="h-11 w-11" aria-hidden="true" /> : <Clock3 className="h-11 w-11" aria-hidden="true" />}
           </div>
-          <h2 id="withdrawal-success-title" className="font-display text-xl font-bold">Demande de retrait envoyée</h2>
-          <p id="withdrawal-success-description" className="mt-3 text-sm leading-6 text-muted-foreground">Votre demande de {formatMinorUnits(BigInt(submitted.amountMinor), submitted.currency)} a bien été enregistrée. Elle est en attente de vérification puis de paiement par l’administration.</p>
-          <p className="mt-4 rounded-xl bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-900 dark:text-amber-300">En attente de paiement · aucun versement n’a encore été effectué.</p>
+          <h2 id="withdrawal-success-title" className="font-display text-xl font-bold">
+            {submitted.status === 'paid' ? 'Retrait payé sur Mobile Money' : submitted.status === 'processing' ? 'Paiement Mobile Money en cours' : 'Demande de retrait envoyée'}
+          </h2>
+          <p id="withdrawal-success-description" className="mt-3 text-sm leading-6 text-muted-foreground">
+            {submitted.status === 'paid'
+              ? `Votre retrait de ${formatMinorUnits(BigInt(submitted.amountMinor), submitted.currency)} a été crédité automatiquement sur votre compte Mobile Money.`
+              : submitted.status === 'processing'
+                ? `Votre retrait de ${formatMinorUnits(BigInt(submitted.amountMinor), submitted.currency)} a été transmis à SasPay. La confirmation opérateur est en cours.`
+                : `Votre demande de ${formatMinorUnits(BigInt(submitted.amountMinor), submitted.currency)} a bien été enregistrée. Elle est en attente de vérification puis de paiement par l’administration.`}
+          </p>
+          <p className={`mt-4 rounded-xl px-3 py-2 text-xs font-semibold ${submitted.status === 'paid' ? 'bg-emerald-500/10 text-emerald-900 dark:text-emerald-300' : submitted.status === 'processing' ? 'bg-sky-500/10 text-sky-900 dark:text-sky-300' : 'bg-amber-500/10 text-amber-900 dark:text-amber-300'}`}>
+            {submitted.status === 'paid'
+              ? `Payé · référence ${withdrawalRef(submitted)}`
+              : submitted.status === 'processing'
+                ? 'En cours de versement Mobile Money'
+                : 'En attente de paiement · aucun versement n’a encore été effectué.'}
+          </p>
           <p className="mt-2 text-xs text-muted-foreground">Suivi : {withdrawalRef(submitted)}</p>
           <button type="button" autoFocus onClick={() => setSubmitted(null)} className="mt-6 w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground">Voir mes demandes</button>
         </section>
@@ -417,13 +477,35 @@ export function MyWithdrawals({
           className="flex max-h-full w-full max-w-lg min-h-0 flex-col overflow-hidden rounded-t-3xl border border-border bg-card shadow-2xl sm:max-h-[calc(100%-2rem)] sm:rounded-3xl"
         >
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-5 py-4 sm:px-6">
-            <div className="flex min-w-0 items-center gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Wallet className="h-6 w-6" aria-hidden="true" /></span><div className="min-w-0"><h2 id="withdrawal-request-title" className="font-display text-lg font-bold">Nouveau retrait</h2><p className="truncate text-xs text-muted-foreground">Disponible : {available ?? '—'}</p></div></div>
+            <div className="flex min-w-0 items-center gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Wallet className="h-6 w-6" aria-hidden="true" /></span><div className="min-w-0"><h2 id="withdrawal-request-title" className="font-display text-lg font-bold">Nouveau retrait</h2><p className="truncate text-xs text-muted-foreground">Solde : {available ?? '—'}{isTreasuryLimited ? ` · Disponible au retrait : ${maxWithdrawableFormatted}` : ''}</p></div></div>
             <button ref={closeRef} type="button" disabled={busy} aria-label="Fermer le formulaire" onClick={() => setRequestOpen(false)} className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-border text-foreground hover:bg-muted disabled:opacity-50"><X className="h-5 w-5" aria-hidden="true" /></button>
           </div>
           <div ref={contentRef} className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">
             {error && <p role="alert" className="rounded-xl bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
+            {isTreasuryLimited && (
+              <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200">
+                {payoutPolicy?.allocationMode === 'prorata'
+                  ? <>Fonds actuellement partagés au prorata : votre part disponible au retrait est de <strong>{maxWithdrawableFormatted}</strong>. Le reste demeure en sécurité dans votre solde.</>
+                  : <>Disponibilité actuelle des fonds limitée à <strong>{maxWithdrawableFormatted}</strong>. Vous pouvez effectuer un retrait partiel jusqu’à ce montant ; le reste demeure dans votre solde.</>}
+              </p>
+            )}
+            {convertedCdfPreview && <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-900 dark:text-emerald-200">Équivalent crédité sur Mobile Money : <strong>{convertedCdfPreview}</strong> (taux : 1 USD = {payoutPolicy?.usdToCdfRate} CDF).</p>}
+            {currency === 'USD' && method === 'mobile_money' && payoutPolicy?.autoPayoutEnabled && !payoutPolicy.allowUsdToCdf && <p className="rounded-xl border border-border bg-muted/40 p-3 text-xs text-muted-foreground">Le paiement automatique Mobile Money est restreint aux retraits en CDF. Une demande en USD reste possible et sera traitée par la Finance.</p>}
             <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-              <label className="min-w-0 text-sm font-semibold">Montant
+              <label className="min-w-0 text-sm font-semibold">
+                <span className="flex items-center justify-between gap-2">
+                  <span>Montant</span>
+                  {maxWithdrawableRaw !== null && BigInt(maxWithdrawableRaw) > BigInt(0) && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => { setAmount(minorToEditableDecimal(maxWithdrawableRaw)); key.current = null; }}
+                      className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-bold text-primary hover:bg-primary/15"
+                    >
+                      Max ({maxWithdrawableFormatted})
+                    </button>
+                  )}
+                </span>
                 <input required value={amount} disabled={busy} inputMode="decimal" maxLength={18}
                   onChange={event => { setAmount(event.target.value); key.current = null; }}
                   className="mt-2 block min-h-12 w-full rounded-xl border border-border bg-background px-3 text-base font-normal outline-none focus-visible:ring-2 focus-visible:ring-primary" placeholder="0,00" />

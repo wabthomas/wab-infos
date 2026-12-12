@@ -90,7 +90,7 @@ test('5b : file des retraits — finance_read + drapeau, sans coordonnées de pa
   const start = database.indexOf('export async function listWithdrawalsToProcess');
   assert.ok(start > 0);
   const body = database.slice(start, database.indexOf('\n}\n', start));
-  assert.match(body, /w\.status IN \('pending','approved'\) AND NOT c\.archived/);
+  assert.match(body, /w\.status IN \('pending','approved'(?:,'processing')?\) AND NOT c\.archived/);
   assert.match(body, /ORDER BY \(w\.status='pending'\) DESC, w\.created_at ASC/);
   assert.match(body, /LIMIT \$\{QUEUE_LIMIT\}/);
   assert.match(body, /w\.payout_label AS "payoutLabel"/, 'le moyen choisi est visible via son libellé masqué');
@@ -145,5 +145,5 @@ test('5b : accueil — compteurs par requêtes de file, lecture impossible ≠ z
   const count = database.slice(database.indexOf('export async function countRhQueues'), database.indexOf('\n}\n', database.indexOf('export async function countRhQueues')));
   assert.match(count, /absence_requests[\s\S]*status='pending' AND NOT c\.archived/);
   assert.match(count, /activity_submissions[\s\S]*status='pending' AND NOT c\.archived/);
-  assert.match(count, /w\.status IN \('pending','approved'\) AND NOT c\.archived/);
+  assert.match(count, /w\.status IN \('pending','approved'(?:,'processing')?\) AND NOT c\.archived/);
 });

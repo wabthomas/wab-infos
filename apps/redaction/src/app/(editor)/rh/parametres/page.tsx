@@ -7,6 +7,7 @@ import { RoleManager } from '@/components/redaction/rh/role-manager';
 import { RhVoiceAdminTest } from '@/components/redaction/rh/rh-voice-admin-test';
 import { RhEmailSettings } from '@/components/redaction/rh/rh-email-settings';
 import { RhWhatsAppSettings } from '@/components/redaction/rh/rh-whatsapp-settings';
+import { RhSasPaySettings } from '@/components/redaction/rh/rh-saspay-settings';
 import { SignatoriesSettings } from '@/components/redaction/rh/signatories-settings';
 import { RhSettingsTabs } from '@/components/redaction/rh/rh-settings-tabs';
 import { getRhCapabilities } from '@/lib/redaction/rh/authorization';
@@ -35,6 +36,7 @@ export default async function RhSettingsPage() {
       { id: 'organisation', label: 'Entreprise & documents', description: 'Coordonnées, logo, sceaux, signatures et mentions officielles.', icon: 'building', content: <OrganizationSettings /> },
       { id: 'email', label: 'E-mails RH', description: 'Serveur SMTP N0C dédié aux notifications push + e-mail.', icon: 'mail', content: <RhEmailSettings /> },
       { id: 'whatsapp', label: 'WhatsApp', description: 'Compte WhatsApp Business, modèles approuvés et montants.', icon: 'whatsapp', content: <RhWhatsAppSettings /> },
+      { id: 'saspay', label: 'SasPay & Retraits auto', description: 'Paiements Mobile Money automatiques, mode Sandbox/Live, taux USD → CDF et fonds disponibles.', icon: 'saspay', content: <RhSasPaySettings /> },
       { id: 'signatures', label: 'Signataires', description: 'Ajouter, activer et choisir le signataire utilisé sur les documents.', icon: 'signature', content: <SignatoriesSettings /> },
       { id: 'annonce', label: 'Annonce collaborateurs', description: 'Message important affiché à l’ouverture de l’espace RH.', icon: 'announcement', content: <AnnouncementSettings /> },
       { id: 'voice', label: 'Voix des actions RH', description: 'Tester les annonces vocales de pointage et de prestation.', icon: 'voice', content: <RhVoiceAdminTest /> },

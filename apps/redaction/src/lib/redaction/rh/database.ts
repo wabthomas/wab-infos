@@ -412,7 +412,7 @@ export async function listPendingSubmissions(): Promise<import('./queues').Queue
 export async function listWithdrawalsToProcess(): Promise<import('./queues').QueueWithdrawal[]> {
   const result = await db().query(`SELECT w.id, w.currency, w.amount_minor::text AS "amountMinor", w.method, w.payout_label AS "payoutLabel", w.status, w.created_at AS "createdAt", ${queuePersonColumns}
     FROM redaction_rh.withdrawals w JOIN redaction_rh.collaborators c ON c.id=w.collaborator_id
-    WHERE w.status IN ('pending','approved') AND NOT c.archived ORDER BY (w.status='pending') DESC, w.created_at ASC, w.id LIMIT ${QUEUE_LIMIT}`);
+    WHERE w.status IN ('pending','approved','processing') AND NOT c.archived ORDER BY (w.status='pending') DESC, w.created_at ASC, w.id LIMIT ${QUEUE_LIMIT}`);
   return result.rows;
 }
 
@@ -424,7 +424,7 @@ export async function countRhQueues(withdrawals: boolean): Promise<{ absences: n
   const result = await db().query(`SELECT
     (SELECT count(*) FROM redaction_rh.absence_requests a JOIN redaction_rh.collaborators c ON c.id=a.collaborator_id WHERE a.status='pending' AND NOT c.archived)::int AS absences,
     (SELECT count(*) FROM redaction_rh.activity_submissions s JOIN redaction_rh.collaborators c ON c.id=s.collaborator_id WHERE s.status='pending' AND NOT c.archived)::int AS submissions,
-    CASE WHEN $1::boolean THEN (SELECT count(*) FROM redaction_rh.withdrawals w JOIN redaction_rh.collaborators c ON c.id=w.collaborator_id WHERE w.status IN ('pending','approved') AND NOT c.archived)::int ELSE 0 END AS withdrawals`, [withdrawals]);
+    CASE WHEN $1::boolean THEN (SELECT count(*) FROM redaction_rh.withdrawals w JOIN redaction_rh.collaborators c ON c.id=w.collaborator_id WHERE w.status IN ('pending','approved','processing') AND NOT c.archived)::int ELSE 0 END AS withdrawals`, [withdrawals]);
   const row = result.rows[0] ?? {};
   return { absences: row.absences ?? 0, submissions: row.submissions ?? 0, withdrawals: row.withdrawals ?? 0 };
 }
@@ -614,12 +614,17 @@ export async function decideRemuneration(id: string, version: number, decision: 
 }
 
 const withdrawalCols = `id,currency,amount_minor::text AS "amountMinor",method,status,decision_note AS "decisionNote",to_char(payment_date,'YYYY-MM-DD') AS "paymentDate",payment_reference AS "paymentReference",payout_method_id AS "payoutMethodId",payout_label AS "payoutLabel",version`;
+const withdrawalSasPayExtraCols = `,requested_amount_minor::text AS "requestedAmountMinor",payout_provider AS "payoutProvider",provider_payout_id AS "providerPayoutId",provider_status AS "providerStatus",provider_error AS "providerError",disbursed_currency AS "disbursedCurrency",disbursed_amount_minor::text AS "disbursedAmountMinor",fx_rate_used::text AS "fxRateUsed",auto_disbursed AS "autoDisbursed"`;
+async function hasWithdrawalSasPayCols(client: import('pg').PoolClient): Promise<boolean> {
+  const res = await client.query<{ ok: boolean }>(`SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='redaction_rh' AND table_name='withdrawals' AND column_name='provider_payout_id') AS ok`);
+  return res.rows[0]?.ok === true;
+}
 const balanceSql = `WITH currencies(currency) AS (VALUES ('CDF'),('USD'))
 SELECT currencies.currency, o.amount_minor::text AS opening, to_char(o.through_month,'YYYY-MM') AS "throughMonth",
   COALESCE((SELECT SUM(r.amount_minor) FROM redaction_rh.remunerations r WHERE r.collaborator_id=$1 AND r.currency=currencies.currency AND r.status='validated' AND r.period>o.through_month),0)::text AS validated,
   COALESCE((SELECT SUM(a.amount_minor) FROM redaction_rh.balance_adjustments a WHERE a.collaborator_id=$1 AND a.currency=currencies.currency AND a.status='validated' AND a.direction='credit'),0)::text AS "adjustmentCredits",
   COALESCE((SELECT SUM(a.amount_minor) FROM redaction_rh.balance_adjustments a WHERE a.collaborator_id=$1 AND a.currency=currencies.currency AND a.status='validated' AND a.direction='debit'),0)::text AS "adjustmentDebits",
-  COALESCE((SELECT SUM(w.amount_minor) FROM redaction_rh.withdrawals w WHERE w.collaborator_id=$1 AND w.currency=currencies.currency AND w.status IN ('pending','approved')),0)::text AS reserved,
+  COALESCE((SELECT SUM(w.amount_minor) FROM redaction_rh.withdrawals w WHERE w.collaborator_id=$1 AND w.currency=currencies.currency AND w.status IN ('pending','approved','processing')),0)::text AS reserved,
   COALESCE((SELECT SUM(w.amount_minor) FROM redaction_rh.withdrawals w WHERE w.collaborator_id=$1 AND w.currency=currencies.currency AND w.status='paid'),0)::text AS paid
 FROM currencies LEFT JOIN redaction_rh.opening_balances o ON o.collaborator_id=$1 AND o.currency=currencies.currency`;
 function addAvailable(row: Omit<import('./withdrawals').Balance, 'available'>): import('./withdrawals').Balance {
@@ -633,9 +638,10 @@ export async function myWithdrawalView(principal: import('./principal').RhPrinci
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const person = await client.query(`SELECT c.id FROM redaction_rh.collaborators c JOIN redaction_rh.account_links l ON l.collaborator_id=c.id WHERE l.account_id=$1 AND l.account_email=$2 AND NOT c.archived`, [principal.id, principal.email]);
     if (!person.rowCount) { await client.query('ROLLBACK'); return null; }
+    const extra = (await hasWithdrawalSasPayCols(client)) ? withdrawalSasPayExtraCols : '';
     const [balances, withdrawals] = await Promise.all([
       client.query(balanceSql, [person.rows[0].id]),
-      client.query(`SELECT ${withdrawalCols} FROM redaction_rh.withdrawals WHERE collaborator_id=$1 ORDER BY created_at DESC,id LIMIT 500`, [person.rows[0].id]),
+      client.query(`SELECT ${withdrawalCols}${extra} FROM redaction_rh.withdrawals WHERE collaborator_id=$1 ORDER BY created_at DESC,id LIMIT 500`, [person.rows[0].id]),
     ]);
     await client.query('COMMIT');
     return { balances: balances.rows.map(addAvailable), withdrawals: withdrawals.rows };
@@ -654,7 +660,8 @@ export async function adminWithdrawalView(collaboratorId: string, revealDestinat
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     // The full account number is returned only for finance managers; viewers keep the masked snapshot.
     const destination = revealDestination ? adminPayoutDestinationSql : '';
-    const [balances, withdrawals] = await Promise.all([client.query(balanceSql, [collaboratorId]), client.query(`SELECT ${withdrawalCols}${destination} FROM redaction_rh.withdrawals w WHERE w.collaborator_id=$1 ORDER BY w.created_at DESC,w.id LIMIT 500`, [collaboratorId])]);
+    const extra = (await hasWithdrawalSasPayCols(client)) ? withdrawalSasPayExtraCols : '';
+    const [balances, withdrawals] = await Promise.all([client.query(balanceSql, [collaboratorId]), client.query(`SELECT ${withdrawalCols}${extra}${destination} FROM redaction_rh.withdrawals w WHERE w.collaborator_id=$1 ORDER BY w.created_at DESC,w.id LIMIT 500`, [collaboratorId])]);
     await client.query('COMMIT'); return { balances: balances.rows.map(addAvailable), withdrawals: withdrawals.rows };
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
@@ -686,6 +693,28 @@ export async function createMyWithdrawal(principal: import('./principal').RhPrin
     const balances = await client.query(balanceSql, [collaboratorId]);
     const balance = balances.rows.map(addAvailable).find((x) => x.currency === input.currency);
     if (!balance || balance.available === null || BigInt(balance.available) < BigInt(input.amountMinor)) { await client.query('ROLLBACK'); return null; }
+    // Enveloppe de liquidité (retrait partiel & répartition au prorata selon les fonds disponibles).
+    const { resolveSasPaySettings, computeCollaboratorTreasuryState } = await import('./saspay-settings');
+    const { convertCdfCapToCurrencyMinor } = await import('./saspay');
+    const saspay = await resolveSasPaySettings().catch(() => null);
+    if (saspay && saspay.treasuryCapCdfMinor !== null) {
+      await client.query('SAVEPOINT saspay_cap_lock');
+      try {
+        await client.query('SELECT 1 FROM redaction_rh.saspay_settings WHERE id=true FOR UPDATE');
+        await client.query('RELEASE SAVEPOINT saspay_cap_lock');
+      } catch (lockErr) {
+        const code = typeof lockErr === 'object' && lockErr !== null ? (lockErr as { code?: string }).code : undefined;
+        await client.query('ROLLBACK TO SAVEPOINT saspay_cap_lock');
+        if (code !== '42P01') throw lockErr;
+      }
+      const treasury = await computeCollaboratorTreasuryState(client, collaboratorId, saspay);
+      if (treasury.collaboratorMaxCdfMinor !== null) {
+        const maxInCurrency = convertCdfCapToCurrencyMinor(treasury.collaboratorMaxCdfMinor, input.currency, saspay.usdToCdfRate);
+        if (maxInCurrency !== null && BigInt(input.amountMinor) > maxInCurrency) {
+          await client.query('ROLLBACK'); return null;
+        }
+      }
+    }
     const result = await client.query(`INSERT INTO redaction_rh.withdrawals (id,collaborator_id,idempotency_key,requester_email,currency,amount_minor,method,payout_method_id,payout_label) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (idempotency_key) DO NOTHING RETURNING ${withdrawalCols}`, [randomUUID(), collaboratorId, input.key, principal.email, input.currency, input.amountMinor, input.method, payoutMethodId, payoutLabel]);
     if (!result.rowCount) { await client.query('ROLLBACK'); return null; }
     await client.query('INSERT INTO redaction_rh.audit_log (actor_email,action,collaborator_id,withdrawal_id) VALUES ($1,$2,$3,$4)', [principal.email, 'withdrawal_create', collaboratorId, result.rows[0].id]);

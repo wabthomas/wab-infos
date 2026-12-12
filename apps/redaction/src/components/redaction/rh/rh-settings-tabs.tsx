@@ -1,9 +1,9 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { Building2, Mail, Megaphone, MessageCircle, PenLine, ShieldCheck, SlidersHorizontal, Users, Volume2 } from 'lucide-react';
+import { Building2, Mail, Megaphone, MessageCircle, PenLine, ShieldCheck, SlidersHorizontal, Users, Volume2, WalletCards } from 'lucide-react';
 
-export type RhSettingsTabIcon = 'building' | 'mail' | 'whatsapp' | 'signature' | 'announcement' | 'voice' | 'features' | 'roles';
+export type RhSettingsTabIcon = 'building' | 'mail' | 'whatsapp' | 'saspay' | 'signature' | 'announcement' | 'voice' | 'features' | 'roles';
 
 export interface RhSettingsTab {
   id: string;
@@ -17,6 +17,7 @@ const icons = {
   building: Building2,
   mail: Mail,
   whatsapp: MessageCircle,
+  saspay: WalletCards,
   signature: PenLine,
   announcement: Megaphone,
   voice: Volume2,
