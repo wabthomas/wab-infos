@@ -201,6 +201,45 @@ export function verifySasPayWebhookSignature(
   return timingSafeEqual(Buffer.from(sigHex, 'hex'), Buffer.from(expectedHex, 'hex'));
 }
 
+/**
+ * Identifie un ping technique de vérification d'URL (GET/POST vide, {} ou webhook.test/ping)
+ * dépourvu de toute donnée ou événement financier, afin de répondre 200 sans toucher aux retraits.
+ */
+export function isNonFinancialSasPayPing(rawBody: string): boolean {
+  const trimmed = rawBody.trim();
+  if (!trimmed || trimmed === '{}') return true;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return false;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+  const obj = parsed as Record<string, unknown>;
+  const data = obj.data && typeof obj.data === 'object' && !Array.isArray(obj.data)
+    ? (obj.data as Record<string, unknown>)
+    : obj;
+  if (
+    data.payout_id !== undefined ||
+    data.settlement_id !== undefined ||
+    data.transaction_id !== undefined ||
+    data.id !== undefined
+  ) {
+    return false;
+  }
+  const event = String(obj.event ?? obj.type ?? '').trim().toLowerCase();
+  if (
+    event.startsWith('settlement.') ||
+    event.startsWith('transaction.') ||
+    event.startsWith('payout.') ||
+    event.startsWith('withdrawal.') ||
+    event.startsWith('transfer.')
+  ) {
+    return false;
+  }
+  return event === '' || event === 'ping' || event === 'test' || event === 'webhook.test' || event === 'webhook.verify';
+}
+
 function extractObject(payload: unknown): Record<string, unknown> {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return {};
   const obj = payload as Record<string, unknown>;

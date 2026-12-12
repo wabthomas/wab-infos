@@ -8,6 +8,7 @@ import { mayReviewWithdrawal } from './withdrawals';
 import {
   convertToCdfMinor,
   initializeSasPayPayout,
+  isNonFinancialSasPayPing,
   mapSasPayStatus,
   normalizeCdMsisdn,
   saspayNetworkForProvider,
@@ -524,9 +525,17 @@ export async function processSasPayWebhook(
   timestamp: string | null
 ): Promise<{ statusCode: number; body: Record<string, unknown> }> {
   const saspay = await resolveSasPaySettings().catch(() => null);
-  if (!saspay) return { statusCode: 503, body: { error: 'SasPay non configuré.' } };
-  const secret = saspay.webhookSecret || (saspay.mode === 'sandbox' ? saspay.sandboxWebhookSecret : saspay.liveWebhookSecret);
-  if (!verifySasPayWebhookSignature(rawBody, signature, timestamp, secret)) {
+  const secret = saspay
+    ? saspay.webhookSecret || (saspay.mode === 'sandbox' ? saspay.sandboxWebhookSecret : saspay.liveWebhookSecret)
+    : '';
+  const hasSecret = secret.trim().length > 0;
+  const sigValid = hasSecret && verifySasPayWebhookSignature(rawBody, signature, timestamp, secret);
+  if (!sigValid) {
+    // Lors de l'enregistrement de l'URL dans le dashboard SasPay (ping initial ou avant saisie du secret),
+    // on renvoie 200 OK en lecture seule sans jamais modifier aucun retrait.
+    if (!hasSecret || isNonFinancialSasPayPing(rawBody)) {
+      return { statusCode: 200, body: { ok: true, ignored: hasSecret ? 'ping' : 'secret_not_configured' } };
+    }
     return { statusCode: 401, body: { error: 'Signature webhook invalide.' } };
   }
 

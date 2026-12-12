@@ -8,6 +8,7 @@ import {
   convertCdfCapToCurrencyMinor,
   convertToCdfMinor,
   formatMinorToDecimalString,
+  isNonFinancialSasPayPing,
   mapSasPayStatus,
   normalizeCdMsisdn,
   saspayBaseUrl,
@@ -64,6 +65,14 @@ test('SasPay : vérification HMAC-SHA256 et fenêtre anti-rejeu des webhooks', (
   assert.equal(mapSasPayStatus('SUCCESS'), 'paid');
   assert.equal(mapSasPayStatus('PENDING'), 'pending');
   assert.equal(mapSasPayStatus('FAILED'), 'failed');
+
+  assert.equal(isNonFinancialSasPayPing(''), true);
+  assert.equal(isNonFinancialSasPayPing('{}'), true);
+  assert.equal(isNonFinancialSasPayPing('{"event":"webhook.test"}'), true);
+  assert.equal(isNonFinancialSasPayPing('{"event":"ping"}'), true);
+  assert.equal(isNonFinancialSasPayPing(body), false);
+  assert.equal(isNonFinancialSasPayPing('{"payout_id":"po_1"}'), false);
+  assert.equal(isNonFinancialSasPayPing('{bad-json'), false);
 });
 
 test('Retraits partiels et statut processing réservé dans le relevé et la base', async () => {
