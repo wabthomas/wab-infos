@@ -654,15 +654,46 @@ export async function listMyPayments(principal: import('./principal').RhPrincipa
   return { payments: result.rows.slice(0, query.limit), hasMore: result.rows.length > query.limit };
 }
 
-export async function adminWithdrawalView(collaboratorId: string, revealDestination = false): Promise<{ balances: import('./withdrawals').Balance[]; withdrawals: import('./withdrawals').AdminWithdrawal[] }> {
+export async function adminWithdrawalView(collaboratorId: string, revealDestination = false): Promise<{ balances: import('./withdrawals').Balance[]; withdrawals: import('./withdrawals').AdminWithdrawal[]; payoutMethods: import('./withdrawals').AdminPayoutMethodSummary[] }> {
   const client = await db().connect();
   try {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     // The full account number is returned only for finance managers; viewers keep the masked snapshot.
     const destination = revealDestination ? adminPayoutDestinationSql : '';
     const extra = (await hasWithdrawalSasPayCols(client)) ? withdrawalSasPayExtraCols : '';
-    const [balances, withdrawals] = await Promise.all([client.query(balanceSql, [collaboratorId]), client.query(`SELECT ${withdrawalCols}${extra}${destination} FROM redaction_rh.withdrawals w WHERE w.collaborator_id=$1 ORDER BY w.created_at DESC,w.id LIMIT 500`, [collaboratorId])]);
-    await client.query('COMMIT'); return { balances: balances.rows.map(addAvailable), withdrawals: withdrawals.rows };
+    const [balances, withdrawals, methodsRes] = await Promise.all([
+      client.query(balanceSql, [collaboratorId]),
+      client.query<import('./withdrawals').AdminWithdrawal>(`SELECT ${withdrawalCols}${extra}${destination} FROM redaction_rh.withdrawals w WHERE w.collaborator_id=$1 ORDER BY w.created_at DESC,w.id LIMIT 500`, [collaboratorId]),
+      revealDestination
+        ? client.query<import('./withdrawals').AdminPayoutMethodSummary>(
+            `SELECT id, kind, provider, account_name AS "accountName", account_number AS "accountNumber", currency, active, is_default AS "isDefault"
+             FROM redaction_rh.payout_methods WHERE collaborator_id=$1 ORDER BY active DESC, is_default DESC, created_at DESC`,
+            [collaboratorId]
+          )
+        : Promise.resolve({ rows: [] as import('./withdrawals').AdminPayoutMethodSummary[] }),
+    ]);
+    await client.query('COMMIT');
+    const payoutMethods = methodsRes.rows;
+    const byId = new Map(payoutMethods.map((m) => [m.id, m]));
+    const rows = withdrawals.rows.map((row) => {
+      if (row.payoutDestination || !revealDestination || !row.payoutMethodId) return row;
+      const linked = byId.get(row.payoutMethodId);
+      if (!linked || (row.method === 'mobile_money' && linked.kind !== 'mobile_money') || (row.method === 'virement' && linked.kind !== 'bank')) {
+        return row;
+      }
+      if (row.method !== 'mobile_money' && linked.currency !== row.currency) return row;
+      return {
+        ...row,
+        payoutDestination: {
+          kind: linked.kind,
+          provider: linked.provider,
+          accountName: linked.accountName,
+          accountNumber: linked.accountNumber,
+          currency: linked.currency,
+        },
+      };
+    });
+    return { balances: balances.rows.map(addAvailable), withdrawals: rows, payoutMethods };
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
 }
@@ -677,11 +708,27 @@ export async function createMyWithdrawal(principal: import('./principal').RhPrin
     if (!linked.rowCount) { await client.query('ROLLBACK'); return null; }
     let payoutMethodId: string | null = null;
     let payoutLabel: string | null = null;
+    const expectedKind = payoutKindForWithdrawal(input.method);
     if (input.payoutMethodId) {
       const payout = await client.query('SELECT kind,provider,account_number,currency FROM redaction_rh.payout_methods WHERE id=$1 AND collaborator_id=$2 AND active', [input.payoutMethodId, collaboratorId]);
-      if (!payout.rowCount || payout.rows[0].currency !== input.currency || payout.rows[0].kind !== payoutKindForWithdrawal(input.method)) { await client.query('ROLLBACK'); return null; }
+      if (!payout.rowCount || payout.rows[0].kind !== expectedKind || (payout.rows[0].currency !== input.currency && expectedKind !== 'mobile_money')) {
+        await client.query('ROLLBACK'); return null;
+      }
       payoutMethodId = input.payoutMethodId;
       payoutLabel = `${providerLabel(payout.rows[0].kind, payout.rows[0].provider)} · ${maskAccount(payout.rows[0].account_number)}`;
+    } else if (expectedKind) {
+      // Attache automatiquement le moyen actif par défaut du collaborateur s'il n'a pas précisé dans l'UI.
+      const fallback = await client.query<{ id: string; kind: 'mobile_money' | 'bank'; provider: string; account_number: string }>(
+        `SELECT id,kind,provider,account_number FROM redaction_rh.payout_methods
+         WHERE collaborator_id=$1 AND kind=$2 AND active AND (currency=$3 OR kind='mobile_money')
+         ORDER BY (currency=$3) DESC, is_default DESC, created_at DESC LIMIT 1`,
+        [collaboratorId, expectedKind, input.currency]
+      );
+      if (fallback.rowCount) {
+        const chosen = fallback.rows[0];
+        payoutMethodId = chosen.id;
+        payoutLabel = `${providerLabel(chosen.kind, chosen.provider)} · ${maskAccount(chosen.account_number)}`;
+      }
     }
     const previous = await client.query(`SELECT ${withdrawalCols},collaborator_id FROM redaction_rh.withdrawals WHERE idempotency_key=$1`, [input.key]);
     if (previous.rowCount) {

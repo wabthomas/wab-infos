@@ -1,7 +1,7 @@
 'use client';
 import { useRhNotice } from './use-rh-notice';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { ArrowDownUp, Banknote, CheckCircle2, Clock3, Landmark, Loader2, PlusCircle, Smartphone, Wallet, WalletCards, X, Send } from 'lucide-react';
@@ -243,15 +243,50 @@ export function MyWithdrawals({
     }
   }
 
+  const expectedKind = payoutKindForWithdrawal(method);
+  const eligibleMethods = useMemo(
+    () =>
+      expectedKind
+        ? methods
+            .filter(
+              (entry) =>
+                entry.active &&
+                entry.kind === expectedKind &&
+                (entry.currency === currency || expectedKind === 'mobile_money')
+            )
+            .sort((a, b) => {
+              const sameA = a.currency === currency ? 1 : 0;
+              const sameB = b.currency === currency ? 1 : 0;
+              if (sameA !== sameB) return sameB - sameA;
+              return Number(b.isDefault) - Number(a.isDefault);
+            })
+        : [],
+    [methods, expectedKind, currency]
+  );
+
+  useEffect(() => {
+    if (!expectedKind) {
+      if (payoutMethodId) setPayoutMethodId('');
+      return;
+    }
+    if (!eligibleMethods.some((entry) => entry.id === payoutMethodId)) {
+      setPayoutMethodId(eligibleMethods[0]?.id ?? '');
+    }
+  }, [expectedKind, eligibleMethods, payoutMethodId]);
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     key.current ??= crypto.randomUUID();
+    if (expectedKind && eligibleMethods.length > 0 && !eligibleMethods.some((entry) => entry.id === payoutMethodId)) {
+      setError('Sélectionnez le numéro ou compte de destination.');
+      return;
+    }
     const payload = { key: key.current, currency, amount, method, ...(payoutMethodId ? { payoutMethodId } : {}) };
     if (!validateWithdrawal(payload)) {
       setError('Vérifiez le montant et la devise.');
       return;
     }
-    if (payoutMethodId && !methods.some(entry => entry.id === payoutMethodId && entry.active && entry.currency === currency && entry.kind === payoutKindForWithdrawal(method))) {
+    if (payoutMethodId && !eligibleMethods.some((entry) => entry.id === payoutMethodId)) {
       setError('La destination sélectionnée ne correspond pas au moyen de paiement.');
       return;
     }
@@ -529,17 +564,35 @@ export function MyWithdrawals({
                   })}
                 </div>
               </fieldset>
-              {payoutKindForWithdrawal(method) && <label className="min-w-0 text-sm font-semibold sm:col-span-2">Destination
-                <span className="mt-2 flex items-center gap-2">
-                  <select disabled={busy} value={payoutMethodId} onChange={event => { setPayoutMethodId(event.target.value); key.current = null; }}
-                    className="block min-h-12 w-full rounded-xl border border-border bg-background px-3 text-base font-normal outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                    <option value="">Non précisée</option>
-                    {methods.filter(entry => entry.active && entry.currency === currency && entry.kind === payoutKindForWithdrawal(method)).map(entry =>
-                      <option key={entry.id} value={entry.id}>{repairLegacyMojibake(entry.provider)} · {repairLegacyMojibake(entry.accountName)} · {entry.accountNumber.slice(-4).padStart(4, '•')}</option>)}
-                  </select>
-                  {(() => { const selected = methods.find(entry => entry.id === payoutMethodId); const logo = selected ? logos[`${selected.kind}:${selected.provider}`] : undefined; return logo ? <img src={logo} alt="" className="h-10 w-10 shrink-0 rounded-xl border border-border bg-white object-contain p-0.5" /> : null; })()}
-                </span>
-              </label>}
+              {expectedKind && (
+                <div className="min-w-0 sm:col-span-2">
+                  <label className="block text-sm font-semibold">Destination
+                    {eligibleMethods.length > 0 ? (
+                      <span className="mt-2 flex items-center gap-2">
+                        <select required disabled={busy} value={payoutMethodId} onChange={event => { setPayoutMethodId(event.target.value); key.current = null; }}
+                          className="block min-h-12 w-full rounded-xl border border-border bg-background px-3 text-base font-normal outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                          {eligibleMethods.map(entry =>
+                            <option key={entry.id} value={entry.id}>
+                              {repairLegacyMojibake(entry.provider)} · {repairLegacyMojibake(entry.accountName)} · {entry.accountNumber.slice(-4).padStart(4, '•')}{entry.currency !== currency ? ` (${entry.currency})` : ''}{entry.isDefault ? ' ★' : ''}
+                            </option>)}
+                        </select>
+                        {(() => { const selected = eligibleMethods.find(entry => entry.id === payoutMethodId); const logo = selected ? logos[`${selected.kind}:${selected.provider}`] : undefined; return logo ? <img src={logo} alt="" className="h-10 w-10 shrink-0 rounded-xl border border-border bg-white object-contain p-0.5" /> : null; })()}
+                      </span>
+                    ) : (
+                      <span className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs font-normal text-amber-900 dark:text-amber-200">
+                        <span>Aucun compte {methodsList[method]} actif enregistré pour recevoir ce retrait.</span>
+                        <button
+                          type="button"
+                          onClick={() => { setRequestOpen(false); window.dispatchEvent(new Event('rh-open-payout-methods')); }}
+                          className="rounded-lg bg-primary px-3 py-1.5 font-bold text-primary-foreground"
+                        >
+                          Ajouter un numéro / compte
+                        </button>
+                      </span>
+                    )}
+                  </label>
+                </div>
+              )}
             </div>
           </div>
           <div className="flex shrink-0 flex-col gap-2 border-t border-border bg-card px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row-reverse sm:px-6">

@@ -8,7 +8,7 @@ import { RhQueueCard, RhQueueState, RhSegmentedTabs } from './rh-mobile-kit';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { formatMinorUnits, type RhCurrency } from '@/lib/redaction/rh/money';
 import { validateOpeningBalance } from '@/lib/redaction/rh/opening-balances';
-import { validateWithdrawalDecision, type AdminWithdrawal, type Balance, type Withdrawal } from '@/lib/redaction/rh/withdrawals';
+import { payoutKindForWithdrawal, validateWithdrawalDecision, type AdminPayoutMethodSummary, type AdminWithdrawal, type Balance, type Withdrawal } from '@/lib/redaction/rh/withdrawals';
 import type { Collaborator } from '@/lib/redaction/rh/collaborator';
 import { PaymentReceipt } from './payment-receipt';
 import { BalanceHero } from './balance-hero';
@@ -66,6 +66,8 @@ export function WithdrawalReview({
   const [person, setPerson] = useState(initialCollaboratorId ?? '');
   const [balances, setBalances] = useState<Balance[]>([]);
   const [items, setItems] = useState<AdminWithdrawal[]>([]);
+  const [payoutMethods, setPayoutMethods] = useState<AdminPayoutMethodSummary[]>([]);
+  const [selectedMethods, setSelectedMethods] = useState<Record<string, string>>({});
   const [displayCurrency, setDisplayCurrency] = useState<RhCurrency>(initialCurrency ?? 'USD');
   const [filter, setFilter] = useState<Filter>('to_process');
   const [openingCurrency, setOpeningCurrency] = useState<RhCurrency>(initialCurrency ?? 'USD');
@@ -115,6 +117,8 @@ export function WithdrawalReview({
 
   useEffect(() => {
     setItems([]);
+    setPayoutMethods([]);
+    setSelectedMethods({});
     setBalances([]);
     setFailed(false);
     setNotes({});
@@ -135,6 +139,7 @@ export function WithdrawalReview({
         if (!response.ok) throw new Error();
         const data = await response.json();
         setItems(data.withdrawals ?? []);
+        setPayoutMethods(data.payoutMethods ?? []);
         setBalances(data.balances ?? []);
         setSaspay(data.saspay ?? null);
       })
@@ -267,7 +272,7 @@ export function WithdrawalReview({
     }
   }
 
-  async function payViaSasPay(item: AdminWithdrawal) {
+  async function payViaSasPay(item: AdminWithdrawal, overrideMethodId?: string | null) {
     const partialAmount = (partialAmounts[item.id] ?? '').trim();
     const label = partialAmount
       ? `Verser un montant partiel de ${partialAmount} ${item.currency} via SasPay (${saspay?.mode ?? 'sandbox'}) ? Le reste demeurera dans le solde du collaborateur.`
@@ -286,6 +291,7 @@ export function WithdrawalReview({
           version: item.version,
           note: notes[item.id] ?? '',
           ...(partialAmount ? { partialAmount } : {}),
+          ...(overrideMethodId ? { payoutMethodId: overrideMethodId } : {}),
         }),
       });
       const data = await response.json();
@@ -539,6 +545,28 @@ export function WithdrawalReview({
                 <WalletCards className="h-3.5 w-3.5" /> Numéro de suivi affiché pour chaque demande
               </span>
             </div>
+            {!readOnly && payoutMethods.length > 0 && (
+              <div className="mt-3 rounded-xl border border-border/70 bg-muted/20 p-3 text-xs">
+                <p className="font-semibold text-foreground">Moyens de paiement enregistrés sur le profil</p>
+                <div className="mt-1.5 flex flex-wrap gap-2">
+                  {payoutMethods.map((pm) => (
+                    <span
+                      key={pm.id}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] ${
+                        pm.active
+                          ? 'border-primary/25 bg-primary/[0.06] text-foreground'
+                          : 'border-border bg-muted/40 text-muted-foreground line-through'
+                      }`}
+                    >
+                      <span className="font-sans font-semibold">{providerLabel(pm.kind, pm.provider)}</span>
+                      <span>· {repairLegacyMojibake(pm.accountName)} ·</span>
+                      <span className="font-bold">{pm.accountNumber}</span>
+                      <span>({pm.currency}{pm.isDefault ? ' · Défaut' : ''}{!pm.active ? ' · Inactif' : ''})</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="mt-3 space-y-2">
               {loading ? (
                 <p className="text-sm text-muted-foreground">Chargement…</p>
@@ -576,14 +604,49 @@ export function WithdrawalReview({
                         {labels[item.status]}
                       </span>
                     </div>
-                    {!readOnly && (item.method === 'mobile_money' || item.method === 'virement') && (item.payoutDestination
-                      ? <div className="rounded-xl border border-primary/20 bg-primary/[0.05] p-3 text-xs">
-                          <p className="font-bold">Destination choisie par le collaborateur · {methods[item.method]}</p>
-                          <p className="mt-1">{providerLabel(item.payoutDestination.kind, item.payoutDestination.provider)} · {repairLegacyMojibake(item.payoutDestination.accountName)}</p>
-                          <p className="mt-1 break-all font-mono text-sm font-bold tabular-nums">{item.payoutDestination.accountNumber} · {item.payoutDestination.currency}</p>
-                          <p className="mt-1 text-muted-foreground">Vérifiez le destinataire avant tout versement. Le paiement n’est pas effectué par l’application.</p>
-                        </div>
-                      : <p role="alert" className="rounded-lg border border-amber-400/50 bg-amber-50 p-2 text-xs text-amber-900">Destination non renseignée ou indisponible pour cette demande. Confirmez les coordonnées avec le collaborateur avant de payer.</p>)}
+                    {!readOnly && (item.method === 'mobile_money' || item.method === 'virement') && (() => {
+                      if (item.payoutDestination) {
+                        return (
+                          <div className="rounded-xl border border-primary/20 bg-primary/[0.05] p-3 text-xs">
+                            <p className="font-bold">Destination choisie par le collaborateur · {methods[item.method]}</p>
+                            <p className="mt-1">{providerLabel(item.payoutDestination.kind, item.payoutDestination.provider)} · {repairLegacyMojibake(item.payoutDestination.accountName)}</p>
+                            <p className="mt-1 break-all font-mono text-sm font-bold tabular-nums">{item.payoutDestination.accountNumber} · {item.payoutDestination.currency}</p>
+                            <p className="mt-1 text-muted-foreground">Vérifiez le destinataire avant tout versement.</p>
+                          </div>
+                        );
+                      }
+                      const expectedKind = payoutKindForWithdrawal(item.method);
+                      const profileMatches = expectedKind
+                        ? payoutMethods
+                            .filter((pm) => pm.kind === expectedKind)
+                            .sort((a, b) => Number(b.active) - Number(a.active) || Number(b.currency === item.currency) - Number(a.currency === item.currency) || Number(b.isDefault) - Number(a.isDefault))
+                        : [];
+                      if (profileMatches.length > 0) {
+                        const activeMatches = profileMatches.filter((pm) => pm.active);
+                        const chosen = activeMatches.find((pm) => pm.id === selectedMethods[item.id]) ?? activeMatches[0] ?? profileMatches[0];
+                        return (
+                          <div className="rounded-xl border border-amber-400/50 bg-amber-50 p-3 text-xs text-amber-950 dark:bg-amber-500/10 dark:text-amber-100">
+                            <p className="font-bold">Moyen enregistré sur le profil (non rattaché lors de la demande)</p>
+                            <p className="mt-1">{providerLabel(chosen.kind, chosen.provider)} · {repairLegacyMojibake(chosen.accountName)}{!chosen.active ? ' (Inactif)' : ''}</p>
+                            <p className="mt-1 break-all font-mono text-sm font-bold tabular-nums">{chosen.accountNumber} · {chosen.currency}</p>
+                            {activeMatches.length > 1 && (
+                              <select
+                                value={chosen.id}
+                                onChange={(event) => setSelectedMethods({ ...selectedMethods, [item.id]: event.target.value })}
+                                className="mt-2 block w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
+                              >
+                                {activeMatches.map((pm) => (
+                                  <option key={pm.id} value={pm.id}>
+                                    {providerLabel(pm.kind, pm.provider)} · {pm.accountNumber} ({pm.currency})
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                          </div>
+                        );
+                      }
+                      return <p role="alert" className="rounded-lg border border-amber-400/50 bg-amber-50 p-2 text-xs text-amber-900">Destination non renseignée ou indisponible pour cette demande. Confirmez les coordonnées avec le collaborateur avant de payer.</p>;
+                    })()}
                     {item.decisionNote && <p className="text-[11px] text-muted-foreground">Motif : {item.decisionNote}</p>}
                     {item.providerError && item.status !== 'paid' && (
                       <p role="alert" className="rounded-lg border border-amber-400/50 bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
@@ -608,7 +671,17 @@ export function WithdrawalReview({
                     {item.status === 'paid' && selected && <button type="button" onClick={() => setReceiptWithdrawal(item)} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/[0.05]"><ReceiptText className="h-3.5 w-3.5" />Voir / imprimer le reçu PDF</button>}
                     {!readOnly && (item.status === 'pending' || item.status === 'approved') && (
                       <>
-                        {saspay?.enabled && item.method === 'mobile_money' && item.payoutDestination && (item.currency === 'CDF' || saspay.allowUsdToCdf) && (
+                        {saspay?.enabled && item.method === 'mobile_money' && (item.currency === 'CDF' || saspay.allowUsdToCdf) && (() => {
+                          const activeFallback = item.payoutDestination
+                            ? null
+                            : payoutMethods
+                                .filter((pm) => pm.active && pm.kind === 'mobile_money')
+                                .sort((a, b) => Number(b.currency === item.currency) - Number(a.currency === item.currency) || Number(b.isDefault) - Number(a.isDefault))
+                                .find((pm) => pm.id === (selectedMethods[item.id] ?? '')) ??
+                              payoutMethods.find((pm) => pm.active && pm.kind === 'mobile_money') ??
+                              null;
+                          if (!item.payoutDestination && !activeFallback) return null;
+                          return (
                           <div className="space-y-2 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.05] p-3 text-xs">
                             <div className="flex flex-wrap items-end justify-between gap-2">
                               <label className="min-w-44 flex-1">
@@ -625,7 +698,7 @@ export function WithdrawalReview({
                               <button
                                 type="button"
                                 disabled={busy}
-                                onClick={() => void payViaSasPay(item)}
+                                onClick={() => void payViaSasPay(item, activeFallback?.id)}
                                 className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
                               >
                                 Payer via SasPay ({saspay.mode === 'live' ? 'Live' : 'Sandbox'})
@@ -637,7 +710,8 @@ export function WithdrawalReview({
                               </p>
                             )}
                           </div>
-                        )}
+                          );
+                        })()}
                         <label className="block text-xs">
                           Motif (obligatoire pour un refus)
                           <input

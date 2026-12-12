@@ -45,6 +45,9 @@ export async function PATCH(request: Request) {
 
     if (data.action === 'pay_saspay') {
       if (!Number.isSafeInteger(data.version) || Number(data.version) < 1) return json({ error: 'Version invalide.' }, 400);
+      if (data.payoutMethodId !== undefined && data.payoutMethodId !== null && !isUuid(data.payoutMethodId)) {
+        return json({ error: 'Destination invalide.' }, 400);
+      }
       const note = typeof data.note === 'string' ? data.note.trim() : '';
       if (note.length > 500 || /[\u0000-\u001f\u007f]/.test(note)) return json({ error: 'Motif invalide.' }, 400);
       let partialMinor: string | null = null;
@@ -53,7 +56,8 @@ export async function PATCH(request: Request) {
         if (parsed === null || parsed <= BigInt(0)) return json({ error: 'Montant partiel invalide.' }, 400);
         partialMinor = parsed.toString();
       }
-      const paid = await adminPayViaSasPay(data.id, Number(data.version), user.email, partialMinor, note);
+      const payoutMethodId = typeof data.payoutMethodId === 'string' ? data.payoutMethodId : null;
+      const paid = await adminPayViaSasPay(data.id, Number(data.version), user.email, partialMinor, note, payoutMethodId);
       if (!paid.ok && paid.status === 'error') return json({ error: paid.message }, 409);
       return json({ ok: paid.ok, result: paid });
     }

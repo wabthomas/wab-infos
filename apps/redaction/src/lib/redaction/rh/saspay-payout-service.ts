@@ -4,6 +4,7 @@ import { db, queueRhNotification } from './database';
 import { kinshasaToday } from './activities';
 import { availableAfterAdjustment } from './adjustments';
 import type { RhCurrency } from './money';
+import { maskAccount, providerLabel } from './payouts';
 import { mayReviewWithdrawal } from './withdrawals';
 import {
   convertToCdfMinor,
@@ -142,6 +143,7 @@ export async function attemptAutoSasPayPayout(withdrawalId: string): Promise<Sas
       version: number;
       first_name: string;
       last_name: string;
+      pm_kind: string | null;
       provider: string | null;
       account_number: string | null;
       pm_currency: string | null;
@@ -149,7 +151,7 @@ export async function attemptAutoSasPayPayout(withdrawalId: string): Promise<Sas
     }>(
       `SELECT w.id,w.collaborator_id,w.requester_email,w.currency,w.amount_minor::text,w.method,w.status,w.payout_method_id,w.version,
               c.first_name,c.last_name,
-              pm.provider,pm.account_number,pm.currency AS pm_currency,pm.active AS pm_active
+              pm.kind AS pm_kind,pm.provider,pm.account_number,pm.currency AS pm_currency,pm.active AS pm_active
        FROM redaction_rh.withdrawals w
        JOIN redaction_rh.collaborators c ON c.id=w.collaborator_id
        LEFT JOIN redaction_rh.payout_methods pm ON pm.id=w.payout_method_id AND pm.collaborator_id=w.collaborator_id
@@ -158,7 +160,7 @@ export async function attemptAutoSasPayPayout(withdrawalId: string): Promise<Sas
       [withdrawalId]
     );
     const w = res.rows[0];
-    if (!w || w.status !== 'pending' || w.method !== 'mobile_money' || !w.payout_method_id || !w.pm_active || w.pm_currency !== w.currency) {
+    if (!w || w.status !== 'pending' || w.method !== 'mobile_money' || !w.payout_method_id || !w.pm_active || w.pm_kind !== 'mobile_money') {
       await client.query('ROLLBACK');
       return { ok: false, status: 'skipped', message: 'Retrait non éligible au paiement automatique.' };
     }
@@ -310,7 +312,8 @@ export async function adminPayViaSasPay(
   version: number,
   actorEmail: string,
   partialAmountMinor?: string | null,
-  note = ''
+  note = '',
+  payoutMethodIdOverride?: string | null
 ): Promise<SasPayActionResult> {
   const saspay = await resolveSasPaySettings().catch(() => null);
   const credentials = getCredentials(saspay);
@@ -338,18 +341,20 @@ export async function adminPayViaSasPay(
       method: string;
       status: string;
       payout_method_id: string | null;
+      payout_label: string | null;
       version: number;
       first_name: string;
       last_name: string;
+      pm_kind: string | null;
       provider: string | null;
       account_number: string | null;
       pm_currency: string | null;
       pm_active: boolean | null;
       linked_email: string | null;
     }>(
-      `SELECT w.collaborator_id,w.requester_email,w.currency,w.amount_minor::text,w.method,w.status,w.payout_method_id,w.version,
+      `SELECT w.collaborator_id,w.requester_email,w.currency,w.amount_minor::text,w.method,w.status,w.payout_method_id,w.payout_label,w.version,
               c.first_name,c.last_name,
-              pm.provider,pm.account_number,pm.currency AS pm_currency,pm.active AS pm_active,
+              pm.kind AS pm_kind,pm.provider,pm.account_number,pm.currency AS pm_currency,pm.active AS pm_active,
               (SELECT l.account_email FROM redaction_rh.account_links l WHERE l.collaborator_id=c.id LIMIT 1) AS linked_email
        FROM redaction_rh.withdrawals w
        JOIN redaction_rh.collaborators c ON c.id=w.collaborator_id AND NOT c.archived
@@ -367,16 +372,42 @@ export async function adminPayViaSasPay(
       await client.query('ROLLBACK');
       return { ok: false, status: 'error', message: 'Impossible de traiter votre propre retrait ou un dossier non lié.' };
     }
-    if (w.method !== 'mobile_money' || !w.payout_method_id || !w.pm_active || w.pm_currency !== w.currency) {
+    if (w.method !== 'mobile_money') {
       await client.query('ROLLBACK');
-      return { ok: false, status: 'error', message: 'Une destination Mobile Money active et dans la même devise est requise.' };
+      return { ok: false, status: 'error', message: 'Le paiement SasPay ne concerne que les retraits Mobile Money.' };
+    }
+
+    let chosenMethodId = w.payout_method_id;
+    let chosenLabel = w.payout_label;
+    let chosenProvider = w.provider;
+    let chosenNumber = w.account_number;
+    let chosenActive = w.pm_active === true && w.pm_kind === 'mobile_money';
+
+    if ((!chosenActive || !chosenMethodId) && payoutMethodIdOverride) {
+      const overrideRes = await client.query<{ id: string; kind: 'mobile_money' | 'bank'; provider: string; account_number: string; active: boolean }>(
+        `SELECT id, kind, provider, account_number, active FROM redaction_rh.payout_methods WHERE id=$1 AND collaborator_id=$2`,
+        [payoutMethodIdOverride, w.collaborator_id]
+      );
+      const ov = overrideRes.rows[0];
+      if (ov && ov.active && ov.kind === 'mobile_money') {
+        chosenMethodId = ov.id;
+        chosenProvider = ov.provider;
+        chosenNumber = ov.account_number;
+        chosenLabel = `${providerLabel(ov.kind, ov.provider)} · ${maskAccount(ov.account_number)}`;
+        chosenActive = true;
+      }
+    }
+
+    if (!chosenMethodId || !chosenActive) {
+      await client.query('ROLLBACK');
+      return { ok: false, status: 'error', message: 'Une destination Mobile Money active du collaborateur est requise.' };
     }
     if (w.currency === 'USD' && !saspay.allowUsdToCdf) {
       await client.query('ROLLBACK');
       return { ok: false, status: 'error', message: 'Activez la conversion USD → CDF dans Paramètres SasPay pour payer un retrait USD.' };
     }
-    const network = w.provider ? saspayNetworkForProvider(w.provider) : null;
-    const msisdn = w.account_number ? normalizeCdMsisdn(w.account_number) : null;
+    const network = chosenProvider ? saspayNetworkForProvider(chosenProvider) : null;
+    const msisdn = chosenNumber ? normalizeCdMsisdn(chosenNumber) : null;
     if (!network || !msisdn) {
       await client.query('ROLLBACK');
       return { ok: false, status: 'error', message: 'Opérateur ou numéro Mobile Money non pris en charge par SasPay (M-Pesa, Airtel, Orange).' };
@@ -395,6 +426,8 @@ export async function adminPayViaSasPay(
     await client.query(
       `UPDATE redaction_rh.withdrawals
        SET status='processing',
+           payout_method_id=$8,
+           payout_label=$9,
            requested_amount_minor=CASE WHEN $1::boolean THEN COALESCE(requested_amount_minor, amount_minor) ELSE requested_amount_minor END,
            amount_minor=$2,
            decision_note=CASE WHEN length($3)>0 THEN $3 ELSE decision_note END,
@@ -408,7 +441,7 @@ export async function adminPayViaSasPay(
            version=$6,
            updated_at=now()
        WHERE id=$7`,
-      [isPartial, effectiveMinor.toString(), note.trim(), cdfMinor.toString(), rateUsed, nextVersion, withdrawalId]
+      [isPartial, effectiveMinor.toString(), note.trim(), cdfMinor.toString(), rateUsed, nextVersion, withdrawalId, chosenMethodId, chosenLabel]
     );
     await client.query(
       `INSERT INTO redaction_rh.audit_log (actor_email,action,collaborator_id,withdrawal_id) VALUES ($1,$2,$3,$4)`,

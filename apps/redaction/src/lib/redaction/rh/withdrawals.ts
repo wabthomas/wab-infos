@@ -16,6 +16,16 @@ export interface Withdrawal {
   fxRateUsed?: string | null;
   autoDisbursed?: boolean;
 }
+export interface AdminPayoutMethodSummary {
+  id: string;
+  kind: 'mobile_money' | 'bank';
+  provider: string;
+  accountName: string;
+  accountNumber: string;
+  currency: RhCurrency;
+  active: boolean;
+  isDefault: boolean;
+}
 export interface AdminWithdrawal extends Withdrawal { payoutDestination?: { kind: 'mobile_money' | 'bank'; provider: string; accountName: string; accountNumber: string; currency: RhCurrency } | null }
 /** Destination liée au canal sélectionné, jamais à un autre type de paiement. */
 export function payoutKindForWithdrawal(method: WithdrawalMethod): 'mobile_money' | 'bank' | null {
