@@ -38,6 +38,8 @@ const statusTones: Record<string, string> = {
   cancelled: 'bg-muted text-muted-foreground',
 };
 type PayoutPolicy = {
+  provider?: 'saspay' | 'maishapay' | 'pawapay';
+  supportsUsdNative?: boolean;
   saspayEnabled: boolean;
   mode: 'sandbox' | 'live';
   autoPayoutEnabled: boolean;
@@ -765,7 +767,7 @@ export function MyWithdrawals({
               </p>
             )}
             {convertedCdfPreview && <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-900 dark:text-emerald-200">Équivalent crédité sur Mobile Money : <strong>{convertedCdfPreview}</strong> (taux : 1 USD = {payoutPolicy?.usdToCdfRate} CDF).</p>}
-            {currency === 'USD' && method === 'mobile_money' && payoutPolicy?.autoPayoutEnabled && !payoutPolicy.allowUsdToCdf && <p className="rounded-xl border border-border bg-muted/40 p-3 text-xs text-muted-foreground">Le paiement automatique Mobile Money est restreint aux retraits en CDF. Une demande en USD reste possible et sera traitée par la Finance.</p>}
+            {currency === 'USD' && method === 'mobile_money' && payoutPolicy?.autoPayoutEnabled && !payoutPolicy.allowUsdToCdf && !payoutPolicy.supportsUsdNative && <p className="rounded-xl border border-border bg-muted/40 p-3 text-xs text-muted-foreground">Le paiement automatique Mobile Money est restreint aux retraits en CDF. Une demande en USD reste possible et sera traitée par la Finance.</p>}
             <div className="grid min-w-0 gap-4 sm:grid-cols-2">
               <label className="min-w-0 text-sm font-semibold">
                 <span className="flex items-center justify-between gap-2">

@@ -39,7 +39,7 @@ const statusTones: Record<string, string> = {
   cancelled: 'bg-muted text-muted-foreground',
 };
 const statusOrder: Record<string, number> = { pending: 0, approved: 1, processing: 2, paid: 3, rejected: 4, cancelled: 5 };
-type SasPayAdminInfo = { enabled: boolean; mode: 'sandbox' | 'live'; allowUsdToCdf: boolean; usdToCdfRate: number };
+type SasPayAdminInfo = { provider?: 'saspay' | 'maishapay' | 'pawapay'; enabled: boolean; mode: 'sandbox' | 'live'; allowUsdToCdf: boolean; usdToCdfRate: number; supportsUsdNative?: boolean };
 
 function withdrawalRef(withdrawal: Withdrawal): string {
   return withdrawal.paymentReference?.trim() || `#${withdrawal.id.slice(0, 8).toUpperCase()}`;
@@ -272,11 +272,12 @@ export function WithdrawalReview({
     }
   }
 
+  const gatewayLabel = saspay?.provider === 'pawapay' ? 'pawaPay' : saspay?.provider === 'maishapay' ? 'MaishaPay' : 'SasPay';
   async function payViaSasPay(item: AdminWithdrawal, overrideMethodId?: string | null) {
     const partialAmount = (partialAmounts[item.id] ?? '').trim();
     const label = partialAmount
-      ? `Verser un montant partiel de ${partialAmount} ${item.currency} via SasPay (${saspay?.mode ?? 'sandbox'}) ? Le reste demeurera dans le solde du collaborateur.`
-      : `Payer ${formatMinorUnits(BigInt(item.amountMinor), item.currency)} automatiquement via SasPay (${saspay?.mode ?? 'sandbox'}) ?`;
+      ? `Verser un montant partiel de ${partialAmount} ${item.currency} via ${gatewayLabel} (${saspay?.mode ?? 'sandbox'}) ? Le reste demeurera dans le solde du collaborateur.`
+      : `Payer ${formatMinorUnits(BigInt(item.amountMinor), item.currency)} automatiquement via ${gatewayLabel} (${saspay?.mode ?? 'sandbox'}) ?`;
     if (!window.confirm(label)) return;
     setBusy(true);
     setError('');
@@ -286,7 +287,7 @@ export function WithdrawalReview({
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'pay_saspay',
+          action: 'pay_gateway',
           id: item.id,
           version: item.version,
           note: notes[item.id] ?? '',
@@ -295,11 +296,11 @@ export function WithdrawalReview({
         }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Paiement SasPay impossible.');
-      setMessage(data.result?.message || 'Paiement SasPay lancé.');
+      if (!response.ok) throw new Error(data.error || `Paiement ${gatewayLabel} impossible.`);
+      setMessage(data.result?.message || `Paiement ${gatewayLabel} lancé.`);
       setReload((n) => n + 1);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Paiement SasPay impossible.');
+      setError(e instanceof Error ? e.message : `Paiement ${gatewayLabel} impossible.`);
     } finally {
       setBusy(false);
     }
@@ -313,7 +314,7 @@ export function WithdrawalReview({
       const response = await fetchRedaction('/api/redaction/rh/retraits', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'sync_saspay', id: item.id }),
+        body: JSON.stringify({ action: 'sync_gateway', id: item.id }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Vérification impossible.');
@@ -650,13 +651,13 @@ export function WithdrawalReview({
                     {item.decisionNote && <p className="text-[11px] text-muted-foreground">Motif : {item.decisionNote}</p>}
                     {item.providerError && item.status !== 'paid' && (
                       <p role="alert" className="rounded-lg border border-amber-400/50 bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
-                        SasPay : {item.providerError}
+                        {item.payoutProvider === 'pawapay' ? 'pawaPay' : item.payoutProvider === 'maishapay' ? 'MaishaPay' : 'SasPay'} : {item.providerError}
                       </p>
                     )}
                     {!readOnly && item.status === 'processing' && (
                       <div className="flex flex-wrap items-center gap-3 text-xs">
                         <span className="text-muted-foreground">
-                          Paiement SasPay en attente de confirmation {item.providerPayoutId ? `(${item.providerPayoutId})` : ''}
+                          Paiement {item.payoutProvider === 'pawapay' ? 'pawaPay' : item.payoutProvider === 'maishapay' ? 'MaishaPay' : 'SasPay'} en attente de confirmation {item.providerPayoutId ? `(${item.providerPayoutId})` : ''}
                         </span>
                         <button
                           type="button"
@@ -664,14 +665,14 @@ export function WithdrawalReview({
                           onClick={() => void syncSasPay(item)}
                           className="rounded-lg border border-primary/30 bg-primary/10 px-3 py-1.5 font-semibold text-primary hover:bg-primary/15 disabled:opacity-50"
                         >
-                          Vérifier statut SasPay
+                          Vérifier statut {item.payoutProvider === 'pawapay' ? 'pawaPay' : item.payoutProvider === 'maishapay' ? 'MaishaPay' : 'SasPay'}
                         </button>
                       </div>
                     )}
                     {item.status === 'paid' && selected && <button type="button" onClick={() => setReceiptWithdrawal(item)} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/[0.05]"><ReceiptText className="h-3.5 w-3.5" />Voir / imprimer le reçu PDF</button>}
                     {!readOnly && (item.status === 'pending' || item.status === 'approved') && (
                       <>
-                        {saspay?.enabled && item.method === 'mobile_money' && (item.currency === 'CDF' || saspay.allowUsdToCdf) && (() => {
+                        {saspay?.enabled && item.method === 'mobile_money' && (item.currency === 'CDF' || saspay.allowUsdToCdf || saspay.supportsUsdNative) && (() => {
                           const activeFallback = item.payoutDestination
                             ? null
                             : payoutMethods
@@ -685,7 +686,7 @@ export function WithdrawalReview({
                           <div className="space-y-2 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.05] p-3 text-xs">
                             <div className="flex flex-wrap items-end justify-between gap-2">
                               <label className="min-w-44 flex-1">
-                                Montant partiel SasPay (optionnel, en {item.currency})
+                                Montant partiel {gatewayLabel} (optionnel, en {item.currency})
                                 <input
                                   inputMode="decimal"
                                   maxLength={18}
@@ -701,12 +702,17 @@ export function WithdrawalReview({
                                 onClick={() => void payViaSasPay(item, activeFallback?.id)}
                                 className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
                               >
-                                Payer via SasPay ({saspay.mode === 'live' ? 'Live' : 'Sandbox'})
+                                Payer via {gatewayLabel} ({saspay.mode === 'live' ? 'Live' : 'Sandbox'})
                               </button>
                             </div>
-                            {item.currency === 'USD' && (
+                            {item.currency === 'USD' && saspay.allowUsdToCdf && (
                               <p className="text-[11px] text-muted-foreground">
                                 Conversion automatique USD → CDF au taux configuré (1 USD = {saspay.usdToCdfRate} CDF).
+                              </p>
+                            )}
+                            {item.currency === 'USD' && !saspay.allowUsdToCdf && saspay.supportsUsdNative && (
+                              <p className="text-[11px] text-muted-foreground">
+                                Envoi direct en USD natif sur Mobile Money via {gatewayLabel}.
                               </p>
                             )}
                           </div>

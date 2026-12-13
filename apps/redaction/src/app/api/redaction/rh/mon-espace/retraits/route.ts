@@ -5,11 +5,14 @@ import { validateWithdrawal } from '@/lib/redaction/rh/withdrawals';
 import { json, handleError, readBody, validOrigin } from '@/lib/redaction/rh/api';
 import { getRhFlags } from '@/lib/redaction/rh/flags';
 import {
-  buildCollaboratorPayoutPolicy,
   computeCollaboratorTreasuryState,
   resolveSasPaySettings,
 } from '@/lib/redaction/rh/saspay-settings';
-import { attemptAutoSasPayPayout, syncCollaboratorProcessingWithdrawals } from '@/lib/redaction/rh/saspay-payout-service';
+import {
+  attemptAutoPayout,
+  buildUnifiedCollaboratorPayoutPolicy,
+  syncAllProcessingWithdrawals,
+} from '@/lib/redaction/rh/payout-gateway-service';
 export const dynamic = 'force-dynamic';
 async function enabled() { const flags=await getRhFlags(); return flags.financeEnabled && flags.withdrawalsEnabled; }
 export async function GET() {
@@ -20,7 +23,7 @@ export async function GET() {
     if (!result) return json({ error: 'Aucun dossier RH actif lié à ce compte.' }, 403);
     const processingIds = result.withdrawals.filter((entry) => entry.status === 'processing').map((entry) => entry.id);
     if (processingIds.length > 0) {
-      const updated = await syncCollaboratorProcessingWithdrawals(processingIds).catch(() => false);
+      const updated = await syncAllProcessingWithdrawals(processingIds).catch(() => false);
       if (updated) {
         result = (await myWithdrawalView(principal)) ?? result;
       }
@@ -40,7 +43,7 @@ export async function GET() {
         }
       } finally { client.release(); }
     }
-    const payoutPolicy = buildCollaboratorPayoutPolicy(result.balances, saspay, collaboratorCapCdf);
+    const payoutPolicy = await buildUnifiedCollaboratorPayoutPolicy(result.balances, collaboratorCapCdf);
     return json({ ...result, payoutPolicy });
   } catch (error) { return handleError(error); }
 }
@@ -58,7 +61,7 @@ export async function POST(request: Request) {
     let finalWithdrawal = withdrawal;
     let autoPayout: { status: string; message: string } | null = null;
     if (withdrawal.status === 'pending' && withdrawal.method === 'mobile_money' && withdrawal.payoutMethodId) {
-      const outcome = await attemptAutoSasPayPayout(withdrawal.id).catch(() => null);
+      const outcome = await attemptAutoPayout(withdrawal.id).catch(() => null);
       if (outcome && outcome.status !== 'skipped') {
         autoPayout = { status: outcome.status, message: outcome.message };
         const refreshed = await myWithdrawalView(principal).catch(() => null);

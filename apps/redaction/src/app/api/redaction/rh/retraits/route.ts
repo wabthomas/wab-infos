@@ -6,8 +6,11 @@ import { parseMonthlyAmount } from '@/lib/redaction/rh/money';
 import { validateWithdrawalDecision } from '@/lib/redaction/rh/withdrawals';
 import { json, handleError, readBody, validOrigin } from '@/lib/redaction/rh/api';
 import { getRhFlags } from '@/lib/redaction/rh/flags';
-import { resolveSasPaySettings } from '@/lib/redaction/rh/saspay-settings';
-import { adminPayViaSasPay, syncSasPayPayout } from '@/lib/redaction/rh/saspay-payout-service';
+import { resolveUnifiedPayoutGateway } from '@/lib/redaction/rh/maishapay-settings';
+import {
+  adminPayViaActiveGateway,
+  syncWithdrawalPayoutStatus,
+} from '@/lib/redaction/rh/payout-gateway-service';
 export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   try {
@@ -17,13 +20,20 @@ export async function GET(request: Request) {
     if (isQueueRequest(new URL(request.url).searchParams)) return json({ withdrawals: await listWithdrawalsToProcess() });
     const id = new URL(request.url).searchParams.get('collaboratorId');
     if (!isUuid(id)) return json({ error: 'Collaborateur invalide.' }, 400);
-    const [view, saspay] = await Promise.all([
+    const [view, gateway] = await Promise.all([
       adminWithdrawalView(id, (await getRhCapabilities()).financeManage),
-      resolveSasPaySettings().catch(() => null),
+      resolveUnifiedPayoutGateway().catch(() => null),
     ]);
     return json({
       ...view,
-      saspay: saspay ? { enabled: saspay.enabled, mode: saspay.mode, allowUsdToCdf: saspay.allowUsdToCdf, usdToCdfRate: saspay.usdToCdfRate } : null,
+      saspay: gateway ? {
+        provider: gateway.provider,
+        enabled: gateway.enabled,
+        mode: gateway.mode,
+        allowUsdToCdf: gateway.allowUsdToCdf,
+        usdToCdfRate: gateway.usdToCdfRate,
+        supportsUsdNative: gateway.supportsUsdNative,
+      } : null,
     });
   } catch (error) { return handleError(error); }
 }
@@ -37,13 +47,13 @@ export async function PATCH(request: Request) {
     const data = body as Record<string, unknown>;
     if (!isUuid(data.id)) return json({ error: 'Demande invalide.' }, 400);
 
-    if (data.action === 'sync_saspay') {
-      const synced = await syncSasPayPayout(data.id, user.email);
+    if (data.action === 'sync_saspay' || data.action === 'sync_gateway' || data.action === 'sync_maishapay' || data.action === 'sync_pawapay') {
+      const synced = await syncWithdrawalPayoutStatus(data.id, user.email);
       if (!synced.ok && synced.status === 'error') return json({ error: synced.message }, 409);
       return json({ ok: synced.ok, result: synced });
     }
 
-    if (data.action === 'pay_saspay') {
+    if (data.action === 'pay_saspay' || data.action === 'pay_gateway' || data.action === 'pay_maishapay' || data.action === 'pay_pawapay') {
       if (!Number.isSafeInteger(data.version) || Number(data.version) < 1) return json({ error: 'Version invalide.' }, 400);
       if (data.payoutMethodId !== undefined && data.payoutMethodId !== null && !isUuid(data.payoutMethodId)) {
         return json({ error: 'Destination invalide.' }, 400);
@@ -57,7 +67,14 @@ export async function PATCH(request: Request) {
         partialMinor = parsed.toString();
       }
       const payoutMethodId = typeof data.payoutMethodId === 'string' ? data.payoutMethodId : null;
-      const paid = await adminPayViaSasPay(data.id, Number(data.version), user.email, partialMinor, note, payoutMethodId);
+      const override = data.action === 'pay_pawapay'
+        ? 'pawapay'
+        : data.action === 'pay_maishapay'
+          ? 'maishapay'
+          : data.action === 'pay_saspay'
+            ? 'saspay'
+            : undefined;
+      const paid = await adminPayViaActiveGateway(data.id, Number(data.version), user.email, partialMinor, note, payoutMethodId, override);
       if (!paid.ok && paid.status === 'error') return json({ error: paid.message }, 409);
       return json({ ok: paid.ok, result: paid });
     }

@@ -1,0 +1,727 @@
+import { randomUUID } from 'node:crypto';
+import { db } from './database';
+
+async function withRhClient<T>(fn: (client: import('pg').PoolClient) => Promise<T>): Promise<T> {
+  const client = await db().connect();
+  try {
+    return await fn(client);
+  } finally {
+    client.release();
+  }
+}
+import {
+  checkMaishaPayTransaction,
+  initializeMaishaPayCardPayin,
+  initializeMaishaPayMobileMoneyPayin,
+  maishapayCallbackBaseUrl,
+  maishapayGatewayMode,
+  maishapayNetworkForProvider,
+  normalizeDrcE164Msisdn,
+} from './maishapay';
+import {
+  getMaishaPayCredentialsForMode,
+  resolveMaishaPaySettings,
+  type PayinGatewayProvider,
+} from './maishapay-settings';
+import {
+  checkPawaPayDeposit,
+  initializePawaPayDeposit,
+  normalizeDrcPawaPayMsisdn,
+  pawapayCorrespondentForProvider,
+  sanitizePawaPayCustomerMessage,
+} from './pawapay';
+import {
+  getActivePayinProvider,
+  getPawaPayCredentialsForMode,
+  resolvePawaPaySettings,
+} from './pawapay-settings';
+import type { RhCurrency } from './money';
+
+export type PayinSource = 'soutenir' | 'admin_rh';
+export type PayinChannel = 'MOBILEMONEY' | 'CARD';
+export type PayinStatus = 'pending' | 'paid' | 'failed';
+
+export interface PayinTransactionView {
+  id: string;
+  reference: string;
+  provider: string;
+  gatewayMode: 0 | 1;
+  source: PayinSource;
+  channel: PayinChannel;
+  operator: string;
+  currency: RhCurrency;
+  amountMinor: number;
+  phone: string;
+  customerName: string;
+  customerEmail: string;
+  motif: string;
+  providerTxId: string | null;
+  paymentPageUrl: string | null;
+  status: PayinStatus;
+  providerStatus: string | null;
+  errorMessage: string | null;
+  feeMinor: number | null;
+  totalMinor: number | null;
+  createdAt: string;
+  updatedAt: string;
+  paidAt: string | null;
+}
+
+interface PayinRow {
+  id: string;
+  reference: string;
+  provider: string;
+  gateway_mode: number;
+  source: PayinSource;
+  channel: PayinChannel;
+  operator: string;
+  currency: RhCurrency;
+  amount_minor: string | number;
+  phone: string;
+  customer_name: string;
+  customer_email: string;
+  motif: string;
+  provider_tx_id: string | null;
+  payment_page_url: string | null;
+  status: PayinStatus;
+  provider_status: string | null;
+  provider_error: string | null;
+  fee_minor: string | number | null;
+  total_minor: string | number | null;
+  created_at: string | Date;
+  updated_at: string | Date;
+  paid_at: string | Date | null;
+}
+
+function rowToView(row: PayinRow, maskSensitive = false): PayinTransactionView {
+  const maskedPhone = maskSensitive && row.phone.length > 6
+    ? `${row.phone.slice(0, 6)}•••${row.phone.slice(-2)}`
+    : row.phone;
+  return {
+    id: row.id,
+    reference: row.reference,
+    provider: row.provider,
+    gatewayMode: row.gateway_mode === 1 ? 1 : 0,
+    source: row.source,
+    channel: row.channel,
+    operator: row.operator,
+    currency: row.currency,
+    amountMinor: Number(row.amount_minor),
+    phone: maskedPhone,
+    customerName: maskSensitive ? '' : row.customer_name,
+    customerEmail: maskSensitive ? '' : row.customer_email,
+    motif: row.motif,
+    providerTxId: row.provider_tx_id,
+    paymentPageUrl: row.payment_page_url,
+    status: row.status,
+    providerStatus: row.provider_status,
+    errorMessage: row.status === 'failed'
+      ? (maskSensitive ? 'Le paiement n’a pas abouti. Veuillez vérifier votre solde ou réessayer.' : (row.provider_error || 'Paiement refusé'))
+      : null,
+    feeMinor: row.fee_minor !== null ? Number(row.fee_minor) : null,
+    totalMinor: row.total_minor !== null ? Number(row.total_minor) : null,
+    createdAt: new Date(row.created_at).toISOString(),
+    updatedAt: new Date(row.updated_at).toISOString(),
+    paidAt: row.paid_at ? new Date(row.paid_at).toISOString() : null,
+  };
+}
+
+export interface CreatePayinInput {
+  provider?: PayinGatewayProvider;
+  source: PayinSource;
+  channel: PayinChannel;
+  operator?: string;
+  currency: RhCurrency;
+  amountMinor: number;
+  phone?: string;
+  customerName?: string;
+  customerEmail?: string;
+  motif?: string;
+  actorEmail?: string;
+}
+
+export interface CreatePayinResult {
+  ok: boolean;
+  payin?: PayinTransactionView;
+  error?: string;
+  httpStatus: number;
+}
+
+export interface PublicPayinGatewayStatus {
+  available: boolean;
+  provider: PayinGatewayProvider;
+  mode: 'sandbox' | 'live';
+  currencies: RhCurrency[];
+  operators: Array<{ id: string; label: string }>;
+  cardEnabled: boolean;
+}
+
+export async function getPublicPayinGatewayStatus(): Promise<PublicPayinGatewayStatus> {
+  const provider = await getActivePayinProvider().catch(() => 'maishapay' as const);
+  if (provider === 'pawapay') {
+    const pp = await resolvePawaPaySettings().catch(() => null);
+    const available = Boolean(pp && pp.payinEnabled && pp.publicSupportPayinEnabled && pp.apiToken);
+    return {
+      available,
+      provider: 'pawapay',
+      mode: pp?.mode ?? 'sandbox',
+      currencies: ['USD', 'CDF'],
+      operators: [
+        { id: 'airtel', label: 'Airtel Money' },
+        { id: 'mpesa', label: 'M-Pesa (Vodacom)' },
+        { id: 'orange', label: 'Orange Money' },
+      ],
+      cardEnabled: false,
+    };
+  }
+
+  const mp = await resolveMaishaPaySettings().catch(() => null);
+  const available = Boolean(
+    mp && mp.payinEnabled && mp.publicSupportPayinEnabled && mp.publicApiKey && mp.secretApiKey,
+  );
+  return {
+    available,
+    provider: 'maishapay',
+    mode: mp?.mode ?? 'sandbox',
+    currencies: ['USD', 'CDF'],
+    operators: [
+      { id: 'airtel', label: 'Airtel Money' },
+      { id: 'mpesa', label: 'M-Pesa (Vodacom)' },
+      { id: 'orange', label: 'Orange Money' },
+      { id: 'africell', label: 'Africell Money' },
+    ],
+    cardEnabled: available,
+  };
+}
+
+function cleanText(raw: unknown, max: number, fallback = ''): string {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  return trimmed ? trimmed.slice(0, max) : fallback;
+}
+
+async function createAndStartPawaPayPayin(input: CreatePayinInput): Promise<CreatePayinResult> {
+  const settings = await resolvePawaPaySettings();
+  if (!settings || !settings.apiToken) {
+    return { ok: false, httpStatus: 503, error: 'pawaPay n’est pas encore configuré.' };
+  }
+  if (!settings.payinEnabled) {
+    return { ok: false, httpStatus: 503, error: 'Les encaissements pawaPay sont désactivés.' };
+  }
+  if (input.source === 'soutenir' && !settings.publicSupportPayinEnabled) {
+    return { ok: false, httpStatus: 503, error: 'Le paiement Mobile Money direct sur Soutenir est désactivé.' };
+  }
+  if (input.channel === 'CARD') {
+    return { ok: false, httpStatus: 400, error: 'pawaPay prend uniquement en charge Mobile Money.' };
+  }
+  if (input.currency !== 'USD' && input.currency !== 'CDF') {
+    return { ok: false, httpStatus: 400, error: 'Devise non supportée (USD ou CDF uniquement).' };
+  }
+
+  const amountMinor = Math.round(Number(input.amountMinor));
+  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+    return { ok: false, httpStatus: 400, error: 'Montant invalide.' };
+  }
+  if (input.currency === 'USD' && amountMinor < 50) {
+    return { ok: false, httpStatus: 400, error: 'Montant minimum pawaPay : 0,50 USD.' };
+  }
+  if (input.currency === 'CDF' && amountMinor < 10000) {
+    return { ok: false, httpStatus: 400, error: 'Montant minimum pawaPay : 100 CDF.' };
+  }
+
+  const correspondent = pawapayCorrespondentForProvider(input.operator ?? '');
+  if (!correspondent) {
+    return { ok: false, httpStatus: 400, error: 'Opérateur invalide pour pawaPay (Airtel, M-Pesa ou Orange).' };
+  }
+  const phoneMsisdn = normalizeDrcPawaPayMsisdn(input.phone ?? '');
+  if (!phoneMsisdn) {
+    return { ok: false, httpStatus: 400, error: 'Numéro Mobile Money congolais invalide (ex. +243990000000 ou 0990000000).' };
+  }
+
+  const id = randomUUID();
+  const reference = `WAB-PP-${id.replace(/-/g, '').slice(0, 12).toUpperCase()}`;
+  const gatewayMode = settings.mode === 'live' ? 1 : 0;
+  const customerName = cleanText(input.customerName, 100, input.source === 'soutenir' ? 'Lecteur Wab-infos' : 'Administration RH');
+  const customerEmail = cleanText(input.customerEmail, 150, 'soutien@wab-infos.com');
+  const motif = cleanText(input.motif, 180, input.source === 'soutenir' ? 'Soutien média Wab-infos' : 'Encaissement pawaPay RH');
+  const operatorSlug = (input.operator ?? '').trim().toLowerCase();
+
+  await withRhClient(async (client) => {
+    await client.query(
+      `INSERT INTO redaction_rh.payin_transactions (
+         id, reference, provider, gateway_mode, source, channel, operator,
+         currency, amount_minor, phone, customer_name, customer_email, motif,
+         provider_tx_id, status, created_by
+       ) VALUES ($1, $2, 'pawapay', $3, $4, 'MOBILEMONEY', $5, $6, $7, $8, $9, $10, $11, $1, 'pending', $12)`,
+      [
+        id,
+        reference,
+        gatewayMode,
+        input.source,
+        operatorSlug,
+        input.currency,
+        amountMinor,
+        phoneMsisdn,
+        customerName,
+        customerEmail,
+        motif,
+        cleanText(input.actorEmail, 180, input.source === 'soutenir' ? 'reader' : 'admin'),
+      ],
+    );
+  });
+
+  const apiResult = await initializePawaPayDeposit(
+    { mode: settings.mode, apiToken: settings.apiToken },
+    {
+      depositId: id,
+      amountMinor: BigInt(amountMinor),
+      currency: input.currency,
+      correspondent,
+      phoneMsisdn,
+      customerMessage: sanitizePawaPayCustomerMessage(motif, 'Soutien Wab infos'),
+    },
+  );
+
+  const finalStatus: PayinStatus = apiResult.normalizedStatus;
+  const updatedRow = await withRhClient(async (client) => {
+    const res = await client.query<PayinRow>(
+      `UPDATE redaction_rh.payin_transactions
+       SET provider_tx_id = COALESCE($2, provider_tx_id),
+           status = $3,
+           provider_status = $4,
+           provider_error = $5,
+           paid_at = CASE WHEN $3 = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
+           updated_at = now()
+       WHERE id = $1
+       RETURNING *`,
+      [
+        id,
+        apiResult.transactionId || id,
+        finalStatus,
+        apiResult.rawStatus,
+        finalStatus === 'failed' ? apiResult.message.slice(0, 490) : null,
+      ],
+    );
+    return res.rows[0];
+  });
+
+  if (finalStatus === 'failed') {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: input.source === 'soutenir'
+        ? 'Le paiement Mobile Money a été refusé ou n’a pas pu démarrer. Vérifiez le numéro ou l’opérateur.'
+        : (apiResult.message || 'Échec d’initiation pawaPay'),
+      payin: rowToView(updatedRow, input.source === 'soutenir'),
+    };
+  }
+
+  return {
+    ok: true,
+    httpStatus: 200,
+    payin: rowToView(updatedRow, input.source === 'soutenir'),
+  };
+}
+
+export async function createAndStartPayin(input: CreatePayinInput): Promise<CreatePayinResult> {
+  const provider = input.provider ?? (await getActivePayinProvider().catch(() => 'maishapay' as const));
+  if (provider === 'pawapay') {
+    return createAndStartPawaPayPayin(input);
+  }
+  return createAndStartMaishaPayPayin(input);
+}
+
+export async function createAndStartMaishaPayPayin(input: CreatePayinInput): Promise<CreatePayinResult> {
+  const settings = await resolveMaishaPaySettings();
+  if (!settings || !settings.publicApiKey || !settings.secretApiKey) {
+    return { ok: false, httpStatus: 503, error: 'MaishaPay n’est pas encore configuré.' };
+  }
+  if (!settings.payinEnabled) {
+    return { ok: false, httpStatus: 503, error: 'Les encaissements MaishaPay sont désactivés.' };
+  }
+  if (input.source === 'soutenir' && !settings.publicSupportPayinEnabled) {
+    return { ok: false, httpStatus: 503, error: 'Le paiement Mobile Money direct sur Soutenir est désactivé.' };
+  }
+
+  if (input.currency !== 'USD' && input.currency !== 'CDF') {
+    return { ok: false, httpStatus: 400, error: 'Devise non supportée (USD ou CDF uniquement).' };
+  }
+
+  const amountMinor = Math.round(Number(input.amountMinor));
+  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+    return { ok: false, httpStatus: 400, error: 'Montant invalide.' };
+  }
+  // Règles MaishaPay : >= 0.50 USD (on recommande >= 1 USD en public) et > 100 CDF.
+  if (input.currency === 'USD' && amountMinor < 50) {
+    return { ok: false, httpStatus: 400, error: 'Montant minimum MaishaPay : 0,50 USD.' };
+  }
+  if (input.currency === 'CDF' && amountMinor < 15000) {
+    return { ok: false, httpStatus: 400, error: 'Montant minimum MaishaPay : 150 CDF.' };
+  }
+
+  let phoneE164 = '';
+  let network: ReturnType<typeof maishapayNetworkForProvider> = null;
+  if (input.channel === 'MOBILEMONEY') {
+    network = maishapayNetworkForProvider(input.operator ?? '');
+    if (!network) {
+      return { ok: false, httpStatus: 400, error: 'Opérateur Mobile Money invalide (Airtel, M-Pesa, Orange ou Africell).' };
+    }
+    const normalizedPhone = normalizeDrcE164Msisdn(input.phone ?? '');
+    if (!normalizedPhone) {
+      return { ok: false, httpStatus: 400, error: 'Numéro Mobile Money congolais invalide (ex. +243990000000 ou 0990000000).' };
+    }
+    phoneE164 = normalizedPhone;
+  } else {
+    phoneE164 = cleanText(input.phone, 30, '+243000000000');
+  }
+
+  const id = randomUUID();
+  const reference = `WAB-PAY-${id.replace(/-/g, '').slice(0, 12).toUpperCase()}`;
+  const gatewayMode = maishapayGatewayMode(settings.mode);
+  const customerName = cleanText(input.customerName, 100, input.source === 'soutenir' ? 'Lecteur Wab-infos' : 'Administration RH');
+  const customerEmail = cleanText(input.customerEmail, 150, 'soutien@wab-infos.com');
+  const motif = cleanText(input.motif, 180, input.source === 'soutenir' ? 'Soutien média Wab-infos' : 'Encaissement Admin RH');
+  const operatorSlug = input.channel === 'CARD' ? 'card' : (input.operator ?? '').trim().toLowerCase();
+
+  await withRhClient(async (client) => {
+    await client.query(
+      `INSERT INTO redaction_rh.payin_transactions (
+         id, reference, provider, gateway_mode, source, channel, operator,
+         currency, amount_minor, phone, customer_name, customer_email, motif,
+         status, created_by
+       ) VALUES ($1, $2, 'maishapay', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'pending', $13)`,
+      [
+        id,
+        reference,
+        gatewayMode,
+        input.source,
+        input.channel,
+        operatorSlug,
+        input.currency,
+        amountMinor,
+        phoneE164,
+        customerName,
+        customerEmail,
+        motif,
+        cleanText(input.actorEmail, 180, input.source === 'soutenir' ? 'reader' : 'admin'),
+      ],
+    );
+  });
+
+  const callbackUrl = `${maishapayCallbackBaseUrl()}/api/redaction/rh/payins/webhook/maishapay`;
+  const creds = {
+    mode: settings.mode,
+    publicApiKey: settings.publicApiKey,
+    secretApiKey: settings.secretApiKey,
+  };
+
+  const apiResult = input.channel === 'CARD'
+    ? await initializeMaishaPayCardPayin(creds, {
+        reference,
+        amountMinor: BigInt(amountMinor),
+        currency: input.currency,
+        customerFullName: customerName,
+        customerPhone: phoneE164,
+        customerEmail,
+        callbackUrl,
+      })
+    : await initializeMaishaPayMobileMoneyPayin(creds, {
+        reference,
+        amountMinor: BigInt(amountMinor),
+        currency: input.currency,
+        network: network!,
+        phoneE164,
+        customerFullName: customerName,
+        customerEmail,
+        callbackUrl,
+      });
+
+  const finalStatus: PayinStatus = apiResult.normalizedStatus;
+  const updatedRow = await withRhClient(async (client) => {
+    const res = await client.query<PayinRow>(
+      `UPDATE redaction_rh.payin_transactions
+       SET provider_tx_id = COALESCE($2, provider_tx_id),
+           payment_page_url = COALESCE($3, payment_page_url),
+           status = $4,
+           provider_status = $5,
+           provider_error = $6,
+           fee_minor = COALESCE($7, fee_minor),
+           total_minor = COALESCE($8, total_minor),
+           paid_at = CASE WHEN $4 = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
+           updated_at = now()
+       WHERE id = $1
+       RETURNING *`,
+      [
+        id,
+        apiResult.transactionId,
+        apiResult.paymentPageUrl,
+        finalStatus,
+        apiResult.rawStatus,
+        finalStatus === 'failed' ? apiResult.message.slice(0, 490) : null,
+        apiResult.feeMinor !== null ? Number(apiResult.feeMinor) : null,
+        apiResult.totalMinor !== null ? Number(apiResult.totalMinor) : null,
+      ],
+    );
+    return res.rows[0];
+  });
+
+  if (finalStatus === 'failed') {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: input.source === 'soutenir'
+        ? 'Le paiement Mobile Money a été refusé ou n’a pas pu démarrer. Vérifiez le numéro ou l’opérateur.'
+        : (apiResult.message || 'Échec d’initiation MaishaPay'),
+      payin: rowToView(updatedRow, input.source === 'soutenir'),
+    };
+  }
+
+  return {
+    ok: true,
+    httpStatus: 200,
+    payin: rowToView(updatedRow, input.source === 'soutenir'),
+  };
+}
+
+export async function syncMaishaPayPayinByReference(
+  reference: string,
+  maskSensitive = false,
+): Promise<PayinTransactionView | null> {
+  const row = await withRhClient(async (client) => {
+    const res = await client.query<PayinRow>(
+      `SELECT * FROM redaction_rh.payin_transactions WHERE reference = $1 LIMIT 1`,
+      [reference.trim()],
+    );
+    return res.rows[0] ?? null;
+  });
+  if (!row) return null;
+  if (row.status !== 'pending') {
+    return rowToView(row, maskSensitive);
+  }
+
+  if (row.provider === 'pawapay') {
+    const creds = await getPawaPayCredentialsForMode(row.gateway_mode === 1 ? 'live' : 'sandbox');
+    if (!creds) return rowToView(row, maskSensitive);
+
+    const check = await checkPawaPayDeposit(creds, row.provider_tx_id || row.id);
+    if (check.normalizedStatus === 'pending') {
+      return rowToView(row, maskSensitive);
+    }
+
+    const nextStatus: PayinStatus = check.normalizedStatus;
+    const updated = await withRhClient(async (client) => {
+      const res = await client.query<PayinRow>(
+        `UPDATE redaction_rh.payin_transactions
+         SET status = $2,
+             provider_status = $3,
+             provider_error = $4,
+             paid_at = CASE WHEN $2 = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
+             updated_at = now()
+         WHERE id = $1 AND status = 'pending'
+         RETURNING *`,
+        [row.id, nextStatus, check.rawStatus, nextStatus === 'failed' ? check.message.slice(0, 490) : null],
+      );
+      if (res.rows[0]) return res.rows[0];
+      const current = await client.query<PayinRow>(
+        `SELECT * FROM redaction_rh.payin_transactions WHERE id = $1`,
+        [row.id],
+      );
+      return current.rows[0];
+    });
+    return rowToView(updated, maskSensitive);
+  }
+
+  const creds = await getMaishaPayCredentialsForMode(row.gateway_mode === 1 ? 'live' : 'sandbox');
+  if (!creds) return rowToView(row, maskSensitive);
+
+  const check = await checkMaishaPayTransaction(creds, {
+    transactionId: row.provider_tx_id || row.reference,
+    useRef: !row.provider_tx_id,
+  });
+
+  if (check.normalizedStatus === 'pending') {
+    return rowToView(row, maskSensitive);
+  }
+
+  const nextStatus: PayinStatus = check.normalizedStatus;
+  const updated = await withRhClient(async (client) => {
+    const res = await client.query<PayinRow>(
+      `UPDATE redaction_rh.payin_transactions
+       SET provider_tx_id = COALESCE($2, provider_tx_id),
+           status = $3,
+           provider_status = $4,
+           provider_error = $5,
+           fee_minor = COALESCE($6, fee_minor),
+           total_minor = COALESCE($7, total_minor),
+           paid_at = CASE WHEN $3 = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
+           updated_at = now()
+       WHERE id = $1 AND status = 'pending'
+       RETURNING *`,
+      [
+        row.id,
+        check.transactionId,
+        nextStatus,
+        check.rawStatus,
+        nextStatus === 'failed' ? check.message.slice(0, 490) : null,
+        check.feeMinor !== null ? Number(check.feeMinor) : null,
+        check.totalMinor !== null ? Number(check.totalMinor) : null,
+      ],
+    );
+    if (res.rows[0]) return res.rows[0];
+    const current = await client.query<PayinRow>(
+      `SELECT * FROM redaction_rh.payin_transactions WHERE id = $1`,
+      [row.id],
+    );
+    return current.rows[0];
+  });
+
+  return rowToView(updated, maskSensitive);
+}
+
+export async function processMaishaPayPayinWebhook(
+  body: unknown,
+): Promise<{ status: number; ok: boolean; handled: boolean }> {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { status: 200, ok: true, handled: false };
+  }
+  const payload = body as Record<string, unknown>;
+  const rawTxId = payload.transactionId ? String(payload.transactionId).trim() : '';
+  const rawRef = payload.originatingTransactionId
+    ? String(payload.originatingTransactionId).trim()
+    : payload.transactionReference
+      ? String(payload.transactionReference).trim()
+      : '';
+
+  if (!rawTxId && !rawRef) {
+    return { status: 200, ok: true, handled: false };
+  }
+
+  const row = await withRhClient(async (client) => {
+    const res = await client.query<PayinRow>(
+      `SELECT * FROM redaction_rh.payin_transactions
+       WHERE ($1 <> '' AND provider_tx_id = $1)
+          OR ($2 <> '' AND reference = $2)
+       LIMIT 1`,
+      [rawTxId, rawRef],
+    );
+    return res.rows[0] ?? null;
+  });
+
+  if (!row) {
+    return { status: 200, ok: true, handled: false };
+  }
+
+  // Toujours vérifier côté serveur MaishaPay (/v2/check) — les webhooks MaishaPay n’ont pas de signature HMAC.
+  const creds = await getMaishaPayCredentialsForMode(row.gateway_mode === 1 ? 'live' : 'sandbox');
+  if (!creds) {
+    return { status: 503, ok: false, handled: false };
+  }
+
+  const verifyId = rawTxId || row.provider_tx_id || row.reference;
+  const check = await checkMaishaPayTransaction(creds, {
+    transactionId: verifyId,
+    useRef: !rawTxId && !row.provider_tx_id,
+  });
+
+  if (check.normalizedStatus === 'pending') {
+    return { status: 200, ok: true, handled: false };
+  }
+
+  await withRhClient(async (client) => {
+    await client.query(
+      `UPDATE redaction_rh.payin_transactions
+       SET provider_tx_id = COALESCE($2, provider_tx_id),
+           status = $3,
+           provider_status = $4,
+           provider_error = $5,
+           fee_minor = COALESCE($6, fee_minor),
+           total_minor = COALESCE($7, total_minor),
+           paid_at = CASE WHEN $3 = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
+           updated_at = now()
+       WHERE id = $1 AND status = 'pending'`,
+      [
+        row.id,
+        check.transactionId || rawTxId || null,
+        check.normalizedStatus,
+        check.rawStatus,
+        check.normalizedStatus === 'failed' ? check.message.slice(0, 490) : null,
+        check.feeMinor !== null ? Number(check.feeMinor) : null,
+        check.totalMinor !== null ? Number(check.totalMinor) : null,
+      ],
+    );
+  });
+
+  return { status: 200, ok: true, handled: true };
+}
+
+export async function processPawaPayPayinWebhook(
+  body: unknown,
+): Promise<{ status: number; ok: boolean; handled: boolean }> {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { status: 200, ok: true, handled: false };
+  }
+  const payload = body as Record<string, unknown>;
+  const depositId = payload.depositId ? String(payload.depositId).trim() : '';
+  if (!depositId) return { status: 200, ok: true, handled: false };
+
+  const row = await withRhClient(async (client) => {
+    const res = await client.query<PayinRow>(
+      `SELECT * FROM redaction_rh.payin_transactions
+       WHERE provider = 'pawapay' AND (provider_tx_id = $1 OR id::text = $1)
+       LIMIT 1`,
+      [depositId],
+    );
+    return res.rows[0] ?? null;
+  });
+
+  if (!row) return { status: 200, ok: true, handled: false };
+  if (row.status !== 'pending') return { status: 200, ok: true, handled: true };
+
+  const creds = await getPawaPayCredentialsForMode(row.gateway_mode === 1 ? 'live' : 'sandbox');
+  if (!creds) return { status: 503, ok: false, handled: false };
+
+  // Toujours vérifier serveur-à-serveur auprès de GET /v2/deposits/{depositId}
+  const check = await checkPawaPayDeposit(creds, depositId);
+  if (check.normalizedStatus === 'pending') {
+    return { status: 200, ok: true, handled: false };
+  }
+
+  await withRhClient(async (client) => {
+    await client.query(
+      `UPDATE redaction_rh.payin_transactions
+       SET status = $2,
+           provider_status = $3,
+           provider_error = $4,
+           paid_at = CASE WHEN $2 = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
+           updated_at = now()
+       WHERE id = $1 AND status = 'pending'`,
+      [
+        row.id,
+        check.normalizedStatus,
+        check.rawStatus,
+        check.normalizedStatus === 'failed' ? check.message.slice(0, 490) : null,
+      ],
+    );
+  });
+
+  return { status: 200, ok: true, handled: true };
+}
+
+export async function listAdminPayinTransactions(limit = 25): Promise<PayinTransactionView[]> {
+  return withRhClient(async (client) => {
+    try {
+      const safeLimit = Math.min(Math.max(1, Math.trunc(limit)), 100);
+      const res = await client.query<PayinRow>(
+        `SELECT * FROM redaction_rh.payin_transactions
+         ORDER BY created_at DESC
+         LIMIT $1`,
+        [safeLimit],
+      );
+      return res.rows.map((row) => rowToView(row, false));
+    } catch (err) {
+      const code = (err as { code?: string } | null)?.code;
+      if (code === '42P01') return [];
+      throw err;
+    }
+  });
+}
