@@ -8,7 +8,7 @@ import { CheckCircle2, Clock3, Download, Printer, ReceiptText, ShieldCheck } fro
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { DEFAULT_ORGANIZATION_SETTINGS, type OrganizationSettings } from '@/lib/redaction/rh/organization';
 import { formatMinorUnits } from '@/lib/redaction/rh/money';
-import type { Withdrawal } from '@/lib/redaction/rh/withdrawals';
+import { collaboratorDecisionNote, collaboratorWithdrawalReference, isAggregatorReference, type Withdrawal } from '@/lib/redaction/rh/withdrawals';
 
 const statusLabels: Record<string, string> = {
   pending: 'En attente', approved: 'Approuvée', paid: 'Payée', rejected: 'Refusée', cancelled: 'Annulée',
@@ -48,7 +48,11 @@ export function PaymentReceipt({
   const [assets, setAssets] = useState<Record<string, string | null>>({});
   const [downloading, setDownloading] = useState(false);
   const [pdfMessage, setPdfMessage] = useRhNotice('auto');
-  const reference = withdrawal.paymentReference?.trim() || `RH-${withdrawal.id.slice(0, 8).toUpperCase()}`;
+  const reference = collaboratorWithdrawalReference(withdrawal);
+  const displayBankRef = withdrawal.paymentReference?.trim() && !isAggregatorReference(withdrawal.paymentReference)
+    ? withdrawal.paymentReference.trim()
+    : reference;
+  const cleanNote = collaboratorDecisionNote(withdrawal.decisionNote, withdrawal.status);
   const paid = withdrawal.status === 'paid';
 
   useEffect(() => {
@@ -120,8 +124,8 @@ export function PaymentReceipt({
       line('Fonction / équipe', `${person.jobTitle} · ${person.team}`, width / 2 + 3, y, 75); y += 24;
       line('Mode de paiement', methodLabels[withdrawal.method] ?? withdrawal.method, margin, y, 78);
       line('Date de paiement', withdrawal.paymentDate || '—', width / 2 + 3, y, 75); y += 24;
-      line('Référence de paiement', withdrawal.paymentReference || reference, margin, y, width - margin * 2);
-      if (withdrawal.decisionNote) { y += 21; line('Note RH', withdrawal.decisionNote, margin, y, width - margin * 2); }
+      line('Référence de paiement', displayBankRef, margin, y, width - margin * 2);
+      if (cleanNote) { y += 21; line('Note RH', cleanNote, margin, y, width - margin * 2); }
       y = Math.max(y + 28, 190);
       if (seal) pdf.addImage(seal, 'JPEG', width / 2 - 14, y, 28, 28, undefined, 'FAST');
       if (directorSignature) pdf.addImage(directorSignature, 'JPEG', width / 2 - 28, y + 4, 56, 20, undefined, 'FAST');
@@ -172,10 +176,10 @@ export function PaymentReceipt({
 
         <div className="grid gap-3 sm:grid-cols-2">
           <section className="rounded-2xl border border-slate-200 p-4 sm:p-5"><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">Bénéficiaire</p><h2 className="mt-2 text-lg font-bold">{person.firstName} {person.lastName}</h2><p className="mt-1 text-sm text-slate-600">{person.jobTitle} · {person.team}</p></section>
-          <section className="rounded-2xl border border-slate-200 p-4 sm:p-5"><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">Détails du versement</p><dl className="mt-2 space-y-2 text-sm"><div className="flex justify-between gap-3"><dt className="text-slate-500">Mode</dt><dd className="text-right font-semibold">{methodLabels[withdrawal.method] ?? withdrawal.method}</dd></div><div className="flex justify-between gap-3"><dt className="text-slate-500">Date de paiement</dt><dd className="text-right font-semibold">{withdrawal.paymentDate || '—'}</dd></div><div className="flex justify-between gap-3"><dt className="text-slate-500">Référence bancaire</dt><dd className="break-all text-right font-semibold">{withdrawal.paymentReference || '—'}</dd></div></dl></section>
+          <section className="rounded-2xl border border-slate-200 p-4 sm:p-5"><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">Détails du versement</p><dl className="mt-2 space-y-2 text-sm"><div className="flex justify-between gap-3"><dt className="text-slate-500">Mode</dt><dd className="text-right font-semibold">{methodLabels[withdrawal.method] ?? withdrawal.method}</dd></div><div className="flex justify-between gap-3"><dt className="text-slate-500">Date de paiement</dt><dd className="text-right font-semibold">{withdrawal.paymentDate || '—'}</dd></div><div className="flex justify-between gap-3"><dt className="text-slate-500">Référence bancaire</dt><dd className="break-all text-right font-semibold">{displayBankRef}</dd></div></dl></section>
         </div>
 
-        {withdrawal.decisionNote && <div className="rounded-xl border-l-4 border-rose-400 bg-rose-50 px-4 py-3 text-sm text-slate-700"><p className="text-[10px] font-bold uppercase tracking-wider text-rose-700">Note RH</p><p className="mt-1">{withdrawal.decisionNote}</p></div>}
+        {cleanNote && <div className="rounded-xl border-l-4 border-rose-400 bg-rose-50 px-4 py-3 text-sm text-slate-700"><p className="text-[10px] font-bold uppercase tracking-wider text-rose-700">Note RH</p><p className="mt-1">{cleanNote}</p></div>}
 
         <div className="grid grid-cols-2 gap-5 border-t border-slate-200 pt-5 sm:grid-cols-3 sm:gap-8">
           <div className="flex min-h-24 flex-col justify-end"><p className="text-xs font-semibold text-slate-600">Signature du bénéficiaire</p><div className="mt-8 border-t border-slate-300 pt-1 text-[10px] text-slate-400">Nom et signature</div></div>

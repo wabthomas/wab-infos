@@ -263,7 +263,7 @@ export async function attemptAutoPawaPayPayout(withdrawalId: string): Promise<Sa
         actorEmail: 'system@pawapay',
         providerPayoutId: apiRes.transactionId || prepared!.payoutId,
         providerStatus: apiRes.rawStatus,
-        decidedNote: 'Payé automatiquement via pawaPay Mobile Money',
+        decidedNote: 'Paiement Mobile Money exécuté',
       });
       await settleClient.query('COMMIT');
       return { ok: true, status: 'paid', message: 'Retrait payé automatiquement via pawaPay.' };
@@ -477,7 +477,7 @@ export async function adminPayViaPawaPay(
         actorEmail,
         providerPayoutId: prepared!.payoutId,
         providerStatus: apiRes.rawStatus,
-        decidedNote: note || `Payé via pawaPay (${providerLabel('mobile_money', prepared!.correspondent!.split('_')[0].toLowerCase())} ${maskAccount(prepared!.phoneMsisdn)})`,
+        decidedNote: note || `Paiement Mobile Money exécuté (${providerLabel('mobile_money', prepared!.correspondent!.split('_')[0].toLowerCase())} ${maskAccount(prepared!.phoneMsisdn)})`,
       });
       await settleClient.query('COMMIT');
       return { ok: true, status: 'paid', message: 'Retrait exécuté et confirmé par pawaPay.' };

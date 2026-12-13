@@ -645,14 +645,22 @@ export async function myWithdrawalView(principal: import('./principal').RhPrinci
       client.query(`SELECT ${withdrawalCols}${extra} FROM redaction_rh.withdrawals WHERE collaborator_id=$1 ORDER BY created_at DESC,id LIMIT 500`, [person.rows[0].id]),
     ]);
     await client.query('COMMIT');
-    return { balances: balances.rows.map(addAvailable), withdrawals: withdrawals.rows };
+    const { sanitizeWithdrawalForCollaborator } = await import('./withdrawals');
+    return {
+      balances: balances.rows.map(addAvailable),
+      withdrawals: withdrawals.rows.map((entry) => sanitizeWithdrawalForCollaborator(entry)),
+    };
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
 }
 export async function listMyPayments(principal: import('./principal').RhPrincipal, query: HistoryQuery): Promise<{ payments: import('./withdrawals').Withdrawal[]; hasMore: boolean }> {
   const result = await db().query(paymentHistorySql(withdrawalCols),
     [principal.id, principal.email, query.from, query.to, query.limit + 1, query.offset]);
-  return { payments: result.rows.slice(0, query.limit), hasMore: result.rows.length > query.limit };
+  const { sanitizeWithdrawalForCollaborator } = await import('./withdrawals');
+  return {
+    payments: result.rows.slice(0, query.limit).map((entry) => sanitizeWithdrawalForCollaborator(entry)),
+    hasMore: result.rows.length > query.limit,
+  };
 }
 
 export async function adminWithdrawalView(collaboratorId: string, revealDestination = false): Promise<{ balances: import('./withdrawals').Balance[]; withdrawals: import('./withdrawals').AdminWithdrawal[]; payoutMethods: import('./withdrawals').AdminPayoutMethodSummary[] }> {

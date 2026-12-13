@@ -68,7 +68,7 @@ export function MyPaymentHistory({ refresh = 0 }: { refresh?: number }) {
     {(!loading || page > 1) && <div className="space-y-2">{items.map((item) => <article key={item.id} className="rounded-xl border border-border p-3.5 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-2"><div>
         <p className="font-semibold">{formatMinorUnits(BigInt(item.amountMinor), item.currency)} · {methodLabels[item.method]}</p>
-        <p className="mt-1 text-xs text-muted-foreground">Payé le <time dateTime={item.paymentDate ?? undefined}>{item.paymentDate}</time>{item.paymentReference ? ` · Référence : ${item.paymentReference}` : ''}</p>
+        <p className="mt-1 text-xs text-muted-foreground">Payé le <time dateTime={item.paymentDate ?? undefined}>{item.paymentDate}</time>{item.paymentReference && !/^(?:maishapay|pawapay|saspay|wab-mp|wab-pp)-/i.test(item.paymentReference.trim()) ? ` · Référence : ${item.paymentReference}` : ''}</p>
       </div><span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-400">Payé</span></div>
       <Link href={`/mon-rh/recu/${item.id}`} className="mt-2 inline-block text-xs font-semibold text-primary underline">Télécharger le reçu</Link>
     </article>)}</div>}

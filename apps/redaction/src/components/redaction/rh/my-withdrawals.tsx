@@ -12,6 +12,9 @@ import { useEditorKeyboardInset } from '@/lib/redaction/use-editor-keyboard-inse
 import { formatMinorUnits, parseMonthlyAmount, type RhCurrency } from '@/lib/redaction/rh/money';
 import { repairLegacyMojibake } from '@/lib/redaction/rh/repair-text';
 import {
+  collaboratorDecisionNote,
+  collaboratorWithdrawalReference,
+  isAggregatorReference,
   validateWithdrawal,
   payoutKindForWithdrawal,
   type Balance,
@@ -74,7 +77,7 @@ const historyFilters: ReadonlyArray<{ value: WithdrawalFilter; label: string; st
 ];
 
 function withdrawalRef(withdrawal: Withdrawal): string {
-  return withdrawal.paymentReference?.trim() || `#${withdrawal.id.slice(0, 8).toUpperCase()}`;
+  return collaboratorWithdrawalReference(withdrawal);
 }
 
 export function MyWithdrawals({
@@ -544,7 +547,7 @@ export function MyWithdrawals({
                         ? ` · partiel sur ${formatMinorUnits(BigInt(item.requestedAmountMinor), item.currency)}`
                         : ''}
                       {item.paymentDate ? ` · payé le ${item.paymentDate}` : ''}
-                      {item.paymentReference ? ` · référence : ${item.paymentReference}` : ''}
+                      {item.paymentReference && !isAggregatorReference(item.paymentReference) ? ` · référence : ${item.paymentReference}` : ''}
                     </p>
                   </div>
                   <span
@@ -555,9 +558,12 @@ export function MyWithdrawals({
                     {statuses[item.status]}
                   </span>
                 </div>
-                {item.decisionNote && (
-                  <p className="mt-1 text-[11px] text-muted-foreground">Motif : {repairLegacyMojibake(item.decisionNote)}</p>
-                )}
+                {(() => {
+                  const cleanNote = collaboratorDecisionNote(item.decisionNote, item.status);
+                  return cleanNote ? (
+                    <p className="mt-1 text-[11px] text-muted-foreground">Motif : {repairLegacyMojibake(cleanNote)}</p>
+                  ) : null;
+                })()}
                 {item.status === 'pending' && (
                   <button
                     type="button"
@@ -725,17 +731,13 @@ export function MyWithdrawals({
                   : 'bg-amber-500/10 text-amber-900 dark:text-amber-300'
           }`}>
             {popupFlow.phase === 'paid' && popupFlow.withdrawal
-              ? `Payé · référence ${withdrawalRef(popupFlow.withdrawal)}`
+              ? `Paiement confirmé · Dossier ${withdrawalRef(popupFlow.withdrawal)}`
               : popupFlow.phase === 'failed'
                 ? 'Opération non finalisée'
                 : popupFlow.phase === 'preparing' || popupFlow.phase === 'sending' || popupFlow.phase === 'processing'
                   ? 'Paiement automatique en cours…'
                   : 'En attente de validation Finance · aucun versement effectué pour le moment.'}
           </p>
-
-          {popupFlow.withdrawal && (
-            <p className="mt-2 text-xs text-muted-foreground">Suivi : {withdrawalRef(popupFlow.withdrawal)}</p>
-          )}
           <button
             type="button"
             autoFocus

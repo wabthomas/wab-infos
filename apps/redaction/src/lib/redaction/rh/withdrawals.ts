@@ -69,3 +69,46 @@ export function validatePartialWithdrawalAmount(rawAmount: unknown, maxMinor: bi
   if (parsed === null || parsed <= BigInt(0) || parsed > maxMinor) return null;
   return parsed.toString();
 }
+
+const AGGREGATOR_REF_RE = /^(?:maishapay|pawapay|saspay|wab-mp|wab-pp)-/i;
+const AGGREGATOR_NAME_RE = /\b(?:maisha\s*pay|pawa\s*pay|sas\s*pay)\b/i;
+
+export function isAggregatorReference(ref: string | null | undefined): boolean {
+  return typeof ref === 'string' && AGGREGATOR_REF_RE.test(ref.trim());
+}
+
+/** Retourne une référence interne neutre pour le collaborateur sans mention d'agrégateur. */
+export function collaboratorWithdrawalReference(withdrawal: {
+  id: string;
+  paymentReference?: string | null;
+}): string {
+  const ref = withdrawal.paymentReference?.trim() ?? '';
+  if (ref && !isAggregatorReference(ref)) return ref;
+  return `RH-${withdrawal.id.slice(0, 8).toUpperCase()}`;
+}
+
+export function collaboratorDecisionNote(
+  note: string | null | undefined,
+  status?: string,
+): string {
+  const trimmed = (note ?? '').trim();
+  if (!trimmed) return '';
+  if (AGGREGATOR_NAME_RE.test(trimmed)) {
+    return status === 'paid' ? 'Paiement Mobile Money exécuté' : '';
+  }
+  return trimmed;
+}
+
+export function sanitizeWithdrawalForCollaborator<T extends Withdrawal>(entry: T): T {
+  const rawRef = entry.paymentReference?.trim() ?? null;
+  const cleanRef = rawRef && isAggregatorReference(rawRef) ? null : rawRef;
+  return {
+    ...entry,
+    paymentReference: cleanRef,
+    decisionNote: collaboratorDecisionNote(entry.decisionNote, entry.status),
+    payoutProvider: null,
+    providerPayoutId: null,
+    providerStatus: null,
+    providerError: null,
+  };
+}

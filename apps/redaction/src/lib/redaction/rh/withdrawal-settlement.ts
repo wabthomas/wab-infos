@@ -8,9 +8,8 @@ function isTerminalStatus(status: string): boolean {
   return status === 'paid' || status === 'rejected' || status === 'cancelled';
 }
 
-function buildPaymentReference(prefix: string, transactionId: string | null, withdrawalId: string): string {
-  const clean = (transactionId || withdrawalId).replace(/[^0-9A-Za-z_-]/g, '').slice(0, 60);
-  return `${prefix}-${clean}`;
+function buildNeutralPaymentReference(withdrawalId: string): string {
+  return `RH-${withdrawalId.replace(/[^0-9A-Za-z]/g, '').slice(0, 12).toUpperCase()}`;
 }
 
 /**
@@ -57,12 +56,9 @@ export async function settleGatewayWithdrawal(
   const prefix = opts.provider === 'pawapay' ? 'PAWAPAY' : 'MAISHAPAY';
 
   if (outcome === 'paid') {
-    const ref = buildPaymentReference(prefix, txId, row.id);
+    const ref = buildNeutralPaymentReference(row.id);
     const today = kinshasaToday();
-    const defaultNote = opts.provider === 'pawapay'
-      ? 'Payé automatiquement via pawaPay Mobile Money'
-      : 'Payé automatiquement via MaishaPay Mobile Money';
-    const note = (opts.decidedNote ?? row.decision_note ?? defaultNote).slice(0, 500);
+    const note = (opts.decidedNote ?? row.decision_note ?? 'Paiement Mobile Money exécuté').slice(0, 500);
 
     await client.query(
       `UPDATE redaction_rh.withdrawals

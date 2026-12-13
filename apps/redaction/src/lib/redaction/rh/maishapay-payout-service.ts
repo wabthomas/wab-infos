@@ -32,9 +32,8 @@ function isTerminalStatus(status: string): boolean {
   return status === 'paid' || status === 'rejected' || status === 'cancelled';
 }
 
-function buildPaymentReference(transactionId: string | null, withdrawalId: string): string {
-  const clean = (transactionId || withdrawalId).replace(/[^0-9A-Za-z_-]/g, '').slice(0, 60);
-  return `MAISHAPAY-${clean}`;
+function buildPaymentReference(withdrawalId: string): string {
+  return `RH-${withdrawalId.replace(/[^0-9A-Za-z]/g, '').slice(0, 12).toUpperCase()}`;
 }
 
 export async function finalizeMaishaPayWithdrawal(
@@ -75,9 +74,9 @@ export async function finalizeMaishaPayWithdrawal(
   const txId = opts.providerPayoutId || row.provider_payout_id || withdrawalId;
 
   if (outcome === 'paid') {
-    const ref = buildPaymentReference(txId, row.id);
+    const ref = buildPaymentReference(row.id);
     const today = kinshasaToday();
-    const note = (opts.decidedNote ?? row.decision_note ?? 'Payé automatiquement via MaishaPay Mobile Money').slice(0, 500);
+    const note = (opts.decidedNote ?? row.decision_note ?? 'Paiement Mobile Money exécuté').slice(0, 500);
     await client.query(
       `UPDATE redaction_rh.withdrawals
        SET status = 'paid',
@@ -390,7 +389,7 @@ export async function attemptAutoMaishaPayPayout(withdrawalId: string): Promise<
         actorEmail: 'system@maishapay',
         providerPayoutId: apiRes.transactionId || prepared.reference,
         providerStatus: apiRes.rawStatus,
-        decidedNote: 'Payé automatiquement via MaishaPay Mobile Money',
+        decidedNote: 'Paiement Mobile Money exécuté',
       });
       await settleClient.query('COMMIT');
       return { ok: true, status: 'paid', message: 'Retrait payé automatiquement via MaishaPay.' };
@@ -625,7 +624,7 @@ export async function adminPayViaMaishaPay(
         actorEmail,
         providerPayoutId: apiRes.transactionId || prepared!.reference,
         providerStatus: apiRes.rawStatus,
-        decidedNote: note || `Payé via MaishaPay (${providerLabel('mobile_money', prepared!.network!.toLowerCase())} ${maskAccount(prepared!.phoneE164)})`,
+        decidedNote: note || `Paiement Mobile Money exécuté (${providerLabel('mobile_money', prepared!.network!.toLowerCase())} ${maskAccount(prepared!.phoneE164)})`,
       });
       await settleClient.query('COMMIT');
       return { ok: true, status: 'paid', message: 'Retrait exécuté et confirmé par MaishaPay.' };
