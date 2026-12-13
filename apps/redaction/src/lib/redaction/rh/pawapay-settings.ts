@@ -83,7 +83,7 @@ function isMissingRelationOrColumn(err: unknown): boolean {
 
 function cleanTokenInput(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined;
-  const trimmed = raw.trim();
+  const trimmed = raw.replace(/^bearer\s+/i, '').trim();
   if (!trimmed || /•/.test(trimmed)) return undefined;
   if (/[\u0000-\u001f\u007f]/.test(trimmed) || trimmed.length > 2000) return undefined;
   return trimmed;

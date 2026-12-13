@@ -137,9 +137,14 @@ function sanitizeText(raw: unknown, fallback: string): string {
   return cleaned ? cleaned.slice(0, 450) : fallback;
 }
 
-function extractFailureMessage(obj: Record<string, unknown>, fallback: string): string {
+function extractFailureMessage(obj: Record<string, unknown>, fallback: string, mode?: PawaPayMode): string {
   const reason = (obj.failureReason ?? obj.rejectionReason) as Record<string, unknown> | undefined;
   if (reason && typeof reason === 'object') {
+    if (reason.failureCode === 'AUTHENTICATION_ERROR') {
+      return mode === 'live'
+        ? 'Token API pawaPay invalide pour LIVE (api.pawapay.io). Vérifiez que vous n’utilisez pas un token Sandbox.'
+        : 'Token API pawaPay invalide pour SANDBOX (api.sandbox.pawapay.io). Vérifiez votre token Sandbox.';
+    }
     const msg = reason.failureMessage ?? reason.rejectionMessage ?? reason.failureCode ?? reason.rejectionCode;
     if (typeof msg === 'string' && msg.trim()) {
       return sanitizeText(msg, fallback);
@@ -208,10 +213,11 @@ async function requestPawaPay(
 ): Promise<{ ok: boolean; httpStatus: number; json: Record<string, unknown> | null; error?: string }> {
   const url = `${pawapayBaseUrl(creds.mode)}${path}`;
   try {
+    const token = creds.apiToken.replace(/^bearer\s+/i, '').trim();
     const res = await fetch(url, {
       method,
       headers: {
-        Authorization: `Bearer ${creds.apiToken.trim()}`,
+        Authorization: `Bearer ${token}`,
         Accept: 'application/json',
         ...(payload ? { 'Content-Type': 'application/json' } : {}),
       },
@@ -368,7 +374,7 @@ export async function fetchPawaPayWalletBalances(
   const res = await requestPawaPay(creds, 'GET', '/v2/wallet-balances?country=COD');
   if (!res.ok || !res.json) {
     const errMsg = res.json
-      ? extractFailureMessage(res.json, `HTTP ${res.httpStatus}`)
+      ? extractFailureMessage(res.json, `HTTP ${res.httpStatus}`, creds.mode)
       : (res.error || `HTTP ${res.httpStatus}`);
     return { ok: false, balances: [], error: errMsg };
   }

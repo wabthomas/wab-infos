@@ -204,3 +204,29 @@ test('Migration SQL rh-pawapay-payments.sql : sélection pawaPay & schéma valid
   const payins = await mem.query(`SELECT provider, reference FROM redaction_rh.payin_transactions`);
   assert.equal(payins.rows[0].provider, 'pawapay');
 });
+
+test('pawaPay 401 AUTHENTICATION_ERROR : message explicite Live vs Sandbox et nettoyage Bearer', async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedAuth = '';
+  globalThis.fetch = async (_input, init) => {
+    capturedAuth = String(init?.headers && 'Authorization' in init.headers ? init.headers.Authorization : '');
+    return new Response(
+      JSON.stringify({
+        failureReason: {
+          failureCode: 'AUTHENTICATION_ERROR',
+          failureMessage: 'The API token in the request is invalid.',
+        },
+      }),
+      { status: 401, headers: { 'Content-Type': 'application/json' } },
+    );
+  };
+  try {
+    const res = await fetchPawaPayWalletBalances({ mode: 'live', apiToken: 'Bearer fake_sb_token' });
+    assert.equal(res.ok, false);
+    assert.equal(capturedAuth, 'Bearer fake_sb_token');
+    assert.ok(res.error?.includes('LIVE'));
+    assert.ok(res.error?.includes('Sandbox'));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
