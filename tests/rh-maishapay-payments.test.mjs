@@ -271,3 +271,160 @@ test('Migration SQL rh-maishapay-payments.sql : schéma valide après rh-saspay-
   assert.equal(payins.rows[0].reference, 'WAB-PAY-TEST01');
   assert.equal(Number(payins.rows[0].amount_minor), 500);
 });
+
+test('Requêtes SQL MaishaPay/pawaPay sur schéma réel (collaborators sans email/full_name, COALESCE nul, audit varchar(30))', async () => {
+  const mem = new PGlite();
+  await mem.exec(`
+    CREATE SCHEMA IF NOT EXISTS redaction_rh;
+    CREATE TABLE redaction_rh.collaborators (
+      id uuid PRIMARY KEY,
+      first_name varchar(100) NOT NULL,
+      last_name varchar(100) NOT NULL,
+      job_title varchar(150) NOT NULL,
+      team varchar(150) NOT NULL,
+      contract_status varchar(100) NOT NULL,
+      archived boolean NOT NULL DEFAULT false,
+      version integer NOT NULL DEFAULT 1
+    );
+    CREATE TABLE redaction_rh.payout_methods (
+      id uuid PRIMARY KEY,
+      collaborator_id uuid NOT NULL,
+      kind varchar(20) NOT NULL,
+      provider varchar(40) NOT NULL,
+      account_name varchar(120) NOT NULL,
+      account_number varchar(60) NOT NULL,
+      currency varchar(3) NOT NULL,
+      active boolean NOT NULL DEFAULT true,
+      is_default boolean NOT NULL DEFAULT false,
+      updated_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE TABLE redaction_rh.audit_log (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      actor_email varchar(320) NOT NULL,
+      action varchar(30) NOT NULL,
+      collaborator_id uuid NOT NULL,
+      withdrawal_id uuid,
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE TABLE redaction_rh.withdrawals (
+      id uuid PRIMARY KEY,
+      collaborator_id uuid NOT NULL,
+      idempotency_key uuid NOT NULL,
+      requester_email varchar(320) NOT NULL,
+      currency varchar(3) NOT NULL,
+      amount_minor bigint NOT NULL,
+      method varchar(20) NOT NULL,
+      status varchar(20) NOT NULL DEFAULT 'pending',
+      decision_note varchar(500) NOT NULL DEFAULT '',
+      payment_date date,
+      payment_reference varchar(150),
+      payout_method_id uuid,
+      version integer NOT NULL DEFAULT 1,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE TABLE redaction_rh.saspay_settings (id boolean PRIMARY KEY DEFAULT true);
+    CREATE TABLE redaction_rh.notifications (id uuid PRIMARY KEY, event_type varchar(40) NOT NULL);
+  `);
+  const sasSql = await readFile(new URL('../docs/sql/rh-saspay-payouts.sql', import.meta.url), 'utf8');
+  await mem.exec(sasSql);
+  const mpSql = await readFile(new URL('../docs/sql/rh-maishapay-payments.sql', import.meta.url), 'utf8');
+  await mem.exec(mpSql);
+
+  const collabId = '11111111-1111-1111-1111-111111111111';
+  const pmId = '22222222-2222-2222-2222-222222222222';
+  const wId = '33333333-3333-3333-3333-333333333333';
+  const payinId = '44444444-4444-4444-4444-444444444444';
+
+  await mem.query(
+    `INSERT INTO redaction_rh.collaborators (id, first_name, last_name, job_title, team, contract_status)
+     VALUES ($1, 'Thomas', 'Zawadi', 'Journaliste', 'Rédaction', 'Actif')`,
+    [collabId],
+  );
+  await mem.query(
+    `INSERT INTO redaction_rh.payout_methods (id, collaborator_id, kind, provider, account_name, account_number, currency, active, is_default)
+     VALUES ($1, $2, 'mobile_money', 'airtel', 'Thomas Zawadi', '+243991234567', 'USD', true, true)`,
+    [pmId, collabId],
+  );
+  await mem.query(
+    `INSERT INTO redaction_rh.withdrawals (id, collaborator_id, idempotency_key, requester_email, currency, amount_minor, method, status, payout_method_id)
+     VALUES ($1, $2, $1, 'thomas@wab-infos.com', 'USD', 200, 'mobile_money', 'pending', $3)`,
+    [wId, collabId, pmId],
+  );
+
+  // Reproduit exactement le SELECT + UPDATE COALESCE($9::uuid) + INSERT audit_log varchar(30)
+  const wSel = await mem.query(
+    `SELECT w.id, w.collaborator_id, w.requester_email, w.currency, w.amount_minor::text, w.requested_amount_minor::text,
+            w.method, w.status, w.version, w.payout_method_id,
+            trim(concat_ws(' ', c.first_name, c.last_name)) AS full_name,
+            w.requester_email AS email
+     FROM redaction_rh.withdrawals w
+     JOIN redaction_rh.collaborators c ON c.id = w.collaborator_id
+     WHERE w.id = $1`,
+    [wId],
+  );
+  assert.equal(wSel.rows[0].full_name, 'Thomas Zawadi');
+  assert.equal(wSel.rows[0].email, 'thomas@wab-infos.com');
+
+  await mem.query(
+    `UPDATE redaction_rh.withdrawals
+     SET requested_amount_minor = COALESCE(requested_amount_minor, amount_minor),
+         amount_minor = $2,
+         payout_method_id = COALESCE($9::uuid, payout_method_id),
+         status = 'processing',
+         payout_provider = 'maishapay',
+         provider_payout_id = $3::varchar,
+         provider_status = 'PENDING',
+         provider_error = NULL,
+         disbursed_currency = $4::varchar,
+         disbursed_amount_minor = $5::bigint,
+         fx_rate_used = $6::numeric,
+         decision_note = COALESCE(NULLIF($7::text, ''), decision_note),
+         version = $8,
+         updated_at = now()
+     WHERE id = $1`,
+    [wId, '200', 'WAB-MP-TEST', 'USD', '200', null, '', 2, null],
+  );
+
+  for (const act of [
+    'withdrawal_mp_auto_init',
+    'withdrawal_mp_init',
+    'withdrawal_mp_paid',
+    'withdrawal_mp_pend',
+    'withdrawal_mp_reject',
+    'withdrawal_pp_auto_init',
+    'withdrawal_pp_init',
+    'withdrawal_pp_paid',
+    'withdrawal_pp_pend',
+    'withdrawal_pp_reject',
+  ]) {
+    assert.ok(act.length <= 30, `Action trop longue (${act.length}): ${act}`);
+    await mem.query(
+      `INSERT INTO redaction_rh.audit_log (actor_email, action, collaborator_id, withdrawal_id) VALUES ($1, $2, $3, $4)`,
+      ['admin@wab-infos.com', act, collabId, wId],
+    );
+  }
+
+  // Reproduit exactement UPDATE payin_transactions avec paramètres nullables typés
+  await mem.query(
+    `INSERT INTO redaction_rh.payin_transactions (id, reference, provider, gateway_mode, source, channel, operator, currency, amount_minor, phone, status)
+     VALUES ($1, 'WAB-PAY-NULLTEST', 'maishapay', 0, 'admin_rh', 'MOBILEMONEY', 'airtel', 'USD', 100, '+243991234567', 'pending')`,
+    [payinId],
+  );
+  const payinUpd = await mem.query(
+    `UPDATE redaction_rh.payin_transactions
+     SET provider_tx_id = COALESCE($2::varchar, provider_tx_id),
+         payment_page_url = COALESCE($3::text, payment_page_url),
+         status = $4::varchar,
+         provider_status = $5::varchar,
+         provider_error = $6::varchar,
+         fee_minor = COALESCE($7::bigint, fee_minor),
+         total_minor = COALESCE($8::bigint, total_minor),
+         paid_at = CASE WHEN $4::varchar = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
+         updated_at = now()
+     WHERE id = $1
+     RETURNING *`,
+    [payinId, null, null, 'failed', 'FAILED', 'Erreur test', null, null],
+  );
+  assert.equal(payinUpd.rows[0].status, 'failed');
+});

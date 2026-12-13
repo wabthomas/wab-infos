@@ -220,7 +220,7 @@ export async function attemptAutoPawaPayPayout(withdrawalId: string): Promise<Sa
     await client.query(
       `INSERT INTO redaction_rh.audit_log (actor_email, action, collaborator_id, withdrawal_id)
        VALUES ($1, $2, $3, $4)`,
-      ['system@pawapay', 'withdrawal.pawapay_auto_started', w.collaborator_id, w.id],
+      ['system@pawapay', 'withdrawal_pp_auto_init', w.collaborator_id, w.id],
     );
     await client.query('COMMIT');
 
@@ -406,16 +406,16 @@ export async function adminPayViaPawaPay(
       `UPDATE redaction_rh.withdrawals
        SET requested_amount_minor = COALESCE(requested_amount_minor, amount_minor),
            amount_minor = $2,
-           payout_method_id = COALESCE($9, payout_method_id),
+           payout_method_id = COALESCE($9::uuid, payout_method_id),
            status = 'processing',
            payout_provider = 'pawapay',
-           provider_payout_id = $3,
+           provider_payout_id = $3::varchar,
            provider_status = 'ACCEPTED',
            provider_error = NULL,
-           disbursed_currency = $4,
-           disbursed_amount_minor = $5,
-           fx_rate_used = $6,
-           decision_note = COALESCE(NULLIF($7, ''), decision_note),
+           disbursed_currency = $4::varchar,
+           disbursed_amount_minor = $5::bigint,
+           fx_rate_used = $6::numeric,
+           decision_note = COALESCE(NULLIF($7::text, ''), decision_note),
            version = $8,
            updated_at = now()
        WHERE id = $1`,
@@ -434,7 +434,7 @@ export async function adminPayViaPawaPay(
     await client.query(
       `INSERT INTO redaction_rh.audit_log (actor_email, action, collaborator_id, withdrawal_id)
        VALUES ($1, $2, $3, $4)`,
-      [actorEmail, 'withdrawal.pawapay_admin_started', w.collaborator_id, w.id],
+      [actorEmail, 'withdrawal_pp_init', w.collaborator_id, w.id],
     );
     await client.query('COMMIT');
 

@@ -82,11 +82,11 @@ export async function finalizeMaishaPayWithdrawal(
       `UPDATE redaction_rh.withdrawals
        SET status = 'paid',
            payment_date = $2,
-           payment_reference = COALESCE(NULLIF(payment_reference, ''), $3),
-           provider_payout_id = COALESCE(provider_payout_id, $4),
-           provider_status = $5,
+           payment_reference = COALESCE(NULLIF(payment_reference, ''), $3::varchar),
+           provider_payout_id = COALESCE(provider_payout_id, $4::varchar),
+           provider_status = $5::varchar,
            provider_error = NULL,
-           decision_note = $6,
+           decision_note = $6::varchar,
            version = $7,
            updated_at = now()
        WHERE id = $1`,
@@ -95,7 +95,7 @@ export async function finalizeMaishaPayWithdrawal(
     await client.query(
       `INSERT INTO redaction_rh.audit_log (actor_email, action, collaborator_id, withdrawal_id)
        VALUES ($1, $2, $3, $4)`,
-      [opts.actorEmail, 'withdrawal.maishapay_paid', row.collaborator_id, row.id],
+      [opts.actorEmail, 'withdrawal_mp_paid', row.collaborator_id, row.id],
     );
     await queueRhNotification(client, row.collaborator_id, 'retrait_reussi', row.id, nextVersion);
     return { ok: true, status: 'paid', version: nextVersion };
@@ -105,10 +105,10 @@ export async function finalizeMaishaPayWithdrawal(
   const errText = (opts.providerError || 'Échec du transfert Mobile Money MaishaPay').slice(0, 490);
   await client.query(
     `UPDATE redaction_rh.withdrawals
-     SET status = $2,
-         provider_status = $3,
-         provider_error = $4,
-         decision_note = COALESCE(NULLIF($5, ''), decision_note),
+     SET status = $2::varchar,
+         provider_status = $3::varchar,
+         provider_error = $4::varchar,
+         decision_note = COALESCE(NULLIF($5::text, ''), decision_note),
          version = $6,
          updated_at = now()
      WHERE id = $1`,
@@ -117,7 +117,7 @@ export async function finalizeMaishaPayWithdrawal(
   await client.query(
     `INSERT INTO redaction_rh.audit_log (actor_email, action, collaborator_id, withdrawal_id)
      VALUES ($1, $2, $3, $4)`,
-    [opts.actorEmail, `withdrawal.maishapay_${nextStatus}`, row.collaborator_id, row.id],
+    [opts.actorEmail, nextStatus === 'pending' ? 'withdrawal_mp_pend' : 'withdrawal_mp_reject', row.collaborator_id, row.id],
   );
   if (!opts.reopenPending) {
     await queueRhNotification(client, row.collaborator_id, 'retrait_echoue', row.id, nextVersion);
@@ -252,7 +252,8 @@ export async function attemptAutoMaishaPayPayout(withdrawalId: string): Promise<
       email: string;
     }>(
       `SELECT w.id, w.collaborator_id, w.currency, w.amount_minor::text, w.method, w.status, w.version,
-              w.payout_method_id, c.full_name, COALESCE(NULLIF(c.email,''), w.requester_email) AS email
+              w.payout_method_id, trim(concat_ws(' ', c.first_name, c.last_name)) AS full_name,
+              w.requester_email AS email
        FROM redaction_rh.withdrawals w
        JOIN redaction_rh.collaborators c ON c.id = w.collaborator_id
        WHERE w.id = $1
@@ -333,7 +334,7 @@ export async function attemptAutoMaishaPayPayout(withdrawalId: string): Promise<
     await client.query(
       `INSERT INTO redaction_rh.audit_log (actor_email, action, collaborator_id, withdrawal_id)
        VALUES ($1, $2, $3, $4)`,
-      ['system@maishapay', 'withdrawal.maishapay_auto_started', w.collaborator_id, w.id],
+      ['system@maishapay', 'withdrawal_mp_auto_init', w.collaborator_id, w.id],
     );
     await client.query('COMMIT');
 
@@ -409,8 +410,8 @@ export async function attemptAutoMaishaPayPayout(withdrawalId: string): Promise<
 
     await settleClient.query(
       `UPDATE redaction_rh.withdrawals
-       SET provider_payout_id = COALESCE($2, provider_payout_id),
-           provider_status = $3,
+       SET provider_payout_id = COALESCE($2::varchar, provider_payout_id),
+           provider_status = $3::varchar,
            updated_at = now()
        WHERE id = $1 AND status = 'processing'`,
       [prepared.withdrawalId, apiRes.transactionId || prepared.reference, apiRes.rawStatus],
@@ -469,7 +470,8 @@ export async function adminPayViaMaishaPay(
     }>(
       `SELECT w.id, w.collaborator_id, w.requester_email, w.currency, w.amount_minor::text, w.requested_amount_minor::text,
               w.method, w.status, w.version, w.payout_method_id,
-              c.full_name, COALESCE(NULLIF(c.email,''), w.requester_email) AS email
+              trim(concat_ws(' ', c.first_name, c.last_name)) AS full_name,
+              w.requester_email AS email
        FROM redaction_rh.withdrawals w
        JOIN redaction_rh.collaborators c ON c.id = w.collaborator_id
        WHERE w.id = $1
@@ -546,16 +548,16 @@ export async function adminPayViaMaishaPay(
       `UPDATE redaction_rh.withdrawals
        SET requested_amount_minor = COALESCE(requested_amount_minor, amount_minor),
            amount_minor = $2,
-           payout_method_id = COALESCE($9, payout_method_id),
+           payout_method_id = COALESCE($9::uuid, payout_method_id),
            status = 'processing',
            payout_provider = 'maishapay',
-           provider_payout_id = $3,
+           provider_payout_id = $3::varchar,
            provider_status = 'PENDING',
            provider_error = NULL,
-           disbursed_currency = $4,
-           disbursed_amount_minor = $5,
-           fx_rate_used = $6,
-           decision_note = COALESCE(NULLIF($7, ''), decision_note),
+           disbursed_currency = $4::varchar,
+           disbursed_amount_minor = $5::bigint,
+           fx_rate_used = $6::numeric,
+           decision_note = COALESCE(NULLIF($7::text, ''), decision_note),
            version = $8,
            updated_at = now()
        WHERE id = $1`,
@@ -574,7 +576,7 @@ export async function adminPayViaMaishaPay(
     await client.query(
       `INSERT INTO redaction_rh.audit_log (actor_email, action, collaborator_id, withdrawal_id)
        VALUES ($1, $2, $3, $4)`,
-      [actorEmail, 'withdrawal.maishapay_admin_started', w.collaborator_id, w.id],
+      [actorEmail, 'withdrawal_mp_init', w.collaborator_id, w.id],
     );
     await client.query('COMMIT');
 
@@ -642,8 +644,8 @@ export async function adminPayViaMaishaPay(
     }
     await settleClient.query(
       `UPDATE redaction_rh.withdrawals
-       SET provider_payout_id = COALESCE($2, provider_payout_id),
-           provider_status = $3,
+       SET provider_payout_id = COALESCE($2::varchar, provider_payout_id),
+           provider_status = $3::varchar,
            updated_at = now()
        WHERE id = $1 AND status = 'processing'`,
       [prepared!.withdrawalId, apiRes.transactionId || prepared!.reference, apiRes.rawStatus],

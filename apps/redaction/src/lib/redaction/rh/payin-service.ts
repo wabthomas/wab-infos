@@ -286,11 +286,11 @@ async function createAndStartPawaPayPayin(input: CreatePayinInput): Promise<Crea
   const updatedRow = await withRhClient(async (client) => {
     const res = await client.query<PayinRow>(
       `UPDATE redaction_rh.payin_transactions
-       SET provider_tx_id = COALESCE($2, provider_tx_id),
-           status = $3,
-           provider_status = $4,
-           provider_error = $5,
-           paid_at = CASE WHEN $3 = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
+       SET provider_tx_id = COALESCE($2::varchar, provider_tx_id),
+           status = $3::varchar,
+           provider_status = $4::varchar,
+           provider_error = $5::varchar,
+           paid_at = CASE WHEN $3::varchar = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
            updated_at = now()
        WHERE id = $1
        RETURNING *`,
@@ -440,14 +440,14 @@ export async function createAndStartMaishaPayPayin(input: CreatePayinInput): Pro
   const updatedRow = await withRhClient(async (client) => {
     const res = await client.query<PayinRow>(
       `UPDATE redaction_rh.payin_transactions
-       SET provider_tx_id = COALESCE($2, provider_tx_id),
-           payment_page_url = COALESCE($3, payment_page_url),
-           status = $4,
-           provider_status = $5,
-           provider_error = $6,
-           fee_minor = COALESCE($7, fee_minor),
-           total_minor = COALESCE($8, total_minor),
-           paid_at = CASE WHEN $4 = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
+       SET provider_tx_id = COALESCE($2::varchar, provider_tx_id),
+           payment_page_url = COALESCE($3::text, payment_page_url),
+           status = $4::varchar,
+           provider_status = $5::varchar,
+           provider_error = $6::varchar,
+           fee_minor = COALESCE($7::bigint, fee_minor),
+           total_minor = COALESCE($8::bigint, total_minor),
+           paid_at = CASE WHEN $4::varchar = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
            updated_at = now()
        WHERE id = $1
        RETURNING *`,
@@ -512,10 +512,10 @@ export async function syncMaishaPayPayinByReference(
     const updated = await withRhClient(async (client) => {
       const res = await client.query<PayinRow>(
         `UPDATE redaction_rh.payin_transactions
-         SET status = $2,
-             provider_status = $3,
-             provider_error = $4,
-             paid_at = CASE WHEN $2 = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
+         SET status = $2::varchar,
+             provider_status = $3::varchar,
+             provider_error = $4::varchar,
+             paid_at = CASE WHEN $2::varchar = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
              updated_at = now()
          WHERE id = $1 AND status = 'pending'
          RETURNING *`,
@@ -547,13 +547,13 @@ export async function syncMaishaPayPayinByReference(
   const updated = await withRhClient(async (client) => {
     const res = await client.query<PayinRow>(
       `UPDATE redaction_rh.payin_transactions
-       SET provider_tx_id = COALESCE($2, provider_tx_id),
-           status = $3,
-           provider_status = $4,
-           provider_error = $5,
-           fee_minor = COALESCE($6, fee_minor),
-           total_minor = COALESCE($7, total_minor),
-           paid_at = CASE WHEN $3 = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
+       SET provider_tx_id = COALESCE($2::varchar, provider_tx_id),
+           status = $3::varchar,
+           provider_status = $4::varchar,
+           provider_error = $5::varchar,
+           fee_minor = COALESCE($6::bigint, fee_minor),
+           total_minor = COALESCE($7::bigint, total_minor),
+           paid_at = CASE WHEN $3::varchar = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
            updated_at = now()
        WHERE id = $1 AND status = 'pending'
        RETURNING *`,
@@ -630,13 +630,13 @@ export async function processMaishaPayPayinWebhook(
   await withRhClient(async (client) => {
     await client.query(
       `UPDATE redaction_rh.payin_transactions
-       SET provider_tx_id = COALESCE($2, provider_tx_id),
-           status = $3,
-           provider_status = $4,
-           provider_error = $5,
-           fee_minor = COALESCE($6, fee_minor),
-           total_minor = COALESCE($7, total_minor),
-           paid_at = CASE WHEN $3 = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
+       SET provider_tx_id = COALESCE($2::varchar, provider_tx_id),
+           status = $3::varchar,
+           provider_status = $4::varchar,
+           provider_error = $5::varchar,
+           fee_minor = COALESCE($6::bigint, fee_minor),
+           total_minor = COALESCE($7::bigint, total_minor),
+           paid_at = CASE WHEN $3::varchar = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
            updated_at = now()
        WHERE id = $1 AND status = 'pending'`,
       [
@@ -689,10 +689,10 @@ export async function processPawaPayPayinWebhook(
   await withRhClient(async (client) => {
     await client.query(
       `UPDATE redaction_rh.payin_transactions
-       SET status = $2,
-           provider_status = $3,
-           provider_error = $4,
-           paid_at = CASE WHEN $2 = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
+       SET status = $2::varchar,
+           provider_status = $3::varchar,
+           provider_error = $4::varchar,
+           paid_at = CASE WHEN $2::varchar = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
            updated_at = now()
        WHERE id = $1 AND status = 'pending'`,
       [

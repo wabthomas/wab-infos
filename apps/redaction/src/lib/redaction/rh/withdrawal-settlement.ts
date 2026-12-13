@@ -68,20 +68,21 @@ export async function settleGatewayWithdrawal(
       `UPDATE redaction_rh.withdrawals
        SET status = 'paid',
            payment_date = $2,
-           payment_reference = COALESCE(NULLIF(payment_reference, ''), $3),
-           provider_payout_id = COALESCE(provider_payout_id, $4),
-           provider_status = $5,
+           payment_reference = COALESCE(NULLIF(payment_reference, ''), $3::varchar),
+           provider_payout_id = COALESCE(provider_payout_id, $4::varchar),
+           provider_status = $5::varchar,
            provider_error = NULL,
-           decision_note = $6,
+           decision_note = $6::varchar,
            version = $7,
            updated_at = now()
        WHERE id = $1`,
       [row.id, today, ref, txId, opts.providerStatus, note, nextVersion],
     );
+    const shortAction = opts.provider === 'pawapay' ? 'withdrawal_pp_paid' : 'withdrawal_mp_paid';
     await client.query(
       `INSERT INTO redaction_rh.audit_log (actor_email, action, collaborator_id, withdrawal_id)
        VALUES ($1, $2, $3, $4)`,
-      [opts.actorEmail, `withdrawal.${opts.provider}_paid`, row.collaborator_id, row.id],
+      [opts.actorEmail, shortAction, row.collaborator_id, row.id],
     );
     await queueRhNotification(client, row.collaborator_id, 'retrait_reussi', row.id, nextVersion);
     return { ok: true, status: 'paid', version: nextVersion };
@@ -91,19 +92,20 @@ export async function settleGatewayWithdrawal(
   const errText = (opts.providerError || `Échec du transfert Mobile Money ${prefix}`).slice(0, 490);
   await client.query(
     `UPDATE redaction_rh.withdrawals
-     SET status = $2,
-         provider_status = $3,
-         provider_error = $4,
-         decision_note = COALESCE(NULLIF($5, ''), decision_note),
+     SET status = $2::varchar,
+         provider_status = $3::varchar,
+         provider_error = $4::varchar,
+         decision_note = COALESCE(NULLIF($5::text, ''), decision_note),
          version = $6,
          updated_at = now()
      WHERE id = $1`,
     [row.id, nextStatus, opts.providerStatus, errText, opts.decidedNote ?? '', nextVersion],
   );
+  const shortFailAction = `${opts.provider === 'pawapay' ? 'withdrawal_pp' : 'withdrawal_mp'}_${nextStatus === 'pending' ? 'pend' : 'reject'}`;
   await client.query(
     `INSERT INTO redaction_rh.audit_log (actor_email, action, collaborator_id, withdrawal_id)
      VALUES ($1, $2, $3, $4)`,
-    [opts.actorEmail, `withdrawal.${opts.provider}_${nextStatus}`, row.collaborator_id, row.id],
+    [opts.actorEmail, shortFailAction, row.collaborator_id, row.id],
   );
   if (!opts.reopenPending) {
     await queueRhNotification(client, row.collaborator_id, 'retrait_echoue', row.id, nextVersion);
