@@ -223,6 +223,38 @@ test('MaishaPay HTTP client : Payout B2C, Payin v1 M-Pesa, Payin v2 MobileMoney/
   }
 });
 
+test('MaishaPay HTTP 403 errors object : extrait le détail lisible (Solde insuffisant)', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () =>
+    new Response(
+      JSON.stringify({
+        status_code: 403,
+        title: 'Insufficient Balance',
+        errors: { 'total amount': 'Solde insuffisant. Disponible: 0.00, Requis: 2.09' },
+      }),
+      { status: 403, headers: { 'Content-Type': 'application/json' } },
+    );
+
+  try {
+    const res = await initializeMaishaPayPayout(
+      { mode: 'sandbox', publicApiKey: 'MP-SBPK-test', secretApiKey: 'MP-SBSK-test' },
+      {
+        reference: 'WAB-MP-ERR403',
+        amountMinor: BigInt(200),
+        currency: 'USD',
+        network: 'AIRTEL',
+        phoneE164: '+243991234567',
+        motif: 'Test',
+      },
+    );
+    assert.equal(res.ok, false);
+    assert.equal(res.normalizedStatus, 'failed');
+    assert.equal(res.message, 'Solde insuffisant. Disponible: 0.00, Requis: 2.09');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('Migration SQL rh-maishapay-payments.sql : schéma valide après rh-saspay-payouts.sql', async () => {
   const mem = new PGlite();
   await mem.exec(`

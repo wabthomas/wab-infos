@@ -224,12 +224,23 @@ function parseMaishaPayPayload(
   const feeMinor = costObj ? decimalToMinor(costObj.frais) : null;
   const totalMinor = costObj ? decimalToMinor(costObj.total) : null;
 
+  const rawErrors = payload.errors ?? body.errors;
+  let errorsText: string | null = null;
+  if (rawErrors && typeof rawErrors === 'object' && !Array.isArray(rawErrors)) {
+    const parts = Object.values(rawErrors as Record<string, unknown>)
+      .flatMap((v) => (Array.isArray(v) ? v : [v]))
+      .filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
+    if (parts.length > 0) errorsText = parts.join(' · ');
+  }
+
   const message = sanitizeMessage(
-    payload.transactionDescription
+    errorsText
+      ?? payload.transactionDescription
       ?? payload.message
       ?? payload.motif
       ?? body.message
       ?? body.error
+      ?? body.title
       ?? body.transactionDescription,
     fallbackMessage,
   );
