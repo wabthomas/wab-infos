@@ -12,6 +12,7 @@ import {
   Wallet,
   XCircle,
 } from 'lucide-react';
+import { EnvironmentModeControl, PaymentToggleCard } from './payment-toggle-card';
 
 export type GatewayProvider = 'saspay' | 'maishapay';
 
@@ -71,8 +72,10 @@ function formatMinor(minor: number, currency: string) {
 
 export function RhMaishaPaySettings({
   onProviderChanged,
+  onSettingsUpdated,
 }: {
   onProviderChanged?: (provider: GatewayProvider) => void;
+  onSettingsUpdated?: () => void;
 }) {
   const [settings, setSettings] = useState<MaishaPaySettingsDto | null>(null);
   const [webhookUrls, setWebhookUrls] = useState<{ payout: string; payin: string } | null>(null);
@@ -195,6 +198,7 @@ export function RhMaishaPaySettings({
       setLivePublicKey('');
       setLiveSecretKey('');
       onProviderChanged?.(data.settings.activeProvider);
+      onSettingsUpdated?.();
       setNotice('Paramètres MaishaPay enregistrés.');
     } catch {
       setError('Erreur réseau lors de l’enregistrement MaishaPay.');
@@ -402,78 +406,42 @@ export function RhMaishaPaySettings({
 
         {/* Interrupteurs */}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <label className="flex items-start gap-2.5 rounded-xl border border-border p-3 text-xs cursor-pointer">
-            <input
-              type="checkbox"
-              checked={settings.enabled}
-              onChange={(e) => setSettings({ ...settings, enabled: e.target.checked })}
-              className="mt-0.5"
-            />
-            <span>
-              <strong className="block text-sm">Payouts MaishaPay activés</strong>
-              Autorise les transferts B2C Mobile Money depuis Paramètres / Retraits.
-            </span>
-          </label>
-          <label className="flex items-start gap-2.5 rounded-xl border border-border p-3 text-xs cursor-pointer">
-            <input
-              type="checkbox"
-              checked={settings.autoPayoutEnabled}
-              onChange={(e) => setSettings({ ...settings, autoPayoutEnabled: e.target.checked })}
-              className="mt-0.5"
-            />
-            <span>
-              <strong className="block text-sm">Retrait collaborateur auto</strong>
-              Déclenche MaishaPay automatiquement à la demande du collaborateur (si prestataire actif).
-            </span>
-          </label>
-          <label className="flex items-start gap-2.5 rounded-xl border border-border p-3 text-xs cursor-pointer">
-            <input
-              type="checkbox"
-              checked={settings.payinEnabled}
-              onChange={(e) => setSettings({ ...settings, payinEnabled: e.target.checked })}
-              className="mt-0.5"
-            />
-            <span>
-              <strong className="block text-sm">Payin MaishaPay activé</strong>
-              Autorise les encaissements Mobile Money et Carte vers votre compte Collect.
-            </span>
-          </label>
-          <label className="flex items-start gap-2.5 rounded-xl border border-border p-3 text-xs cursor-pointer">
-            <input
-              type="checkbox"
-              checked={settings.publicSupportPayinEnabled}
-              onChange={(e) => setSettings({ ...settings, publicSupportPayinEnabled: e.target.checked })}
-              className="mt-0.5"
-            />
-            <span>
-              <strong className="block text-sm">Payin public sur /soutenir</strong>
-              Permet aux lecteurs de payer directement par Mobile Money / Carte sur /soutenir.
-            </span>
-          </label>
-          <label className="flex items-start gap-2.5 rounded-xl border border-border p-3 text-xs cursor-pointer">
-            <input
-              type="checkbox"
-              checked={settings.allowUsdToCdf}
-              onChange={(e) => setSettings({ ...settings, allowUsdToCdf: e.target.checked })}
-              className="mt-0.5"
-            />
-            <span>
-              <strong className="block text-sm">Convertir USD → CDF au payout</strong>
-              Sinon MaishaPay verse les retraits USD directement en dollars USD.
-            </span>
-          </label>
-          <div className="rounded-xl border border-border p-3 space-y-1.5">
-            <label htmlFor="mp-mode" className="block text-xs font-bold">Environnement MaishaPay</label>
-            <select
-              id="mp-mode"
-              value={settings.mode}
-              onChange={(e) => setSettings({ ...settings, mode: e.target.value === 'live' ? 'live' : 'sandbox' })}
-              className="h-9 w-full rounded-lg border border-border bg-background px-2.5 text-xs"
-            >
-              <option value="sandbox">Sandbox / Test (gatewayMode = 0)</option>
-              <option value="live">Live / Production (gatewayMode = 1)</option>
-            </select>
-          </div>
+          <PaymentToggleCard
+            checked={settings.enabled}
+            onChange={(next) => setSettings({ ...settings, enabled: next })}
+            title="Payouts MaishaPay"
+            subtitle="Autorise les transferts B2C Mobile Money depuis Paramètres / Retraits."
+          />
+          <PaymentToggleCard
+            checked={settings.autoPayoutEnabled}
+            onChange={(next) => setSettings({ ...settings, autoPayoutEnabled: next })}
+            title="Retrait collaborateur auto"
+            subtitle="Déclenche MaishaPay automatiquement à la demande (si actif)."
+          />
+          <PaymentToggleCard
+            checked={settings.payinEnabled}
+            onChange={(next) => setSettings({ ...settings, payinEnabled: next })}
+            title="Payin MaishaPay"
+            subtitle="Autorise les encaissements Mobile Money et Carte vers Collect."
+          />
+          <PaymentToggleCard
+            checked={settings.publicSupportPayinEnabled}
+            onChange={(next) => setSettings({ ...settings, publicSupportPayinEnabled: next })}
+            title="Payin public sur /soutenir"
+            subtitle="Permet aux lecteurs de payer par Mobile Money / Carte sur /soutenir."
+          />
+          <PaymentToggleCard
+            checked={settings.allowUsdToCdf}
+            onChange={(next) => setSettings({ ...settings, allowUsdToCdf: next })}
+            title="Convertir USD → CDF au payout"
+            subtitle="Sinon MaishaPay verse les retraits USD directement en dollars USD."
+          />
+          <EnvironmentModeControl
+            mode={settings.mode}
+            onChange={(next) => setSettings({ ...settings, mode: next })}
+            sandboxHint="gatewayMode = 0 (Test)"
+            liveHint="gatewayMode = 1 (Production)"
+          />
         </div>
 
         {/* Clés API */}
