@@ -8,6 +8,7 @@ import { RedactionPushSetup } from '@/components/redaction/redaction-push-setup'
 import { SIDEBAR_COOKIE } from '@/lib/redaction/sidebar-pref';
 import { isRhOnlyUser } from '@/lib/redaction/editorial-access';
 import { getRhCapabilities } from '@/lib/redaction/rh/authorization';
+import { getRhFlags } from '@/lib/redaction/rh/flags';
 import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
 import { getMyCollaborator } from '@/lib/redaction/rh/database';
 import {
@@ -60,13 +61,18 @@ export default async function RedactionEditorLayout({
   // Accès RH pour la navigation desktop : espace personnel lié et/ou gestion RH.
   let rhAccess = false;
   let rhAdmin = false;
+  let rhCapabilities: Awaited<ReturnType<typeof getRhCapabilities>> | null = null;
+  let rhFlags: Awaited<ReturnType<typeof getRhFlags>> | null = null;
   try {
     const principal = await requireRhPrincipal();
     rhAccess = Boolean(await getMyCollaborator(principal));
   } catch { /* pas de dossier RH personnel */ }
   try {
-    const capabilities = await getRhCapabilities();
-    rhAdmin = Boolean(capabilities.hrManage || capabilities.financeManage || capabilities.accessManage || capabilities.teamRead);
+    rhCapabilities = await getRhCapabilities();
+    rhAdmin = Boolean(rhCapabilities.hrManage || rhCapabilities.financeManage || rhCapabilities.accessManage || rhCapabilities.teamRead);
+    if (rhAdmin) {
+      rhFlags = await getRhFlags();
+    }
   } catch { /* pas d'accès gestion RH */ }
 
   const cookieStore = await cookies();
@@ -85,6 +91,8 @@ export default async function RedactionEditorLayout({
         rhOnly={shellProps.rhOnly}
         rhAccess={rhAccess}
         rhAdmin={rhAdmin}
+        rhCapabilities={rhCapabilities}
+        rhFlags={rhFlags}
         initialPendingComments={shellProps.pendingComments}
         initialSidebarCollapsed={sidebarCollapsed}
       >

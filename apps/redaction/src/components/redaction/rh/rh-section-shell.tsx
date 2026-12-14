@@ -135,20 +135,20 @@ export function RhSectionShell({
 
   return (
     <div className={pathname === '/mon-rh/chat' ? 'space-y-0 pb-0 lg:space-y-5 lg:pb-14' : (pathname === '/mon-rh/contestations' || pathname === '/rh/contestations') ? 'space-y-4 pb-0 lg:space-y-5 lg:pb-6' : 'space-y-5 pb-14'}>
-      <header className={`relative hidden overflow-hidden rounded-[1.75rem] bg-[#191923] px-5 py-6 text-white shadow-sm sm:px-8 sm:py-7 lg:block`}>
+      <header className={`relative hidden overflow-hidden rounded-[1.75rem] bg-[#191923] px-5 py-5 text-white shadow-sm sm:px-7 sm:py-6 lg:block`}>
         <div aria-hidden className="pointer-events-none absolute -right-10 -top-24 h-64 w-64 rounded-full border border-white/[0.06] bg-white/[0.03]" />
         <div aria-hidden className="pointer-events-none absolute -right-20 top-10 h-44 w-44 rounded-full border border-white/[0.05]" />
         <div className="relative flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
-            {(mode === 'employee' || !rhOnly) && <Link
-              href={mode === 'admin' ? '/' : hasPersonalProfile ? '/mon-rh' : '/rh'}
-              className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-400 transition-colors hover:text-white"
+            {mode === 'employee' && <Link
+              href={hasPersonalProfile ? '/mon-rh' : '/rh'}
+              className="mb-3 inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-400 transition-colors hover:text-white"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              {mode === 'admin' ? 'Retour à la rédaction' : hasPersonalProfile ? 'Mon espace RH' : 'Accueil RH'}
+              {hasPersonalProfile ? 'Mon espace RH' : 'Accueil RH'}
             </Link>}
-            <p className="mt-4 text-[10px] font-bold uppercase tracking-[0.2em] text-rose-300">{info.eyebrow}</p>
-            <h1 className="mt-1.5 font-display text-2xl font-bold tracking-tight sm:text-3xl">
+            <p className="text-[11px] font-semibold text-rose-300">{info.eyebrow}</p>
+            <h1 className="mt-1 font-display text-2xl font-bold tracking-tight sm:text-3xl">
               {info.title}
               <span className="text-rose-400">.</span>
             </h1>
@@ -160,38 +160,42 @@ export function RhSectionShell({
         </div>
       </header>
 
-      <div className={pathname === '/mon-rh/chat' ? 'flex flex-col gap-0 lg:gap-5 lg:flex-row lg:items-start' : 'flex flex-col gap-5 lg:flex-row lg:items-start'}>
-        <nav
-          aria-label={mode === 'admin' ? 'Sections RH' : 'Sections de mon espace RH'}
-          className={`hidden lg:sticky lg:top-4 lg:block lg:w-56 lg:shrink-0 ${(pathname === '/mon-rh/chat') ? 'hidden lg:block' : ''} ${(pathname === '/mon-rh/retraits' || pathname === '/mon-rh/remunerations') ? 'order-2 lg:order-none' : ''}`}
-        >
-          <p className="mb-3 hidden px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground lg:block">
-            {mode === 'admin' ? 'Navigation RH' : 'Mon espace'}
-          </p>
-          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-2 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0">
-            {items.map(({ href, label, icon: NavIcon, exact }, index) => {
-              const active = isActive(pathname, href, exact);
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  aria-current={active ? 'page' : undefined}
-                  className={`inline-flex shrink-0 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition-colors lg:w-full ${mode === 'employee' && index >= 4 && href !== '/mon-rh/plus' ? 'max-lg:hidden' : ''} ${
-                    active
-                      ? 'bg-primary text-primary-foreground shadow-sm shadow-primary/20'
-                      : 'border border-border bg-card text-muted-foreground hover:border-primary/30 hover:bg-muted hover:text-foreground'
-                  }`}
-                >
-                  <NavIcon className="h-4 w-4 shrink-0" />
-                  {label}
-                </Link>
-              );
-            })}
-          </div>
-        </nav>
+      {mode === 'admin' ? (
+        <div className="min-w-0 space-y-5">{children}</div>
+      ) : (
+        <div className={pathname === '/mon-rh/chat' ? 'flex flex-col gap-0 lg:gap-5 lg:flex-row lg:items-start' : 'flex flex-col gap-5 lg:flex-row lg:items-start'}>
+          <nav
+            aria-label="Sections de mon espace RH"
+            className={`hidden lg:sticky lg:top-4 lg:block lg:w-56 lg:shrink-0 ${(pathname === '/mon-rh/chat') ? 'hidden lg:block' : ''} ${(pathname === '/mon-rh/retraits' || pathname === '/mon-rh/remunerations') ? 'order-2 lg:order-none' : ''}`}
+          >
+            <p className="mb-3 hidden px-3 text-xs font-semibold text-muted-foreground lg:block">
+              Mon espace
+            </p>
+            <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-2 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0">
+              {items.map(({ href, label, icon: NavIcon, exact }, index) => {
+                const active = isActive(pathname, href, exact);
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    aria-current={active ? 'page' : undefined}
+                    className={`inline-flex shrink-0 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition-colors lg:w-full ${index >= 4 && href !== '/mon-rh/plus' ? 'max-lg:hidden' : ''} ${
+                      active
+                        ? 'bg-primary text-primary-foreground shadow-sm shadow-primary/20'
+                        : 'border border-border bg-card text-muted-foreground hover:border-primary/30 hover:bg-muted hover:text-foreground'
+                    }`}
+                  >
+                    <NavIcon className="h-4 w-4 shrink-0" />
+                    {label}
+                  </Link>
+                );
+              })}
+            </div>
+          </nav>
 
-        <div className={`min-w-0 flex-1 space-y-5 ${(pathname === '/mon-rh/retraits' || pathname === '/mon-rh/remunerations') ? 'order-1 lg:order-none' : ''}`}>{children}</div>
-      </div>
+          <div className={`min-w-0 flex-1 space-y-5 ${(pathname === '/mon-rh/retraits' || pathname === '/mon-rh/remunerations') ? 'order-1 lg:order-none' : ''}`}>{children}</div>
+        </div>
+      )}
     </div>
   );
 }

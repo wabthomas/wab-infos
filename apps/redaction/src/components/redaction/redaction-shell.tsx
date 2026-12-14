@@ -31,6 +31,9 @@ import { ManagementBell, ManagementNotificationsContext, useManagementNotificati
 import { MyRhTopbarActions } from '@/components/redaction/rh/my-rh-topbar';
 import { RhChatFab } from '@/components/redaction/rh/rh-chat-fab';
 import { RhMobileHeader } from '@/components/redaction/rh/rh-mobile-header';
+import { AdminRhSidebarNav } from '@/components/redaction/rh/admin-rh-sidebar';
+import type { RhCapabilities } from '@/lib/redaction/rh/permissions';
+import type { RhFlagsMap } from '@/lib/redaction/rh/rh-admin-nav';
 import { rhScreenInfo } from '@/lib/redaction/rh/rh-screens';
 import { RH_GRADIENT_BAR } from '@/lib/redaction/rh/brand';
 import { goBackRh, installNativeBackHandler, noteInAppNavigation, seedParentHistory } from '@/lib/redaction/rh/back-navigation';
@@ -172,6 +175,8 @@ interface RedactionShellProps {
   rhOnly?: boolean;
   rhAccess?: boolean;
   rhAdmin?: boolean;
+  rhCapabilities?: RhCapabilities | null;
+  rhFlags?: Partial<RhFlagsMap> | null;
 }
 
 function Avatar({ name, src, size = 36 }: { name?: string; src?: string; size?: number }) {
@@ -321,22 +326,31 @@ function SidebarNavItem({
 function RedactionSidebar({
   pathname,
   isSuperAdmin,
+  rhOnly = false,
   rhAccess = false,
   rhAdmin = false,
+  rhCapabilities,
+  rhFlags,
   draftCount,
   pendingComments,
   collapsed,
   onToggle,
+  onExpand,
 }: {
   pathname: string;
   isSuperAdmin: boolean;
+  rhOnly?: boolean;
   rhAccess?: boolean;
   rhAdmin?: boolean;
+  rhCapabilities?: RhCapabilities | null;
+  rhFlags?: Partial<RhFlagsMap> | null;
   draftCount: number;
   pendingComments: number;
   collapsed: boolean;
   onToggle: () => void;
+  onExpand: () => void;
 }) {
+  const inRh = pathname === '/rh' || pathname.startsWith('/rh/');
   const badgeFor = (item: NavItem) =>
     item.badge === 'drafts' ? draftCount : item.badge === 'comments' ? pendingComments : 0;
 
@@ -352,14 +366,16 @@ function RedactionSidebar({
         )}
       >
         <Link
-          href="/"
+          href={inRh ? '/rh' : '/'}
           className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1 shadow-md shadow-black/20"
-          aria-label="Tableau de bord"
+          aria-label={inRh ? 'Accueil RH' : 'Tableau de bord'}
         ><img src="/logo.png" alt="Wab-infos" className="h-full w-full object-contain" /></Link>
         {!collapsed ? (
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/70">Wab-infos</p>
-            <p className="font-display text-base font-bold leading-tight text-white">Rédaction</p>
+            <p className="text-[11px] font-semibold text-white/75">Wab-infos</p>
+            <p className="truncate font-display text-base font-bold leading-tight text-white">
+              {inRh ? 'Ressources humaines' : 'Rédaction'}
+            </p>
           </div>
         ) : null}
       </div>
@@ -369,61 +385,76 @@ function RedactionSidebar({
           'flex flex-1 flex-col gap-1 p-3',
           collapsed ? 'overflow-visible' : 'overflow-y-auto'
         )}
-        aria-label="Navigation rédaction"
+        aria-label={inRh ? 'Navigation RH' : 'Navigation rédaction'}
       >
-        {!collapsed ? (
-          <p className="px-3 pb-1 pt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-white/55">
-            Menu
-          </p>
-        ) : null}
-        {NAV_MAIN.map((item) => (
-          <SidebarNavItem
-            key={item.href}
-            item={item}
+        {inRh ? (
+          <AdminRhSidebarNav
+            pathname={pathname}
             collapsed={collapsed}
-            active={isNavActive(pathname, item.href, item.exact)}
-            badgeCount={badgeFor(item)}
+            rhOnly={rhOnly}
+            rhAccess={rhAccess}
+            isSuperAdmin={isSuperAdmin}
+            capabilities={rhCapabilities}
+            flags={rhFlags}
+            onExpandSidebar={onExpand}
           />
-        ))}
-
-        {(rhAccess || rhAdmin) ? (
+        ) : (
           <>
-            {collapsed ? (
-              <span className="mx-auto my-2 h-px w-8 bg-border" aria-hidden />
-            ) : (
-              <p className="px-3 pb-1 pt-4 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground/80">
-                RH
+            {!collapsed ? (
+              <p className="px-3 pb-1 pt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-white/55">
+                Menu
               </p>
-            )}
-            {rhAdmin && !isSuperAdmin ? (
-              <SidebarNavItem item={{ href: '/rh', label: 'Ressources humaines', icon: Users }} collapsed={collapsed} active={isNavActive(pathname, '/rh')} />
             ) : null}
-            {rhAccess ? (
-              <SidebarNavItem item={{ href: '/mon-rh', label: 'Mon espace RH', icon: UserCheck, exact: true }} collapsed={collapsed} active={isNavActive(pathname, '/mon-rh', true)} />
-            ) : null}
-          </>
-        ) : null}
-
-        {isSuperAdmin ? (
-          <>
-            {collapsed ? (
-              <span className="mx-auto my-2 h-px w-8 bg-white/15" aria-hidden />
-            ) : (
-              <p className="px-3 pb-1 pt-4 text-[10px] font-bold uppercase tracking-[0.14em] text-white/55">
-                Administration
-              </p>
-            )}
-            {isSuperAdmin && <SidebarNavItem item={{ href: '/mon-rh/chat', label: 'Chat RH', icon: MessageSquare }} collapsed={collapsed} active={isNavActive(pathname, '/mon-rh/chat')} />}
-            {NAV_ADMIN.map((item) => (
+            {NAV_MAIN.map((item) => (
               <SidebarNavItem
                 key={item.href}
                 item={item}
                 collapsed={collapsed}
                 active={isNavActive(pathname, item.href, item.exact)}
+                badgeCount={badgeFor(item)}
               />
             ))}
+
+            {(rhAccess || rhAdmin) ? (
+              <>
+                {collapsed ? (
+                  <span className="mx-auto my-2 h-px w-8 bg-border" aria-hidden />
+                ) : (
+                  <p className="px-3 pb-1 pt-4 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground/80">
+                    RH
+                  </p>
+                )}
+                {rhAdmin && !isSuperAdmin ? (
+                  <SidebarNavItem item={{ href: '/rh', label: 'Ressources humaines', icon: Users }} collapsed={collapsed} active={isNavActive(pathname, '/rh')} />
+                ) : null}
+                {rhAccess ? (
+                  <SidebarNavItem item={{ href: '/mon-rh', label: 'Mon espace RH', icon: UserCheck, exact: true }} collapsed={collapsed} active={isNavActive(pathname, '/mon-rh', true)} />
+                ) : null}
+              </>
+            ) : null}
+
+            {isSuperAdmin ? (
+              <>
+                {collapsed ? (
+                  <span className="mx-auto my-2 h-px w-8 bg-white/15" aria-hidden />
+                ) : (
+                  <p className="px-3 pb-1 pt-4 text-[10px] font-bold uppercase tracking-[0.14em] text-white/55">
+                    Administration
+                  </p>
+                )}
+                {isSuperAdmin && <SidebarNavItem item={{ href: '/mon-rh/chat', label: 'Chat RH', icon: MessageSquare }} collapsed={collapsed} active={isNavActive(pathname, '/mon-rh/chat')} />}
+                {NAV_ADMIN.map((item) => (
+                  <SidebarNavItem
+                    key={item.href}
+                    item={item}
+                    collapsed={collapsed}
+                    active={isNavActive(pathname, item.href, item.exact)}
+                  />
+                ))}
+              </>
+            ) : null}
           </>
-        ) : null}
+        )}
       </nav>
 
       <div className="shrink-0 border-t border-white/10 p-3">
@@ -578,6 +609,7 @@ function DesktopTopbar({
   collapsed,
   onToggleSidebar,
   rhOnly = false,
+  rhAdmin = false,
 }: {
   pathname: string;
   summary: ReturnType<typeof useRedactionNotifications>;
@@ -588,13 +620,19 @@ function DesktopTopbar({
   collapsed: boolean;
   onToggleSidebar: () => void;
   rhOnly?: boolean;
+  rhAdmin?: boolean;
 }) {
-  const { title, eyebrow } = rhOnly
+  const inRh = pathname === '/rh' || pathname.startsWith('/rh/');
+  const rhScreen = inRh ? rhScreenInfo(pathname) : null;
+  const { title, eyebrow } = rhOnly && !inRh
     ? { title: 'Espace RH', eyebrow: 'Ressources humaines' }
-    : getDesktopPageTitle(pathname);
+    : inRh
+      ? { title: rhScreen?.title ?? 'Ressources humaines', eyebrow: 'Gestion RH' }
+      : getDesktopPageTitle(pathname);
+  const canToggleSidebar = !rhOnly || (inRh && rhAdmin);
   return (
     <header className="redaction-desktop-topbar relative z-40 hidden h-16 shrink-0 items-center gap-4 border-b border-border bg-card/80 px-6 backdrop-blur supports-[backdrop-filter]:bg-card/70 lg:flex">
-      {!rhOnly && <button
+      {canToggleSidebar && <button
         type="button"
         onClick={onToggleSidebar}
         className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -604,14 +642,14 @@ function DesktopTopbar({
         {collapsed ? <ChevronsRight className="h-5 w-5" /> : <ChevronsLeft className="h-5 w-5" />}
       </button>}
       <div className="min-w-0 flex-1">
-        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">{eyebrow}</p>
+        <p className={cn('text-[11px] font-bold text-primary', !inRh && 'text-[10px] uppercase tracking-[0.16em]')}>{eyebrow}</p>
         <h1 className="truncate font-display text-lg font-bold leading-tight">{title}</h1>
       </div>
 
       <div className="flex items-center gap-2">
         {!rhOnly && <RedactionNotificationsBell summary={summary} />}
         <ThemeToggle className="h-10 w-10 rounded-full border-transparent bg-transparent shadow-none hover:border-border" />
-        {!rhOnly && <Link
+        {!rhOnly && !inRh && <Link
           href="/nouveau"
           className="ml-1 inline-flex h-10 items-center gap-2 rounded-full bg-primary px-4 text-sm font-bold text-primary-foreground shadow-md shadow-primary/20 transition hover:brightness-105 active:scale-[0.98]"
         >
@@ -636,6 +674,8 @@ export function RedactionShell({
   rhOnly = false,
   rhAccess = false,
   rhAdmin = false,
+  rhCapabilities,
+  rhFlags,
 }: RedactionShellProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -715,6 +755,11 @@ export function RedactionShell({
     });
   }, []);
 
+  const expandSidebar = useCallback(() => {
+    setCollapsed(false);
+    document.cookie = `${SIDEBAR_COOKIE}=0; path=/; max-age=31536000; samesite=lax`;
+  }, []);
+
   useEffect(() => {
     if (summary.pendingComments > 0 || summary.draftCount >= 0) {
       setPendingComments(summary.pendingComments);
@@ -746,12 +791,16 @@ export function RedactionShell({
     <RedactionSidebar
       pathname={pathname}
       isSuperAdmin={isSuperAdmin}
+      rhOnly={rhOnly}
       rhAccess={rhAccess}
       rhAdmin={rhAdmin}
+      rhCapabilities={rhCapabilities}
+      rhFlags={rhFlags}
       draftCount={draftCount}
       pendingComments={effectivePending}
       collapsed={collapsed}
       onToggle={toggleSidebar}
+      onExpand={expandSidebar}
     />
   );
 
@@ -774,7 +823,7 @@ export function RedactionShell({
       className="redaction-shell-root flex h-[100dvh] max-h-[100dvh] overflow-hidden bg-background"
       style={rootStyle}
     >
-      {!rhOnly && sidebar}
+      {(!rhOnly || (inRh && rhAdmin)) && sidebar}
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {rhSubHeader && rhScreen && <RhMobileHeader
@@ -823,6 +872,7 @@ export function RedactionShell({
           collapsed={collapsed}
           onToggleSidebar={toggleSidebar}
           rhOnly={rhOnly}
+          rhAdmin={rhAdmin}
         />
 
         <main
@@ -835,7 +885,7 @@ export function RedactionShell({
               'mx-auto w-full px-4 py-4 lg:px-8 lg:py-8 lg:pb-10',
               // La barre basse est flottante partout : contenu assez bas pour ne rien masquer.
               rhBarHidden ? 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]' : 'pb-[calc(7rem+env(safe-area-inset-bottom))]',
-              pathname === '/parametres' ? 'lg:max-w-[1440px]' : 'lg:max-w-6xl',
+              pathname === '/parametres' || inRh ? 'lg:max-w-[1400px]' : 'lg:max-w-6xl',
               inChat && 'max-lg:px-0 max-lg:py-0 max-lg:pb-0'
             )}
           >

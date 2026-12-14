@@ -46,3 +46,43 @@ test('topbar rédaction : plus de cloche RH, profil réduit à la photo', async 
   assert.match(menu, /aria-label=\{authorName \? `\$\{authorName\}, \$\{roleLabel\}` : 'Profil'\}/, 'nom et rôle restent accessibles');
   assert.match(menu, /<p className="truncate text-sm font-semibold">\{authorName \?\? 'Éditeur'\}<\/p>[\s\S]*<p className="text-xs text-muted-foreground">\{roleLabel\}<\/p>/, 'nom et rôle affichés dans le menu déroulant');
 });
+
+test('sidebar Admin RH : menu dédié à chevrons sans majuscules ni double barre dans la page', async () => {
+  const [shell, rhSidebar, sectionShell, navMod] = await Promise.all([
+    src('components/redaction/redaction-shell.tsx'),
+    src('components/redaction/rh/admin-rh-sidebar.tsx'),
+    src('components/redaction/rh/rh-section-shell.tsx'),
+    import('../apps/redaction/src/lib/redaction/rh/rh-admin-nav.ts'),
+  ]);
+
+  assert.match(shell, /<AdminRhSidebarNav/, 'le sidebar principal bascule sur le menu RH sur /rh');
+  assert.match(rhSidebar, /aria-expanded=\{isOpen\}/, 'groupes RH dépliables');
+  assert.match(rhSidebar, /ChevronDown[\s\S]*ChevronRight/, 'chevrons dépliables');
+  assert.doesNotMatch(rhSidebar, /\buppercase\b/, 'aucun titre de menu en majuscules dans le sidebar RH');
+  assert.match(sectionShell, /mode === 'admin' \? \(\s*<div className="min-w-0 space-y-5">\{children\}<\/div>/, 'plus de deuxième barre latérale dans le contenu du milieu Admin RH');
+
+  const built = navMod.buildAdminRhNavStructure({
+    capabilities: {
+      teamRead: true,
+      financeRead: true,
+      hrManage: true,
+      financeManage: true,
+      accessManage: true,
+    },
+    flags: {
+      rhEnabled: true,
+      financeEnabled: true,
+      documentsEnabled: true,
+      contractsEnabled: true,
+      disputesEnabled: true,
+      chatEnabled: true,
+      cvEnabled: true,
+    },
+    isSuperAdmin: true,
+  });
+  assert.deepEqual(
+    built.groups.map((g) => g.label),
+    ['Équipe & suivi', 'Finances & trésorerie', 'Documents & dossiers', 'Communication', 'Administration'],
+  );
+  assert.ok(built.groups[1].items.some((item) => item.href === '/rh/mouvements'));
+});
