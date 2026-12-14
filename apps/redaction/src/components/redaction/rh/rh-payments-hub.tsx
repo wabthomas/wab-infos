@@ -5,11 +5,13 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   CheckCircle2,
+  FileSpreadsheet,
   Loader2,
   Power,
   ShieldCheck,
   WalletCards,
 } from 'lucide-react';
+import { FinancialMovementsHub } from './financial-movements-hub';
 import { RhMaishaPaySettings } from './rh-maishapay-settings';
 import { RhPawaPaySettings, type PayinProviderChoice, type PayoutProviderChoice } from './rh-pawapay-settings';
 import { RhSasPaySettings } from './rh-saspay-settings';
@@ -68,7 +70,7 @@ const PROVIDER_META: Array<{
 ];
 
 export function RhPaymentsHub() {
-  const [activeTab, setActiveTab] = useState<PayoutProviderChoice>('pawapay');
+  const [activeTab, setActiveTab] = useState<PayoutProviderChoice | 'ledger'>('pawapay');
   const [summary, setSummary] = useState<GatewaySummaryDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -258,9 +260,9 @@ export function RhPaymentsHub() {
         )}
       </div>
 
-      {/* Onglets dédiés par agrégateur */}
+      {/* Onglets dédiés par agrégateur + Mouvements globaux */}
       <div className="space-y-4">
-        <div role="tablist" aria-label="Agrégateurs de paiement" className="grid gap-2.5 sm:grid-cols-3">
+        <div role="tablist" aria-label="Agrégateurs de paiement" className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           {PROVIDER_META.map((meta) => {
             const selected = activeTab === meta.id;
             const state = summary?.providers[meta.id];
@@ -341,6 +343,37 @@ export function RhPaymentsHub() {
               </div>
             );
           })}
+
+          <div
+            className={`flex flex-col justify-between rounded-2xl border p-4 transition-all ${
+              activeTab === 'ledger'
+                ? 'border-primary bg-primary/[0.06] shadow-sm ring-1 ring-primary/30'
+                : 'border-border bg-card hover:bg-muted/40'
+            }`}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'ledger'}
+              onClick={() => setActiveTab('ledger')}
+              className="text-left"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-bold">Mouvements & Relevés</span>
+                <FileSpreadsheet className="h-4 w-4 text-primary shrink-0" />
+              </div>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Historique unifié dépôts, retraits, trésorerie & exports PDF/CSV.
+              </p>
+              <p className="mt-0.5 text-[10px] font-medium text-muted-foreground/80">
+                pawaPay · MaishaPay · SasPay · RH
+              </p>
+            </button>
+            <div className="mt-3 flex items-center justify-between border-t border-border/70 pt-2.5 text-[10px] text-muted-foreground">
+              <span>Journal global USD & CDF</span>
+              <span className="font-bold text-primary">Ouvrir →</span>
+            </div>
+          </div>
         </div>
 
         {/* Panneau actif uniquement */}
@@ -371,6 +404,9 @@ export function RhPaymentsHub() {
               </div>
               <RhSasPaySettings key={`sp-${summary?.providers.saspay.enabled}`} />
             </div>
+          )}
+          {activeTab === 'ledger' && (
+            <FinancialMovementsHub canManage defaultKind="treasury" compactHeader />
           )}
         </section>
       </div>

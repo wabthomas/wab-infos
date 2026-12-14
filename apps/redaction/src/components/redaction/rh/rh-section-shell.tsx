@@ -76,6 +76,7 @@ export function RhSectionShell({
       ? ([
           { href: '/rh/remunerations', label: 'Rémunérations', icon: WalletCards },
           { href: '/rh/retraits', label: 'Retraits', icon: ArrowDownUp },
+          { href: '/rh/mouvements', label: 'Mouvements & Relevés', icon: History },
           { href: '/rh/releves', label: 'Relevés de compte', icon: FileText },
           { href: '/rh/paiements-anciens', label: 'Paiements historiques', icon: FileSpreadsheet },
         ] satisfies Item[])

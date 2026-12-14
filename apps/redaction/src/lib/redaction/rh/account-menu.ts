@@ -112,6 +112,7 @@ export function buildAdminAccountGroups({ flags, capabilities, rhOnly, hasPerson
     { title: 'Finances', items: [
       ...when(finance, { href: '/rh/remunerations', label: 'Rémunérations', text: 'Montants mensuels', icon: 'wallet', tone: 'green' }),
       ...when(finance, { href: '/rh/retraits', label: 'Retraits', text: 'Soldes et paiements', icon: 'arrows', tone: 'sky' }),
+      ...when(finance, { href: '/rh/mouvements', label: 'Mouvements & Relevés', text: 'Dépôts, retraits, trésorerie et PDF', icon: 'document', tone: 'teal' }),
       ...when(finance, { href: '/rh/paiements-anciens', label: 'Paiements historiques', text: 'Rattrapage et bilan', icon: 'history', tone: 'orange' }),
     ] },
     { title: 'Administration', items: [

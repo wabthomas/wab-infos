@@ -2,8 +2,13 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
+  ArrowDownLeft,
+  ArrowUpRight,
   CheckCircle2,
   Copy,
+  Download,
+  ExternalLink,
+  FileSpreadsheet,
   Loader2,
   RefreshCw,
   Smartphone,
@@ -11,6 +16,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import { EnvironmentModeControl, PaymentToggleCard } from './payment-toggle-card';
+import type { FinancialLedgerSnapshot, FinancialMovementEntry } from '@/lib/redaction/rh/financial-ledger';
+import type { PawaPayStatementResult, PawaPayWalletBreakdownItem } from '@/lib/redaction/rh/pawapay';
 
 export type PayoutProviderChoice = 'saspay' | 'maishapay' | 'pawapay';
 export type PayinProviderChoice = 'maishapay' | 'pawapay';
@@ -55,8 +62,19 @@ interface PayinRowDto {
   createdAt: string;
 }
 
-function formatMinor(minor: number, currency: string) {
-  const num = (minor / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function defaultHistoryRange() {
+  const now = new Date();
+  const to = now.toLocaleDateString('en-CA', { timeZone: 'Africa/Kinshasa' });
+  const from = new Date(now.getTime() - 29 * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Africa/Kinshasa' });
+  return { from, to };
+}
+
+function formatMinor(minor: number | string, currency: string) {
+  const raw = typeof minor === 'string' ? Number(minor) : minor;
+  const num = ((Number.isFinite(raw) ? raw : 0) / 100).toLocaleString('fr-FR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
   return `${num} ${currency}`;
 }
 
@@ -65,6 +83,7 @@ export function RhPawaPaySettings({
 }: {
   onSettingsUpdated?: () => void;
 } = {}) {
+  const initialRange = defaultHistoryRange();
   const [settings, setSettings] = useState<PawaPaySettingsDto | null>(null);
   const [webhookUrls, setWebhookUrls] = useState<{ payout: string; payin: string } | null>(null);
   const [balances, setBalances] = useState<PawaPayBalanceDto[] | null>(null);
@@ -87,6 +106,60 @@ export function RhPawaPaySettings({
   const [submittingPayin, setSubmittingPayin] = useState(false);
   const [activePayin, setActivePayin] = useState<PayinRowDto | null>(null);
 
+  // Historique & Synthèse pawaPay
+  const [historyKind, setHistoryKind] = useState<'treasury' | 'deposit' | 'withdrawal'>('treasury');
+  const [historyMode, setHistoryMode] = useState<'all' | 'sandbox' | 'live'>('all');
+  const [historyFrom, setHistoryFrom] = useState(initialRange.from);
+  const [historyTo, setHistoryTo] = useState(initialRange.to);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [ledger, setLedger] = useState<FinancialLedgerSnapshot | null>(null);
+  const [breakdowns, setBreakdowns] = useState<PawaPayWalletBreakdownItem[] | null>(null);
+  const [breakdownError, setBreakdownError] = useState<string | null>(null);
+  const [syncingId, setSyncingId] = useState<string | null>(null);
+  const [statementJob, setStatementJob] = useState<PawaPayStatementResult | null>(null);
+  const [statementBusy, setStatementBusy] = useState(false);
+
+  const loadHistory = useCallback(
+    async (withBreakdowns = false) => {
+      setHistoryLoading(true);
+      try {
+        const params = new URLSearchParams({
+          kind: historyKind,
+          mode: historyMode,
+          ...(historyFrom ? { from: historyFrom } : {}),
+          ...(historyTo ? { to: historyTo } : {}),
+          ...(withBreakdowns ? { breakdowns: '1' } : {}),
+        });
+        const res = await fetch(`/api/redaction/rh/parametres/pawapay/history?${params.toString()}`, {
+          cache: 'no-store',
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.ledger) setLedger(data.ledger as FinancialLedgerSnapshot);
+        if (data.balanceCheck?.ok) {
+          setBalances(data.balanceCheck.balances ?? []);
+          setBalanceError(null);
+        } else if (data.balanceCheck?.error) {
+          setBalanceError((prev) => prev || data.balanceCheck.error);
+        }
+        if (withBreakdowns && data.breakdownCheck) {
+          if (data.breakdownCheck.ok) {
+            setBreakdowns(data.breakdownCheck.wallets ?? []);
+            setBreakdownError(null);
+          } else {
+            setBreakdowns([]);
+            setBreakdownError(data.breakdownCheck.error || 'Synthèse pawaPay indisponible.');
+          }
+        }
+      } catch {
+        // ignore transient network glitch
+      } finally {
+        setHistoryLoading(false);
+      }
+    },
+    [historyKind, historyMode, historyFrom, historyTo],
+  );
+
   const loadSettings = useCallback(async () => {
     setLoading(true);
     try {
@@ -108,6 +181,10 @@ export function RhPawaPaySettings({
   }, [loadSettings]);
 
   useEffect(() => {
+    void loadHistory(false);
+  }, [loadHistory]);
+
+  useEffect(() => {
     if (!activePayin || activePayin.status !== 'pending') return;
     const timer = window.setInterval(async () => {
       try {
@@ -117,13 +194,18 @@ export function RhPawaPaySettings({
         );
         if (!res.ok) return;
         const data = await res.json();
-        if (data.payin) setActivePayin(data.payin);
+        if (data.payin) {
+          setActivePayin(data.payin);
+          if (data.payin.status !== 'pending') {
+            void loadHistory(false);
+          }
+        }
       } catch {
         // ignore transient poll error
       }
     }, 3500);
     return () => window.clearInterval(timer);
-  }, [activePayin]);
+  }, [activePayin, loadHistory]);
 
   async function save(clearFlags?: { clearSandbox?: boolean; clearLive?: boolean }) {
     if (!settings) return;
@@ -161,6 +243,7 @@ export function RhPawaPaySettings({
       setLiveToken('');
       onSettingsUpdated?.();
       setNotice('Paramètres pawaPay enregistrés.');
+      void loadHistory(false);
     } catch {
       setError('Erreur réseau lors de l’enregistrement pawaPay.');
     } finally {
@@ -210,6 +293,7 @@ export function RhPawaPaySettings({
       });
       const data = await res.json();
       if (data.payin) setActivePayin(data.payin);
+      void loadHistory(false);
       if (!res.ok) {
         setError(data.error || 'Échec du dépôt pawaPay.');
         return;
@@ -219,6 +303,82 @@ export function RhPawaPaySettings({
       setError('Erreur réseau pawaPay.');
     } finally {
       setSubmittingPayin(false);
+    }
+  }
+
+  async function syncMovement(entry: FinancialMovementEntry) {
+    setSyncingId(entry.id);
+    setError(null);
+    try {
+      const payload =
+        entry.kind === 'deposit'
+          ? { action: 'sync_deposit', reference: entry.reference }
+          : { action: 'sync_payout', withdrawalId: entry.id.replace(/^withdrawal:/, '') };
+      const res = await fetch('/api/redaction/rh/parametres/pawapay/history', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Synchronisation pawaPay impossible.');
+        return;
+      }
+      setNotice('Statut synchronisé avec pawaPay.');
+      void loadHistory(false);
+    } catch {
+      setError('Erreur réseau lors de la synchronisation.');
+    } finally {
+      setSyncingId(null);
+    }
+  }
+
+  async function requestStatement(currency?: 'USD' | 'CDF') {
+    setStatementBusy(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/redaction/rh/parametres/pawapay/history', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'request_statement',
+          startDate: historyFrom,
+          endDate: historyTo,
+          currency,
+        }),
+      });
+      const data = await res.json();
+      if (data.statement) setStatementJob(data.statement);
+      if (!res.ok) {
+        setError(data.error || 'Impossible de demander le relevé pawaPay.');
+        return;
+      }
+      setNotice('Génération du relevé pawaPay lancée.');
+    } catch {
+      setError('Erreur réseau vers pawaPay.');
+    } finally {
+      setStatementBusy(false);
+    }
+  }
+
+  async function refreshStatement() {
+    if (!statementJob?.statementId) return;
+    setStatementBusy(true);
+    try {
+      const res = await fetch('/api/redaction/rh/parametres/pawapay/history', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'check_statement',
+          statementId: statementJob.statementId,
+        }),
+      });
+      const data = await res.json();
+      if (data.statement) setStatementJob(data.statement);
+    } catch {
+      // ignore transient error
+    } finally {
+      setStatementBusy(false);
     }
   }
 
@@ -273,6 +433,11 @@ export function RhPawaPaySettings({
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
               Prend en charge Vodacom M-Pesa, Airtel Money et Orange Money en RDC (`COD`) en USD et CDF natifs.
+              Portail pawaPay correspondant :{' '}
+              <span className="font-mono font-semibold text-foreground">
+                {settings.mode === 'live' ? 'dashboard.pawapay.io' : 'dashboard.sandbox.pawapay.io'}
+              </span>
+              .
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -590,6 +755,280 @@ export function RhPawaPaySettings({
                     : 'En attente de validation PIN sur le téléphone...'}
               </p>
             </div>
+          </div>
+        )}
+      </div>
+
+      {/* Tableau de bord & Historique pawaPay (Dépôts, Retraits, Synthèse API & Relevé) */}
+      <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
+          <div>
+            <h4 className="text-sm font-bold">Historique & Relevés pawaPay (Dépôts et Retraits)</h4>
+            <p className="text-xs text-muted-foreground">
+              Suivi des encaissements et décaissements pawaPay, vérification API en direct et relevé officiel pawaPay (`COD`).
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void loadHistory(true)}
+              disabled={historyLoading}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-semibold hover:bg-muted disabled:opacity-50"
+            >
+              {historyLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+              Charger synthèse pawaPay
+            </button>
+            <button
+              type="button"
+              onClick={() => void requestStatement()}
+              disabled={statementBusy}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            >
+              {statementBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+              Relevé pawaPay API
+            </button>
+          </div>
+        </div>
+
+        {/* Filtres période & type */}
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-1">
+            <label className="block text-[11px] font-semibold text-muted-foreground">Type d’opération</label>
+            <select
+              value={historyKind}
+              onChange={(e) => setHistoryKind(e.target.value as 'treasury' | 'deposit' | 'withdrawal')}
+              className="h-9 w-full rounded-lg border border-border bg-background px-2.5 text-xs font-medium"
+            >
+              <option value="treasury">Dépôts + Retraits pawaPay</option>
+              <option value="deposit">Dépôts (Payins) uniquement</option>
+              <option value="withdrawal">Retraits (Payouts) uniquement</option>
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label className="block text-[11px] font-semibold text-muted-foreground">Environnement</label>
+            <select
+              value={historyMode}
+              onChange={(e) => setHistoryMode(e.target.value as 'all' | 'sandbox' | 'live')}
+              className="h-9 w-full rounded-lg border border-border bg-background px-2.5 text-xs font-medium"
+            >
+              <option value="all">Tous (Sandbox + Live)</option>
+              <option value="live">Production (Live)</option>
+              <option value="sandbox">Test (Sandbox)</option>
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label className="block text-[11px] font-semibold text-muted-foreground">Du</label>
+            <input
+              type="date"
+              value={historyFrom}
+              onChange={(e) => setHistoryFrom(e.target.value)}
+              className="h-9 w-full rounded-lg border border-border bg-background px-2.5 text-xs"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="block text-[11px] font-semibold text-muted-foreground">Au</label>
+            <input
+              type="date"
+              value={historyTo}
+              onChange={(e) => setHistoryTo(e.target.value)}
+              className="h-9 w-full rounded-lg border border-border bg-background px-2.5 text-xs"
+            />
+          </div>
+        </div>
+
+        {/* Résultat relevé pawaPay API */}
+        {statementJob && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-500/30 bg-sky-500/[0.06] px-4 py-3 text-xs">
+            <div>
+              <p className="font-bold">
+                Relevé pawaPay ({statementJob.status})
+                {statementJob.statementId ? ` · #${statementJob.statementId.slice(0, 8)}` : ''}
+              </p>
+              <p className="text-muted-foreground">{statementJob.message}</p>
+            </div>
+            <div className="flex items-center gap-2">
+              {statementJob.downloadUrl ? (
+                <a
+                  href={statementJob.downloadUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                >
+                  <Download className="h-3.5 w-3.5" /> Télécharger CSV pawaPay <ExternalLink className="h-3 w-3" />
+                </a>
+              ) : statementJob.statementId ? (
+                <button
+                  type="button"
+                  onClick={() => void refreshStatement()}
+                  disabled={statementBusy}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold hover:bg-muted"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" /> Vérifier disponibilité
+                </button>
+              ) : null}
+            </div>
+          </div>
+        )}
+
+        {/* Synthèse /v2/wallet-breakdowns */}
+        {(breakdowns || breakdownError) && (
+          <div className="rounded-xl border border-border bg-muted/20 p-3.5 space-y-2">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              Synthèse officielle pawaPay ({historyFrom} → {historyTo})
+            </p>
+            {breakdownError && <p className="text-xs text-amber-700 dark:text-amber-300">{breakdownError}</p>}
+            {breakdowns && breakdowns.length === 0 && !breakdownError && (
+              <p className="text-xs text-muted-foreground">Aucun mouvement retourné par pawaPay pour cette période.</p>
+            )}
+            {breakdowns && breakdowns.length > 0 && (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {breakdowns.map((b, i) => (
+                  <div key={`${b.country}-${b.currency}-${i}`} className="rounded-lg border border-border bg-card p-3 text-xs space-y-1">
+                    <div className="flex items-center justify-between font-bold">
+                      <span>{b.country} · {b.currency}</span>
+                      <span>Clôture : {b.closingBalance} {b.currency}</span>
+                    </div>
+                    <p className="text-muted-foreground">
+                      Ouverture : {b.openingBalance} · Dépôts : +{b.totalDeposits} · Payouts : -{b.totalPayouts} · Frais : {b.totalFees}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* KPI pawaPay locaux */}
+        {ledger && (
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {(['USD', 'CDF'] as const).map((cur) => {
+              const t = ledger.totalsByCurrency[cur];
+              return (
+                <div key={`pp-in-${cur}`} className="rounded-xl border border-border bg-background p-3">
+                  <p className="text-[11px] font-semibold text-muted-foreground">Dépôts pawaPay ({cur})</p>
+                  <p className="mt-1 text-sm font-bold text-emerald-700 dark:text-emerald-400">
+                    +{formatMinor(t.depositsPaidMinor, cur)}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    {t.depositsCount} op. · En attente : {formatMinor(t.depositsPendingMinor, cur)}
+                  </p>
+                </div>
+              );
+            })}
+            {(['USD', 'CDF'] as const).map((cur) => {
+              const t = ledger.totalsByCurrency[cur];
+              return (
+                <div key={`pp-out-${cur}`} className="rounded-xl border border-border bg-background p-3">
+                  <p className="text-[11px] font-semibold text-muted-foreground">Retraits pawaPay ({cur})</p>
+                  <p className="mt-1 text-sm font-bold text-foreground">
+                    -{formatMinor(t.withdrawalsPaidMinor, cur)}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    {t.withdrawalsCount} op. · En cours : {formatMinor(t.withdrawalsPendingMinor, cur)}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Liste des transactions pawaPay */}
+        {historyLoading && !ledger ? (
+          <div className="flex items-center gap-2 py-4 text-xs text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" /> Chargement de l’historique pawaPay...
+          </div>
+        ) : !ledger || ledger.movements.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+            Aucun dépôt ni retrait pawaPay trouvé sur cette période.
+          </div>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border border-border">
+            <table className="w-full text-xs">
+              <thead className="bg-muted/50 text-left">
+                <tr>
+                  <th className="p-2.5">Type</th>
+                  <th className="p-2.5">Référence / Tiers</th>
+                  <th className="p-2.5">Opérateur</th>
+                  <th className="p-2.5">Montant</th>
+                  <th className="p-2.5">Statut</th>
+                  <th className="p-2.5">Date</th>
+                  <th className="p-2.5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ledger.movements.map((m) => (
+                  <tr key={m.id} className="border-t border-border">
+                    <td className="p-2.5">
+                      <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        m.kind === 'deposit'
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                      }`}>
+                        {m.kind === 'deposit' ? (
+                          <ArrowDownLeft className="h-3 w-3" />
+                        ) : (
+                          <ArrowUpRight className="h-3 w-3" />
+                        )}
+                        {m.kind === 'deposit' ? 'Dépôt' : 'Retrait'}
+                      </span>
+                      {m.gatewayMode && (
+                        <span className="ml-1 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase text-muted-foreground">
+                          {m.gatewayMode}
+                        </span>
+                      )}
+                    </td>
+                    <td className="p-2.5">
+                      <p className="font-mono font-semibold">{m.reference}</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {m.counterparty}{m.accountHint ? ` · ${m.accountHint}` : ''}
+                      </p>
+                    </td>
+                    <td className="p-2.5">{m.channelLabel}</td>
+                    <td className="p-2.5 font-bold whitespace-nowrap">
+                      {m.direction === 'in' ? '+' : '-'}{formatMinor(m.amountMinor, m.currency)}
+                    </td>
+                    <td className="p-2.5">
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        m.statusBucket === 'settled'
+                          ? 'bg-emerald-600 text-white'
+                          : m.statusBucket === 'failed'
+                            ? 'bg-red-600 text-white'
+                            : 'bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                      }`}>
+                        {m.statusBucket === 'settled' ? 'Confirmé' : m.statusBucket === 'failed' ? 'Échoué' : 'En cours'}
+                      </span>
+                      {m.note && m.statusBucket === 'failed' && (
+                        <p className="mt-0.5 max-w-[180px] truncate text-[10px] text-red-600" title={m.note}>
+                          {m.note}
+                        </p>
+                      )}
+                    </td>
+                    <td className="p-2.5 text-muted-foreground whitespace-nowrap">
+                      {new Date(m.occurredAt).toLocaleString('fr-FR')}
+                    </td>
+                    <td className="p-2.5 text-right">
+                      {m.canSyncGateway ? (
+                        <button
+                          type="button"
+                          onClick={() => void syncMovement(m)}
+                          disabled={syncingId === m.id}
+                          className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-[11px] font-semibold hover:bg-muted disabled:opacity-50"
+                        >
+                          {syncingId === m.id ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <RefreshCw className="h-3 w-3" />
+                          )}
+                          Sync
+                        </button>
+                      ) : (
+                        <span className="text-[10px] text-muted-foreground">—</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </div>

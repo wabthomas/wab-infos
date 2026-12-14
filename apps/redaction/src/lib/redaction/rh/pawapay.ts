@@ -395,3 +395,174 @@ export async function fetchPawaPayWalletBalances(
 
   return { ok: true, balances };
 }
+
+export interface PawaPayWalletBreakdownItem {
+  country: string;
+  currency: string;
+  openingBalance: string;
+  closingBalance: string;
+  totalDeposits: string;
+  totalPayouts: string;
+  totalRefunds: string;
+  totalFees: string;
+  raw?: Record<string, unknown>;
+}
+
+export interface PawaPayStatementResult {
+  ok: boolean;
+  statementId: string | null;
+  status: string;
+  downloadUrl: string | null;
+  createdAt: string | null;
+  message: string;
+}
+
+function pickString(obj: Record<string, unknown>, keys: string[], fallback = '0.00'): string {
+  for (const key of keys) {
+    const val = obj[key];
+    if (typeof val === 'string' && val.trim()) return val.trim();
+    if (typeof val === 'number' && Number.isFinite(val)) return String(val);
+  }
+  return fallback;
+}
+
+/**
+ * Récupère la synthèse comptable officielle d'un portefeuille pawaPay (`GET /v2/wallet-breakdowns`).
+ */
+export async function fetchPawaPayWalletBreakdowns(
+  creds: PawaPayCredentials,
+  input: { startDate: string; endDate: string; country?: string },
+): Promise<{ ok: boolean; startDate: string; endDate: string; wallets: PawaPayWalletBreakdownItem[]; error?: string }> {
+  const params = new URLSearchParams({
+    startDate: input.startDate,
+    endDate: input.endDate,
+  });
+  if (input.country) params.set('country', input.country);
+
+  const res = await requestPawaPay(creds, 'GET', `/v2/wallet-breakdowns?${params.toString()}`);
+  if (!res.ok || !res.json) {
+    const errMsg = res.json
+      ? extractFailureMessage(res.json, `HTTP ${res.httpStatus}`, creds.mode)
+      : (res.error || `HTTP ${res.httpStatus}`);
+    return {
+      ok: false,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      wallets: [],
+      error: errMsg,
+    };
+  }
+
+  const rawList = Array.isArray(res.json.wallets)
+    ? res.json.wallets
+    : Array.isArray(res.json.breakdowns)
+      ? res.json.breakdowns
+      : Array.isArray(res.json.data)
+        ? res.json.data
+        : [];
+
+  const wallets: PawaPayWalletBreakdownItem[] = rawList
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+    .map((entry) => ({
+      country: String(entry.country ?? input.country ?? 'COD'),
+      currency: String(entry.currency ?? ''),
+      openingBalance: pickString(entry, ['openingBalance', 'startingBalance', 'openBalance']),
+      closingBalance: pickString(entry, ['closingBalance', 'endingBalance', 'closeBalance']),
+      totalDeposits: pickString(entry, ['totalDeposits', 'deposits', 'depositAmount']),
+      totalPayouts: pickString(entry, ['totalPayouts', 'payouts', 'payoutAmount']),
+      totalRefunds: pickString(entry, ['totalRefunds', 'refunds', 'refundAmount']),
+      totalFees: pickString(entry, ['totalFees', 'fees', 'feeAmount']),
+      raw: entry,
+    }));
+
+  return {
+    ok: true,
+    startDate: String(res.json.startDate ?? input.startDate),
+    endDate: String(res.json.endDate ?? input.endDate),
+    wallets,
+  };
+}
+
+/**
+ * Demande la génération d'un relevé pawaPay officiel (`POST /v2/statements`).
+ */
+export async function requestPawaPayStatement(
+  creds: PawaPayCredentials,
+  input: {
+    startDate: string;
+    endDate: string;
+    country?: string;
+    currency?: 'USD' | 'CDF';
+    callbackUrl?: string;
+  },
+): Promise<PawaPayStatementResult> {
+  const wallet: Record<string, string> = {
+    country: input.country ?? 'COD',
+  };
+  if (input.currency) wallet.currency = input.currency;
+
+  const payload: Record<string, unknown> = {
+    wallet,
+    startDate: input.startDate.includes('T') ? input.startDate : `${input.startDate}T00:00:00Z`,
+    endDate: input.endDate.includes('T') ? input.endDate : `${input.endDate}T23:59:59Z`,
+  };
+  if (input.callbackUrl) payload.callbackUrl = input.callbackUrl;
+
+  const res = await requestPawaPay(creds, 'POST', '/v2/statements', payload);
+  if (!res.ok || !res.json) {
+    const errMsg = res.json
+      ? extractFailureMessage(res.json, `HTTP ${res.httpStatus}`, creds.mode)
+      : (res.error || `HTTP ${res.httpStatus}`);
+    return {
+      ok: false,
+      statementId: null,
+      status: 'FAILED',
+      downloadUrl: null,
+      createdAt: null,
+      message: errMsg,
+    };
+  }
+
+  const data = res.json.data && typeof res.json.data === 'object' ? (res.json.data as Record<string, unknown>) : res.json;
+  return {
+    ok: true,
+    statementId: typeof data.statementId === 'string' ? data.statementId : null,
+    status: String(data.status ?? 'PROCESSING').toUpperCase(),
+    downloadUrl: typeof data.downloadUrl === 'string' ? data.downloadUrl : null,
+    createdAt: typeof data.created === 'string' ? data.created : null,
+    message: 'Demande de relevé pawaPay envoyée.',
+  };
+}
+
+/**
+ * Vérifie l'avancement d'un relevé pawaPay (`GET /v2/statements/{statementId}`).
+ */
+export async function checkPawaPayStatement(
+  creds: PawaPayCredentials,
+  statementId: string,
+): Promise<PawaPayStatementResult> {
+  const res = await requestPawaPay(creds, 'GET', `/v2/statements/${encodeURIComponent(statementId)}`);
+  if (!res.ok || !res.json) {
+    const errMsg = res.json
+      ? extractFailureMessage(res.json, `HTTP ${res.httpStatus}`, creds.mode)
+      : (res.error || `HTTP ${res.httpStatus}`);
+    return {
+      ok: false,
+      statementId,
+      status: 'FAILED',
+      downloadUrl: null,
+      createdAt: null,
+      message: errMsg,
+    };
+  }
+
+  const data = res.json.data && typeof res.json.data === 'object' ? (res.json.data as Record<string, unknown>) : res.json;
+  return {
+    ok: true,
+    statementId: typeof data.statementId === 'string' ? data.statementId : statementId,
+    status: String(data.status ?? 'PROCESSING').toUpperCase(),
+    downloadUrl: typeof data.downloadUrl === 'string' ? data.downloadUrl : null,
+    createdAt: typeof data.created === 'string' ? data.created : null,
+    message: 'Statut du relevé récupéré.',
+  };
+}

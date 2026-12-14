@@ -27,7 +27,15 @@ export default async function AdminStatementsPage({
   return (
     <div className="space-y-5">
       <section className="rounded-2xl border border-border bg-card p-5">
-        <h2 className="font-display text-lg font-bold">Relevés de compte</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-lg font-bold">Relevés de compte</h2>
+          <Link
+            href="/rh/mouvements"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/[0.06] px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary/10"
+          >
+            Mouvements & relevé global
+          </Link>
+        </div>
         {people.length === 0 ? (
           <p className="mt-3 rounded-xl bg-muted/50 p-3 text-sm text-muted-foreground">Aucun collaborateur actif.</p>
         ) : (

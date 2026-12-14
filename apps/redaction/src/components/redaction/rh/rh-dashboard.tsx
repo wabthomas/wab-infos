@@ -88,6 +88,7 @@ export function RhDashboard(props: RhDashboardProps) {
     capabilities.hrManage ? { href: '/rh/conges', label: 'Congés', icon: CalendarDays, badge: Math.max(absencesPending ?? 0, unreadMgmt.absence) } : null,
     capabilities.hrManage && youtubeEnabled ? { href: '/rh/prestations#performances-youtube', label: 'YouTube', icon: TrendingUp, badge: 0 } : null,
     capabilities.financeManage ? { href: '/rh/retraits', label: 'Retraits', icon: ArrowDownUp, badge: Math.max(withdrawalsPending ?? 0, unreadMgmt.retrait) } : null,
+    capabilities.financeRead ? { href: '/rh/mouvements', label: 'Mouvements', icon: FileSpreadsheet, badge: 0 } : null,
     capabilities.financeManage ? { href: '/rh/remunerations', label: 'Rémunérations', icon: WalletCards, badge: 0 } : null,
     capabilities.accessManage ? { href: '/rh/documents', label: 'Documents', icon: FileLock2, badge: 0 } : null,
     capabilities.accessManage ? { href: '/rh/contestations', label: 'Contestations', icon: MessageSquare, badge: Math.max(disputesOpen ?? 0, unreadMgmt.contestation) } : null,

@@ -15,6 +15,7 @@ export const RH_SCREENS: Record<string, RhScreen> = {
   '/rh/remunerations': { eyebrow: 'SUIVI FINANCIER', title: 'Rémunérations' },
   '/rh/paiements-anciens': { eyebrow: 'RECONSTITUTION', title: 'Paiements historiques' },
   '/rh/retraits': { eyebrow: 'SUIVI FINANCIER', title: 'Retraits' },
+  '/rh/mouvements': { eyebrow: 'SUIVI FINANCIER', title: 'Mouvements & Relevés' },
   '/rh/releves': { eyebrow: 'SUIVI FINANCIER', title: 'Relevés de compte' },
   '/rh/documents': { eyebrow: 'ESPACE CONFIDENTIEL', title: 'Documents' },
   '/rh/medias': { eyebrow: 'VISUELS PARTAGÉS', title: 'Bibliothèque des médias' },
