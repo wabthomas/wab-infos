@@ -1,4 +1,7 @@
 import qs from 'qs';
+import { ensureStrapiLoopback } from '@/lib/cms-loopback';
+
+ensureStrapiLoopback();
 
 function getStrapiUrl(): string {
   return process.env.STRAPI_URL || process.env.NEXT_PUBLIC_STRAPI_URL || 'http://localhost:8090';
