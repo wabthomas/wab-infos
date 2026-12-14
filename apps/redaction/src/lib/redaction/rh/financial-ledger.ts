@@ -188,11 +188,11 @@ export async function queryFinancialLedger(query: FinancialLedgerQuery = {}): Pr
                   provider_tx_id, status, provider_status, provider_error, fee_minor::text,
                   created_at, paid_at
            FROM redaction_rh.payin_transactions
-           WHERE ($1 = 'all' OR currency = $1)
-             AND ($2 = 'all' OR provider = $2)
-             AND ($3 = 'all' OR ($3 = 'live' AND gateway_mode = 1) OR ($3 = 'sandbox' AND gateway_mode = 0))
-             AND ($4 = '' OR (COALESCE(paid_at, created_at) AT TIME ZONE 'Africa/Kinshasa')::date >= $4::date)
-             AND ($5 = '' OR (COALESCE(paid_at, created_at) AT TIME ZONE 'Africa/Kinshasa')::date <= $5::date)
+           WHERE ($1::text = 'all' OR currency = $1::text)
+             AND ($2::text = 'all' OR provider = $2::text)
+             AND ($3::text = 'all' OR ($3::text = 'live' AND gateway_mode = 1) OR ($3::text = 'sandbox' AND gateway_mode = 0))
+             AND ($4::text = '' OR (COALESCE(paid_at, created_at) AT TIME ZONE 'Africa/Kinshasa')::date >= NULLIF($4::text, '')::date)
+             AND ($5::text = '' OR (COALESCE(paid_at, created_at) AT TIME ZONE 'Africa/Kinshasa')::date <= NULLIF($5::text, '')::date)
            ORDER BY COALESCE(paid_at, created_at) DESC
            LIMIT 1500`,
           [currency, provider === 'pawapay' || provider === 'maishapay' ? provider : 'all', mode, from, to],
@@ -274,9 +274,9 @@ export async function queryFinancialLedger(query: FinancialLedgerQuery = {}): Pr
            FROM redaction_rh.withdrawals w
            JOIN redaction_rh.collaborators c ON c.id = w.collaborator_id
            LEFT JOIN redaction_rh.payout_methods pm ON pm.id = w.payout_method_id
-           WHERE ($1 = 'all' OR COALESCE(w.disbursed_currency, w.currency) = $1)
-             AND ($2 = '' OR COALESCE(w.payment_date, (COALESCE(w.decided_at, w.created_at) AT TIME ZONE 'Africa/Kinshasa')::date) >= $2::date)
-             AND ($3 = '' OR COALESCE(w.payment_date, (COALESCE(w.decided_at, w.created_at) AT TIME ZONE 'Africa/Kinshasa')::date) <= $3::date)
+           WHERE ($1::text = 'all' OR COALESCE(w.disbursed_currency, w.currency) = $1::text)
+             AND ($2::text = '' OR COALESCE(w.payment_date, (COALESCE(w.decided_at, w.created_at) AT TIME ZONE 'Africa/Kinshasa')::date) >= NULLIF($2::text, '')::date)
+             AND ($3::text = '' OR COALESCE(w.payment_date, (COALESCE(w.decided_at, w.created_at) AT TIME ZONE 'Africa/Kinshasa')::date) <= NULLIF($3::text, '')::date)
            ORDER BY COALESCE(w.payment_date::timestamptz, w.decided_at, w.created_at) DESC
            LIMIT 1500`,
           [currency, from, to],
@@ -352,9 +352,9 @@ export async function queryFinancialLedger(query: FinancialLedgerQuery = {}): Pr
            FROM redaction_rh.remunerations r
            JOIN redaction_rh.collaborators c ON c.id = r.collaborator_id
            WHERE r.status = 'validated'
-             AND ($1 = 'all' OR r.currency = $1)
-             AND ($2 = '' OR COALESCE((r.validated_at AT TIME ZONE 'Africa/Kinshasa')::date, r.period) >= $2::date)
-             AND ($3 = '' OR COALESCE((r.validated_at AT TIME ZONE 'Africa/Kinshasa')::date, r.period) <= $3::date)
+             AND ($1::text = 'all' OR r.currency = $1::text)
+             AND ($2::text = '' OR COALESCE((r.validated_at AT TIME ZONE 'Africa/Kinshasa')::date, r.period) >= NULLIF($2::text, '')::date)
+             AND ($3::text = '' OR COALESCE((r.validated_at AT TIME ZONE 'Africa/Kinshasa')::date, r.period) <= NULLIF($3::text, '')::date)
            ORDER BY COALESCE(r.validated_at, r.created_at) DESC
            LIMIT 1000`,
           [currency, from, to],
@@ -417,9 +417,9 @@ export async function queryFinancialLedger(query: FinancialLedgerQuery = {}): Pr
            FROM redaction_rh.balance_adjustments a
            JOIN redaction_rh.collaborators c ON c.id = a.collaborator_id
            WHERE a.status = 'validated'
-             AND ($1 = 'all' OR a.currency = $1)
-             AND ($2 = '' OR (COALESCE(a.validated_at, a.created_at) AT TIME ZONE 'Africa/Kinshasa')::date >= $2::date)
-             AND ($3 = '' OR (COALESCE(a.validated_at, a.created_at) AT TIME ZONE 'Africa/Kinshasa')::date <= $3::date)
+             AND ($1::text = 'all' OR a.currency = $1::text)
+             AND ($2::text = '' OR (COALESCE(a.validated_at, a.created_at) AT TIME ZONE 'Africa/Kinshasa')::date >= NULLIF($2::text, '')::date)
+             AND ($3::text = '' OR (COALESCE(a.validated_at, a.created_at) AT TIME ZONE 'Africa/Kinshasa')::date <= NULLIF($3::text, '')::date)
            ORDER BY COALESCE(a.validated_at, a.created_at) DESC
            LIMIT 1000`,
           [currency, from, to],

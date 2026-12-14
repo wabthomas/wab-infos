@@ -18,8 +18,11 @@ export async function purgeEphemeralChat(): Promise<{ rooms: number; files: numb
 
   let files = 0;
   if (fileExpiry) {
+    // Respecter chat_messages_check2 ((length(body) > 0) OR (file_bytes IS NOT NULL))
+    // lorsque le message éphémère ne contenait qu'une pièce jointe sans texte.
     const purged = await db().query(`UPDATE redaction_rh.chat_messages
-      SET file_bytes=NULL, file_name=NULL, file_mime=NULL, file_expires_at=NULL
+      SET body = CASE WHEN length(trim(body)) > 0 THEN body ELSE 'Pièce jointe éphémère expirée' END,
+          file_bytes=NULL, file_name=NULL, file_mime=NULL, file_expires_at=NULL
       WHERE file_expires_at IS NOT NULL AND file_expires_at<=now()`);
     files = purged.rowCount ?? 0;
   }
