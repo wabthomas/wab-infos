@@ -252,7 +252,7 @@ async function createAndStartPawaPayPayin(input: CreatePayinInput): Promise<Crea
          id, reference, provider, gateway_mode, source, channel, operator,
          currency, amount_minor, phone, customer_name, customer_email, motif,
          provider_tx_id, status, created_by
-       ) VALUES ($1, $2, 'pawapay', $3, $4, 'MOBILEMONEY', $5, $6, $7, $8, $9, $10, $11, $1, 'pending', $12)`,
+       ) VALUES ($1::uuid, $2::varchar, 'pawapay', $3::smallint, $4::varchar, 'MOBILEMONEY', $5::varchar, $6::varchar, $7::bigint, $8::varchar, $9::varchar, $10::varchar, $11::varchar, $13::varchar, 'pending', $12::varchar)`,
       [
         id,
         reference,
@@ -266,6 +266,7 @@ async function createAndStartPawaPayPayin(input: CreatePayinInput): Promise<Crea
         customerEmail,
         motif,
         cleanText(input.actorEmail, 180, input.source === 'soutenir' ? 'reader' : 'admin'),
+        id,
       ],
     );
   });
@@ -667,7 +668,7 @@ export async function processPawaPayPayinWebhook(
   const row = await withRhClient(async (client) => {
     const res = await client.query<PayinRow>(
       `SELECT * FROM redaction_rh.payin_transactions
-       WHERE provider = 'pawapay' AND (provider_tx_id = $1 OR id::text = $1)
+       WHERE provider = 'pawapay' AND (provider_tx_id = $1::varchar OR id::text = $1::text)
        LIMIT 1`,
       [depositId],
     );

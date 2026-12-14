@@ -203,6 +203,31 @@ test('Migration SQL rh-pawapay-payments.sql : sélection pawaPay & schéma valid
   );
   const payins = await mem.query(`SELECT provider, reference FROM redaction_rh.payin_transactions`);
   assert.equal(payins.rows[0].provider, 'pawapay');
+
+  // Reproduit exactement INSERT + UPDATE de createAndStartPawaPayPayin (évite tout 42P08 sur $1 uuid/varchar)
+  const ppDepId = '44444444-4444-4444-4444-444444444444';
+  await mem.query(
+    `INSERT INTO redaction_rh.payin_transactions (
+       id, reference, provider, gateway_mode, source, channel, operator,
+       currency, amount_minor, phone, customer_name, customer_email, motif,
+       provider_tx_id, status, created_by
+     ) VALUES ($1::uuid, $2::varchar, 'pawapay', $3::smallint, $4::varchar, 'MOBILEMONEY', $5::varchar, $6::varchar, $7::bigint, $8::varchar, $9::varchar, $10::varchar, $11::varchar, $13::varchar, 'pending', $12::varchar)`,
+    [ppDepId, 'WAB-PP-E2E01', 0, 'admin_rh', 'airtel', 'USD', 200, '243991234567', 'Admin', 'admin@wab-infos.com', 'Collect Wab infos', 'admin@wab-infos.com', ppDepId],
+  );
+  const ppUpdated = await mem.query(
+    `UPDATE redaction_rh.payin_transactions
+     SET provider_tx_id = COALESCE($2::varchar, provider_tx_id),
+         status = $3::varchar,
+         provider_status = $4::varchar,
+         provider_error = $5::varchar,
+         paid_at = CASE WHEN $3::varchar = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
+         updated_at = now()
+     WHERE id = $1
+     RETURNING *`,
+    [ppDepId, ppDepId, 'paid', 'COMPLETED', null],
+  );
+  assert.equal(ppUpdated.rows[0].status, 'paid');
+  assert.equal(ppUpdated.rows[0].provider_tx_id, ppDepId);
 });
 
 test('pawaPay 401 AUTHENTICATION_ERROR : message explicite Live vs Sandbox et nettoyage Bearer', async () => {
