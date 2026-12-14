@@ -2,7 +2,10 @@ import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { unstable_cache } from 'next/cache';
 import qs from 'qs';
+import { ensureStrapiLoopback } from '@/lib/redaction/cms-loopback';
 import { getStrapiUrl, REDACTION_COOKIE } from '@/lib/redaction/config';
+
+ensureStrapiLoopback();
 import type {
   ArticleEditorPayload,
   ArticleListSort,

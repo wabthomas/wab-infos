@@ -36,18 +36,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Google OAuth non configuré' }, { status: 503 });
   }
 
-  const exchanged = await exchangeGoogleAuthorizationCode({
-    code,
-    clientId,
-    clientSecret,
-    redirectUri: 'postmessage',
-  });
-
-  if ('error' in exchanged) {
-    return NextResponse.json({ error: exchanged.error }, { status: 401 });
-  }
-
   try {
+    const exchanged = await exchangeGoogleAuthorizationCode({
+      code,
+      clientId,
+      clientSecret,
+      redirectUri: 'postmessage',
+    });
+
+    if ('error' in exchanged) {
+      return NextResponse.json({ error: exchanged.error }, { status: 401 });
+    }
+
     const remember = body.remember !== false;
     const { user } = await createRedactionGoogleSession(request, exchanged.access_token, remember);
     return NextResponse.json({ user });
