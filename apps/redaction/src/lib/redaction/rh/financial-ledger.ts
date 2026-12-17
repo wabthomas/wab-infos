@@ -259,8 +259,8 @@ export async function queryFinancialLedger(query: FinancialLedgerQuery = {}): Pr
           provider_status: string | null;
           provider_error: string | null;
           payment_reference: string | null;
-          payment_date: Date | string | null;
-          decided_at: Date | string | null;
+          payment_date_ymd: string | null;
+          updated_at: Date | string | null;
           decision_note: string | null;
           auto_disbursed: boolean | null;
           created_at: Date | string;
@@ -270,14 +270,14 @@ export async function queryFinancialLedger(query: FinancialLedgerQuery = {}): Pr
                   w.disbursed_currency, w.disbursed_amount_minor::text, w.fx_rate_used::text,
                   w.method, w.payout_label, pm.provider AS pm_provider, pm.account_number AS pm_account,
                   w.status, w.payout_provider, w.provider_payout_id, w.provider_status, w.provider_error,
-                  w.payment_reference, w.payment_date, w.decided_at, w.decision_note, w.auto_disbursed, w.created_at
+                  w.payment_reference, to_char(w.payment_date, 'YYYY-MM-DD') AS payment_date_ymd, w.updated_at, w.decision_note, w.auto_disbursed, w.created_at
            FROM redaction_rh.withdrawals w
            JOIN redaction_rh.collaborators c ON c.id = w.collaborator_id
            LEFT JOIN redaction_rh.payout_methods pm ON pm.id = w.payout_method_id
            WHERE ($1::text = 'all' OR COALESCE(w.disbursed_currency, w.currency) = $1::text)
-             AND ($2::text = '' OR COALESCE(w.payment_date, (COALESCE(w.decided_at, w.created_at) AT TIME ZONE 'Africa/Kinshasa')::date) >= NULLIF($2::text, '')::date)
-             AND ($3::text = '' OR COALESCE(w.payment_date, (COALESCE(w.decided_at, w.created_at) AT TIME ZONE 'Africa/Kinshasa')::date) <= NULLIF($3::text, '')::date)
-           ORDER BY COALESCE(w.payment_date::timestamptz, w.decided_at, w.created_at) DESC
+             AND ($2::text = '' OR COALESCE(w.payment_date::date, (COALESCE(w.updated_at, w.created_at) AT TIME ZONE 'Africa/Kinshasa')::date) >= NULLIF($2::text, '')::date)
+             AND ($3::text = '' OR COALESCE(w.payment_date::date, (COALESCE(w.updated_at, w.created_at) AT TIME ZONE 'Africa/Kinshasa')::date) <= NULLIF($3::text, '')::date)
+           ORDER BY COALESCE(w.payment_date::timestamptz, w.updated_at, w.created_at) DESC
            LIMIT 1500`,
           [currency, from, to],
         );
@@ -290,10 +290,12 @@ export async function queryFinancialLedger(query: FinancialLedgerQuery = {}): Pr
 
           const effectiveCurrency = r.disbursed_currency ?? r.currency;
           const effectiveMinor = r.disbursed_amount_minor ?? r.amount_minor;
-          const occurred = new Date(r.payment_date ? `${String(r.payment_date).slice(0, 10)}T12:00:00Z` : (r.decided_at ?? r.created_at));
-          const dateYmd = r.payment_date
-            ? String(r.payment_date).slice(0, 10)
-            : new Date(r.decided_at ?? r.created_at).toLocaleDateString('en-CA', { timeZone: 'Africa/Kinshasa' });
+          const updatedOrCreated = new Date(r.updated_at ?? r.created_at);
+          const updatedYmd = updatedOrCreated.toLocaleDateString('en-CA', { timeZone: 'Africa/Kinshasa' });
+          const dateYmd = r.payment_date_ymd || updatedYmd;
+          const occurred = r.payment_date_ymd && r.payment_date_ymd !== updatedYmd
+            ? new Date(`${r.payment_date_ymd}T12:00:00Z`)
+            : updatedOrCreated;
           const bucket = withdrawalBucket(r.status);
           const ref = r.payment_reference?.trim() || `#${r.id.slice(0, 8).toUpperCase()}`;
           const converted = Boolean(r.disbursed_currency && r.disbursed_currency !== r.currency);

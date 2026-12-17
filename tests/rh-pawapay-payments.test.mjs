@@ -255,3 +255,45 @@ test('pawaPay 401 AUTHENTICATION_ERROR : message explicite Live vs Sandbox et ne
     globalThis.fetch = originalFetch;
   }
 });
+
+test('Grand livre withdrawals : requête SQL valide sur le schéma réel (updated_at, payment_date_ymd)', async () => {
+  const { PGlite } = await import('@electric-sql/pglite');
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const db = new PGlite();
+  try {
+    await db.exec(readFileSync(resolve('docs/sql/rh-initial.sql'), 'utf8'));
+    await db.exec(readFileSync(resolve('docs/sql/rh-account-links.sql'), 'utf8'));
+    await db.exec(readFileSync(resolve('docs/sql/rh-roles.sql'), 'utf8'));
+    await db.exec(readFileSync(resolve('docs/sql/rh-remunerations.sql'), 'utf8'));
+    await db.exec(readFileSync(resolve('docs/sql/rh-retraits.sql'), 'utf8'));
+    await db.exec(readFileSync(resolve('docs/sql/rh-payouts-attendance.sql'), 'utf8'));
+    await db.exec(readFileSync(resolve('docs/sql/rh-notifications.sql'), 'utf8'));
+    await db.exec(readFileSync(resolve('docs/sql/rh-saspay-payouts.sql'), 'utf8'));
+    await db.exec(readFileSync(resolve('docs/sql/rh-maishapay-payments.sql'), 'utf8'));
+    await db.exec(readFileSync(resolve('docs/sql/rh-pawapay-payments.sql'), 'utf8'));
+    const ledgerSrc = readFileSync(resolve('apps/redaction/src/lib/redaction/rh/financial-ledger.ts'), 'utf8');
+    const sqlMatch = ledgerSrc.match(/`SELECT w\.id::text[\s\S]*?LIMIT 1500`/);
+    assert.ok(sqlMatch, 'requête withdrawals présente dans financial-ledger.ts');
+    assert.doesNotMatch(ledgerSrc, /w\.decided_at/, 'w.decided_at ne doit pas être interrogé');
+
+    const collabId = '11111111-1111-4111-8111-111111111111';
+    const wId = '22222222-2222-4222-8222-222222222222';
+    await db.query(
+      `INSERT INTO redaction_rh.collaborators (id,first_name,last_name,job_title,team,contract_status) VALUES ($1,'Thomas','Zawadi','Journaliste','Rédaction','Salarié')`,
+      [collabId],
+    );
+    await db.query(
+      `INSERT INTO redaction_rh.withdrawals (id,collaborator_id,idempotency_key,requester_email,currency,amount_minor,method,status,payment_date,payment_reference,payout_provider,provider_status,disbursed_currency,disbursed_amount_minor)
+       VALUES ($1,$2,'33333333-3333-4333-8333-333333333333','t@wab.cd','USD',200,'mobile_money','paid','2026-12-17','RH-DA9AF253','pawapay','COMPLETED','USD',200)`,
+      [wId, collabId],
+    );
+    const sql = sqlMatch[0].slice(1, -1);
+    const res = await db.query(sql, ['all', '2026-12-01', '2026-12-31']);
+    assert.equal(res.rows.length, 1);
+    assert.equal(res.rows[0].payment_date_ymd, '2026-12-17');
+    assert.equal(res.rows[0].payout_provider, 'pawapay');
+  } finally {
+    await db.close();
+  }
+});
