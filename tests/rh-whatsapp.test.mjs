@@ -15,9 +15,9 @@ const { validateWhatsAppSettings, whatsAppMessagePayload } = await import('../ap
 
 const settings = { phoneNumberId: '123456789', graphVersion: 'v23.0', templateLanguage: 'fr' };
 
-test('les six événements demandés existent avec un libellé et une catégorie', () => {
-  assert.deepEqual([...WHATSAPP_EVENTS], ['paiement', 'rapport_disponible', 'retrait_reussi', 'retrait_echoue', 'retrait_annule', 'nouveau_message']);
-  assert.deepEqual(WHATSAPP_EVENT_INFO.map((info) => info.category), ['paiements', 'documents', 'paiements', 'paiements', 'paiements', 'chat']);
+test('les événements demandés existent avec un libellé et une catégorie', () => {
+  assert.deepEqual([...WHATSAPP_EVENTS], ['paiement', 'prestation_validee', 'rapport_disponible', 'retrait_reussi', 'retrait_echoue', 'retrait_annule', 'nouveau_message']);
+  assert.deepEqual(WHATSAPP_EVENT_INFO.map((info) => info.category), ['paiements', 'prestations', 'documents', 'paiements', 'paiements', 'paiements', 'chat']);
 });
 
 test('un numéro international est normalisé, jamais inventé', () => {
@@ -62,6 +62,7 @@ test('chaque événement a un modèle Meta nommé et un écran cible', () => {
     assert.ok(WHATSAPP_TEMPLATES.some((template) => template.key === content.key));
   }
   assert.equal(whatsAppCategory('nouveau_message'), 'chat');
+  assert.equal(whatsAppCategory('prestation_validee'), 'prestations');
   assert.equal(whatsAppCategory('rapport_disponible'), 'documents');
   assert.equal(whatsAppCategory('retrait_echoue'), 'paiements');
 });
@@ -73,6 +74,8 @@ test('chaque notification de retrait garde son issue', () => {
   assert.equal(whatsAppEventForNotification('retrait_annule'), 'retrait_annule');
   assert.equal(whatsAppEventForNotification('remuneration'), 'paiement');
   assert.equal(whatsAppEventForNotification('historical'), 'paiement');
+  assert.equal(whatsAppEventForNotification('prestation_approved'), 'prestation_validee');
+  assert.equal(whatsAppEventForNotification('prestation_rejected'), null);
   assert.equal(whatsAppEventForNotification('document_available'), 'rapport_disponible');
   assert.equal(whatsAppEventForNotification('absence'), null);
 });

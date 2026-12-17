@@ -5,7 +5,7 @@ BEGIN;
 
 CREATE TABLE IF NOT EXISTS redaction_rh.whatsapp_event_settings (
   collaborator_id uuid NOT NULL REFERENCES redaction_rh.collaborators(id) ON DELETE CASCADE,
-  event_type varchar(32) NOT NULL CHECK (event_type IN ('paiement','rapport_disponible','retrait_reussi','retrait_echoue','retrait_annule','nouveau_message')),
+  event_type varchar(32) NOT NULL CHECK (event_type IN ('paiement','prestation_validee','rapport_disponible','retrait_reussi','retrait_echoue','retrait_annule','nouveau_message')),
   enabled boolean NOT NULL,
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (collaborator_id,event_type)
@@ -26,9 +26,9 @@ CREATE TABLE IF NOT EXISTS redaction_rh.whatsapp_consents (
 CREATE TABLE IF NOT EXISTS redaction_rh.whatsapp_outbox (
   id uuid PRIMARY KEY,
   collaborator_id uuid NOT NULL REFERENCES redaction_rh.collaborators(id) ON DELETE CASCADE,
-  event_type varchar(32) NOT NULL CHECK (event_type IN ('paiement','rapport_disponible','retrait_reussi','retrait_echoue','retrait_annule','nouveau_message')),
+  event_type varchar(32) NOT NULL CHECK (event_type IN ('paiement','prestation_validee','rapport_disponible','retrait_reussi','retrait_echoue','retrait_annule','nouveau_message')),
   source_id uuid NOT NULL,
-  source_kind varchar(24) NOT NULL DEFAULT '' CHECK (source_kind IN ('','remuneration','withdrawal','historical','document','chat')),
+  source_kind varchar(24) NOT NULL DEFAULT '' CHECK (source_kind IN ('','remuneration','withdrawal','historical','document','prestation','chat')),
   source_version integer NOT NULL DEFAULT 1 CHECK (source_version > 0),
   include_amount boolean NOT NULL DEFAULT false,
   template_key varchar(64) NOT NULL DEFAULT '',
@@ -59,5 +59,11 @@ CREATE TABLE IF NOT EXISTS redaction_rh.whatsapp_settings (
 );
 INSERT INTO redaction_rh.whatsapp_settings (id) VALUES (true) ON CONFLICT (id) DO NOTHING;
 ALTER TABLE redaction_rh.whatsapp_settings DROP COLUMN IF EXISTS provider;
+ALTER TABLE redaction_rh.whatsapp_event_settings DROP CONSTRAINT IF EXISTS whatsapp_event_settings_event_type_check;
+ALTER TABLE redaction_rh.whatsapp_event_settings ADD CONSTRAINT whatsapp_event_settings_event_type_check CHECK (event_type IN ('paiement','prestation_validee','rapport_disponible','retrait_reussi','retrait_echoue','retrait_annule','nouveau_message'));
+ALTER TABLE redaction_rh.whatsapp_outbox DROP CONSTRAINT IF EXISTS whatsapp_outbox_event_type_check;
+ALTER TABLE redaction_rh.whatsapp_outbox ADD CONSTRAINT whatsapp_outbox_event_type_check CHECK (event_type IN ('paiement','prestation_validee','rapport_disponible','retrait_reussi','retrait_echoue','retrait_annule','nouveau_message'));
+ALTER TABLE redaction_rh.whatsapp_outbox DROP CONSTRAINT IF EXISTS whatsapp_outbox_source_kind_check;
+ALTER TABLE redaction_rh.whatsapp_outbox ADD CONSTRAINT whatsapp_outbox_source_kind_check CHECK (source_kind IN ('','remuneration','withdrawal','historical','document','prestation','chat'));
 
 COMMIT;

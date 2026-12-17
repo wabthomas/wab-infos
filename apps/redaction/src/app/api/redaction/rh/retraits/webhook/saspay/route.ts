@@ -24,6 +24,15 @@ export async function POST(request: Request) {
     const signature = request.headers.get('x-webhook-signature');
     const timestamp = request.headers.get('x-webhook-timestamp');
     const result = await processSasPayWebhook(rawBody, signature, timestamp);
+    if (result.statusCode >= 400 || (result.body && 'ignored' in result.body)) {
+      console.info('[saspay-webhook]', {
+        status: result.statusCode,
+        hasSig: Boolean(signature),
+        hasTs: Boolean(timestamp),
+        bodyLen: rawBody.length,
+        result: result.body,
+      });
+    }
     return json(result.body, result.statusCode);
   } catch (error) {
     return handleError(error);

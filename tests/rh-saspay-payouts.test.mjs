@@ -71,9 +71,13 @@ test('SasPay : vérification HMAC-SHA256 et fenêtre anti-rejeu des webhooks', (
   assert.equal(isNonFinancialSasPayPing(''), true);
   assert.equal(isNonFinancialSasPayPing('{}'), true);
   assert.equal(isNonFinancialSasPayPing('{"event":"webhook.test"}'), true);
+  assert.equal(isNonFinancialSasPayPing('{"event":"webhook.test","data":{"id":"evt_1"}}'), true);
+  assert.equal(isNonFinancialSasPayPing('{"event":"endpoint.verify"}'), true);
+  assert.equal(isNonFinancialSasPayPing('{"test":true}'), true);
   assert.equal(isNonFinancialSasPayPing('{"event":"ping"}'), true);
   assert.equal(isNonFinancialSasPayPing(body), false);
   assert.equal(isNonFinancialSasPayPing('{"payout_id":"po_1"}'), false);
+  assert.equal(isNonFinancialSasPayPing('{"data":{"id":"po_1"}}'), false);
   assert.equal(isNonFinancialSasPayPing('{bad-json'), false);
 });
 

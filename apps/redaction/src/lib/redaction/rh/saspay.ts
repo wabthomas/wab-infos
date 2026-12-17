@@ -219,15 +219,7 @@ export function isNonFinancialSasPayPing(rawBody: string): boolean {
   const data = obj.data && typeof obj.data === 'object' && !Array.isArray(obj.data)
     ? (obj.data as Record<string, unknown>)
     : obj;
-  if (
-    data.payout_id !== undefined ||
-    data.settlement_id !== undefined ||
-    data.transaction_id !== undefined ||
-    data.id !== undefined
-  ) {
-    return false;
-  }
-  const event = String(obj.event ?? obj.type ?? '').trim().toLowerCase();
+  const event = String(obj.event ?? obj.type ?? obj.action ?? '').trim().toLowerCase();
   if (
     event.startsWith('settlement.') ||
     event.startsWith('transaction.') ||
@@ -237,7 +229,33 @@ export function isNonFinancialSasPayPing(rawBody: string): boolean {
   ) {
     return false;
   }
-  return event === '' || event === 'ping' || event === 'test' || event === 'webhook.test' || event === 'webhook.verify';
+  const isExplicitTestEvent =
+    event === '' ||
+    event === 'ping' ||
+    event === 'test' ||
+    event === 'verify' ||
+    event === 'verification' ||
+    event === 'health' ||
+    event === 'healthcheck' ||
+    event.startsWith('webhook.') ||
+    event.startsWith('endpoint.') ||
+    event.endsWith('.test') ||
+    event.endsWith('.ping') ||
+    event.endsWith('.verify') ||
+    obj.test === true;
+  if (isExplicitTestEvent) {
+    // Accepter même si un identifiant de test (ex. data.id ou event id) est présent,
+    // dès lors qu'aucun payout_id / settlement_id / transaction_id financier réel n'est fourni.
+    if (
+      data.payout_id === undefined &&
+      data.settlement_id === undefined &&
+      data.transaction_id === undefined &&
+      (event !== '' || data.id === undefined)
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function extractObject(payload: unknown): Record<string, unknown> {

@@ -34,11 +34,13 @@ function queueWhatsAppForType(collaboratorId: string, type: import('./notificati
     : type === 'retrait_echoue' ? 'retrait_echoue' as const
     : type === 'retrait_annule' ? 'retrait_annule' as const
     : type === 'remuneration' || type === 'historical' ? 'paiement' as const
+    : type === 'prestation_approved' ? 'prestation_validee' as const
     : type === 'document_available' ? 'rapport_disponible' as const
     : null;
   if (!event) return;
   const kind = type === 'remuneration' ? 'remuneration' as const
     : type === 'historical' ? 'historical' as const
+    : type === 'prestation_approved' ? 'prestation' as const
     : type === 'document_available' ? 'document' as const
     : 'withdrawal' as const;
   void import('./whatsapp-outbox')

@@ -130,7 +130,7 @@ export async function whatsAppGate(collaboratorId: string, event: WhatsAppEvent)
 
 export interface WhatsAppSource {
   id: string;
-  kind: 'remuneration' | 'withdrawal' | 'historical' | 'document' | 'chat';
+  kind: 'remuneration' | 'withdrawal' | 'historical' | 'document' | 'prestation' | 'chat';
   version: number;
   amount: string | null;
   currency: string | null;

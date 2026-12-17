@@ -1,9 +1,10 @@
 export type WhatsAppProvider = 'meta' | 'twilio';
 
-export type WhatsAppCategory = 'paiements' | 'documents' | 'chat';
+export type WhatsAppCategory = 'paiements' | 'prestations' | 'documents' | 'chat';
 
 export type WhatsAppEvent =
   | 'paiement'
+  | 'prestation_validee'
   | 'rapport_disponible'
   | 'retrait_reussi'
   | 'retrait_echoue'
@@ -12,6 +13,7 @@ export type WhatsAppEvent =
 
 export const WHATSAPP_EVENTS: readonly WhatsAppEvent[] = [
   'paiement',
+  'prestation_validee',
   'rapport_disponible',
   'retrait_reussi',
   'retrait_echoue',
@@ -28,6 +30,7 @@ export interface WhatsAppEventInfo {
 
 export const WHATSAPP_EVENT_INFO: readonly WhatsAppEventInfo[] = [
   { key: 'paiement', label: 'Paiement', text: 'Rémunération validée ou paiement historique enregistré', category: 'paiements' },
+  { key: 'prestation_validee', label: 'Prestation validée', text: 'Journée de prestation validée par le service RH', category: 'prestations' },
   { key: 'rapport_disponible', label: 'Rapport disponible', text: 'Rapport d’activité validé et remis', category: 'documents' },
   { key: 'retrait_reussi', label: 'Retrait réussi', text: 'Retrait payé par le service RH', category: 'paiements' },
   { key: 'retrait_echoue', label: 'Retrait non abouti', text: 'Retrait refusé par le service RH', category: 'paiements' },
@@ -62,6 +65,7 @@ function template(event: WhatsAppEvent, body: string, hasAmount = false): WhatsA
 export const WHATSAPP_TEMPLATES: readonly WhatsAppTemplate[] = [
   template('paiement', 'Bonjour {{1}}, votre paiement a été enregistré. Consultez le détail dans votre espace RH.'),
   template('paiement', 'Bonjour {{1}}, un paiement de {{2}} {{3}} a été enregistré. Consultez le détail dans votre espace RH.', true),
+  template('prestation_validee', 'Bonjour {{1}}, votre prestation a été validée par le service RH. Consultez le détail dans votre espace RH.'),
   template('rapport_disponible', 'Bonjour {{1}}, votre rapport d’activité est disponible. Consultez-le dans votre espace RH.'),
   template('retrait_reussi', 'Bonjour {{1}}, votre retrait a été payé par le service RH. Consultez le détail dans votre espace RH.'),
   template('retrait_reussi', 'Bonjour {{1}}, votre retrait de {{2}} {{3}} a été payé. Consultez le détail dans votre espace RH.', true),
@@ -220,6 +224,8 @@ export function whatsAppEventUrl(event: WhatsAppEvent): string {
     case 'retrait_echoue':
     case 'retrait_annule':
       return '/mon-rh/remunerations';
+    case 'prestation_validee':
+      return '/mon-rh/prestations';
     case 'rapport_disponible':
       return '/mon-rh/notifications';
     case 'nouveau_message':
@@ -240,6 +246,8 @@ export function whatsAppEventForNotification(type: string): WhatsAppEvent | null
     case 'remuneration':
     case 'historical':
       return 'paiement';
+    case 'prestation_approved':
+      return 'prestation_validee';
     case 'document_available':
       return 'rapport_disponible';
     case 'retrait_reussi':
