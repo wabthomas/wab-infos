@@ -8,6 +8,10 @@ import { RhVoiceAdminTest } from '@/components/redaction/rh/rh-voice-admin-test'
 import { RhEmailSettings } from '@/components/redaction/rh/rh-email-settings';
 import { RhWhatsAppSettings } from '@/components/redaction/rh/rh-whatsapp-settings';
 import { RhPaymentsHub } from '@/components/redaction/rh/rh-payments-hub';
+import { RhPawaPaySettings } from '@/components/redaction/rh/rh-pawapay-settings';
+import { RhMaishaPaySettings } from '@/components/redaction/rh/rh-maishapay-settings';
+import { RhSasPaySettings } from '@/components/redaction/rh/rh-saspay-settings';
+import { FinancialMovementsHub } from '@/components/redaction/rh/financial-movements-hub';
 import { SignatoriesSettings } from '@/components/redaction/rh/signatories-settings';
 import { RhSettingsTabs } from '@/components/redaction/rh/rh-settings-tabs';
 import { getRhCapabilities } from '@/lib/redaction/rh/authorization';
@@ -36,7 +40,19 @@ export default async function RhSettingsPage() {
       { id: 'organisation', label: 'Entreprise & documents', description: 'Coordonnées, logo, sceaux, signatures et mentions officielles.', icon: 'building', content: <OrganizationSettings /> },
       { id: 'email', label: 'E-mails RH', description: 'Serveur SMTP N0C dédié aux notifications push + e-mail.', icon: 'mail', content: <RhEmailSettings /> },
       { id: 'whatsapp', label: 'WhatsApp', description: 'Compte WhatsApp Business, modèles approuvés et montants.', icon: 'whatsapp', content: <RhWhatsAppSettings /> },
-      { id: 'saspay', label: 'Paiements Mobile Money', description: 'Onglets pawaPay, MaishaPay et SasPay : activations, Payin /soutenir et Payouts RH.', icon: 'saspay', content: <RhPaymentsHub /> },
+      {
+        id: 'mobile-money',
+        label: 'Mobile Money',
+        description: 'Routage, pawaPay, MaishaPay, SasPay et mouvements financiers.',
+        icon: 'mobile_money',
+        children: [
+          { id: 'mobile-money-routing', label: 'Routage & passerelles', description: 'Passerelle active pour les retraits RH et encaissements /soutenir.', icon: 'routing', content: <RhPaymentsHub /> },
+          { id: 'mobile-money-pawapay', label: 'pawaPay', description: 'API v2 Vodacom M-Pesa, Airtel Money et Orange Money RDC.', icon: 'pawapay', content: <RhPawaPaySettings /> },
+          { id: 'mobile-money-maishapay', label: 'MaishaPay', description: 'Payout B2C, Payin Mobile Money et carte Visa/Mastercard.', icon: 'maishapay', content: <RhMaishaPaySettings /> },
+          { id: 'mobile-money-saspay', label: 'SasPay', description: 'Passerelle CDF, règles automatiques et enveloppes Pro-Rata.', icon: 'saspay', content: <RhSasPaySettings /> },
+          { id: 'mobile-money-ledger', label: 'Mouvements & relevés', description: 'Historique unifié dépôts, retraits, trésorerie et exports PDF/CSV.', icon: 'ledger', content: <FinancialMovementsHub canManage defaultKind="treasury" compactHeader /> },
+        ],
+      },
       { id: 'signatures', label: 'Signataires', description: 'Ajouter, activer et choisir le signataire utilisé sur les documents.', icon: 'signature', content: <SignatoriesSettings /> },
       { id: 'annonce', label: 'Annonce collaborateurs', description: 'Message important affiché à l’ouverture de l’espace RH.', icon: 'announcement', content: <AnnouncementSettings /> },
       { id: 'voice', label: 'Voix des actions RH', description: 'Tester les annonces vocales de pointage et de prestation.', icon: 'voice', content: <RhVoiceAdminTest /> },
