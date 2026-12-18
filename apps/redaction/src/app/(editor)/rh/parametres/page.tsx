@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { Settings2, ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import { OrganizationSettings } from '@/components/redaction/rh/organization-settings';
 import { AnnouncementSettings } from '@/components/redaction/rh/announcement-settings';
 import { FeatureSettings } from '@/components/redaction/rh/feature-settings';
@@ -24,16 +24,10 @@ export default async function RhSettingsPage() {
   catch { redirect('/'); }
   if (!capabilities.accessManage) redirect('/rh');
 
-  return <div className="space-y-6">
-    <div className="overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.10] via-card to-card">
-      <div className="flex flex-wrap items-start gap-3 p-5 sm:p-6">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm"><Settings2 className="h-5 w-5" /></span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-primary">Administration RH</p>
-          <h2 className="mt-1 font-display text-xl font-bold">Paramètres RH</h2>
-        </div>
-      </div>
-      <div className="flex items-start gap-2 border-t border-primary/10 bg-primary/[0.03] px-4 py-2.5 text-xs leading-5 text-amber-900 dark:text-amber-200"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />Ces réglages sont réservés aux super-administrateurs RH et ne sont pas modifiables par les collaborateurs.</div>
+  return <div className="space-y-4">
+    <div className="flex items-center gap-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-4 py-2.5 text-xs text-amber-900 dark:text-amber-200">
+      <ShieldCheck className="h-4 w-4 shrink-0" />
+      <span>Ces réglages sont réservés aux super-administrateurs RH et ne sont pas modifiables par les collaborateurs.</span>
     </div>
 
     <RhSettingsTabs tabs={[
