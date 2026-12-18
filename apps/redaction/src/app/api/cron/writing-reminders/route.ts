@@ -3,6 +3,7 @@ import {
   sendWritingReminders,
   type WritingReminderSlot,
 } from '@/lib/redaction/web-push';
+import { hasValidInternalSecret } from '@/lib/redaction/security/rate-limit';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
@@ -18,7 +19,7 @@ function resolveSlot(raw: string | null, now = new Date()): WritingReminderSlot 
 
 export async function POST(request: Request) {
   const secret = request.headers.get('x-revalidation-secret');
-  if (secret !== process.env.REVALIDATION_SECRET) {
+  if (!hasValidInternalSecret(secret, process.env.REVALIDATION_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

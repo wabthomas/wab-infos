@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { newsletterConfig } from '@/lib/newsletter/config';
+import { hasValidInternalSecret } from '@/lib/security/rate-limit';
 import {
   publishNewYoutubeVideoNewsletters,
   sendLatestYoutubeVideoNewsletter,
@@ -10,7 +11,7 @@ export async function POST(request: NextRequest) {
     request.headers.get('x-newsletter-secret') ||
     request.headers.get('x-revalidation-secret');
 
-  if (!secret || secret !== newsletterConfig.secret) {
+  if (!hasValidInternalSecret(secret, newsletterConfig.secret)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

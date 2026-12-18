@@ -10,6 +10,6 @@ export const pushConfig = {
   secret:
     process.env.PUSH_SECRET ||
     process.env.REVALIDATION_SECRET ||
-    'change-me-revalidation-secret',
+    '',
   siteUrl: process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000',
 };

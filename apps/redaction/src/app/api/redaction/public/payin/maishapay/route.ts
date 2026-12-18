@@ -1,3 +1,4 @@
+import { headers } from 'next/headers';
 import { json } from '@/lib/redaction/rh/api';
 import type { RhCurrency } from '@/lib/redaction/rh/money';
 import {
@@ -6,30 +7,22 @@ import {
   syncMaishaPayPayinByReference,
   type PayinChannel,
 } from '@/lib/redaction/rh/payin-service';
-
-const rateMap = new Map<string, { count: number; resetAt: number }>();
-
-function checkPublicRateLimit(request: Request): boolean {
-  const ip =
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-    || request.headers.get('x-real-ip')?.trim()
-    || 'unknown';
-  const now = Date.now();
-  const entry = rateMap.get(ip);
-  if (!entry || entry.resetAt <= now) {
-    rateMap.set(ip, { count: 1, resetAt: now + 60_000 });
-    return true;
-  }
-  if (entry.count >= 12) return false;
-  entry.count += 1;
-  return true;
-}
+import {
+  checkRateLimit,
+  clientAddressFromHeaders,
+  rateLimitHeaders,
+} from '@/lib/redaction/security/rate-limit';
 
 export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const ref = url.searchParams.get('reference');
     if (ref) {
+      const address = clientAddressFromHeaders(await headers());
+      const pollLimit = checkRateLimit(`public-payin-poll:${address}`, 45, 60_000);
+      if (!pollLimit.allowed) {
+        return json({ error: 'Trop de requêtes de suivi. Patientez un instant.' }, 429);
+      }
       const payin = await syncMaishaPayPayinByReference(ref, true);
       if (!payin) return json({ error: 'Transaction introuvable' }, 404);
       return json({ payin });
@@ -43,8 +36,20 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (!checkPublicRateLimit(request)) {
-    return json({ error: 'Trop de tentatives. Réessayez dans une minute.' }, 429);
+  const address = clientAddressFromHeaders(await headers());
+  const limit = checkRateLimit(`public-payin:${address}`, 10, 60_000);
+  if (!limit.allowed) {
+    return new Response(
+      JSON.stringify({ error: 'Trop de tentatives. Réessayez dans une minute.' }),
+      {
+        status: 429,
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'private, no-store',
+          ...rateLimitHeaders(limit),
+        },
+      },
+    );
   }
 
   try {

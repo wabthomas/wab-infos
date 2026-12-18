@@ -6,11 +6,15 @@ import {
 } from '@/lib/newsletter/article-template';
 import { mapArticleToNewsletterPreview } from '@/lib/newsletter/send-article';
 import { newsletterConfig } from '@/lib/newsletter/config';
+import { hasValidInternalSecret } from '@/lib/security/rate-limit';
 
 /** Aperçu HTML du template newsletter (protégé par secret). */
 export async function GET(request: NextRequest) {
-  const secret = request.nextUrl.searchParams.get('secret');
-  if (!secret || secret !== newsletterConfig.secret) {
+  const secret =
+    request.headers.get('x-newsletter-secret') ||
+    request.headers.get('x-revalidation-secret') ||
+    request.nextUrl.searchParams.get('secret');
+  if (!hasValidInternalSecret(secret, newsletterConfig.secret)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -34,6 +38,8 @@ export async function GET(request: NextRequest) {
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
         'X-Newsletter-Subject': subject,
+        'Cache-Control': 'private, no-store',
+        'Referrer-Policy': 'no-referrer',
       },
     });
   } catch (error) {

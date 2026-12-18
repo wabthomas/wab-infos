@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { pushConfig } from '@/lib/push/config';
 import { publishNewYoutubeVideoPushes } from '@/lib/push/publish-youtube-videos';
+import { hasValidInternalSecret } from '@/lib/security/rate-limit';
 
 /**
  * Déclenche les push pour les nouvelles vidéos YouTube (même logique que le cron).
@@ -11,7 +12,7 @@ export async function POST(request: NextRequest) {
     request.headers.get('x-push-secret') ||
     request.headers.get('x-revalidation-secret');
 
-  if (!secret || secret !== pushConfig.secret) {
+  if (!hasValidInternalSecret(secret, pushConfig.secret)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

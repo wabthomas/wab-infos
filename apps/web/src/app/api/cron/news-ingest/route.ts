@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server';
 import { runNewsIngest } from '@/lib/news-ingest/run';
 import { unpublishAllLiveImports } from '@/lib/news-ingest/strapi';
+import { hasValidInternalSecret } from '@/lib/security/rate-limit';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
 export async function POST(request: Request) {
   const secret = request.headers.get('x-revalidation-secret');
-  if (secret !== process.env.REVALIDATION_SECRET) {
+  if (!hasValidInternalSecret(secret, process.env.REVALIDATION_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

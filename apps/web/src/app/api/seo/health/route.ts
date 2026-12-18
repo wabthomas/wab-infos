@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { normalizeSiteSeoSettings } from '@wab-infos/shared';
 import { getIndexingHealth } from '@/lib/seo/health';
 import { getSiteSettings } from '@/lib/site-settings.server';
+import { hasValidInternalSecret } from '@/lib/security/rate-limit';
 
 /**
  * Diagnostic de la chaîne d’indexation (réglages + variables d’environnement).
@@ -9,7 +10,7 @@ import { getSiteSettings } from '@/lib/site-settings.server';
  */
 export async function GET(request: Request) {
   const secret = request.headers.get('x-revalidation-secret');
-  if (!secret || secret !== process.env.REVALIDATION_SECRET) {
+  if (!hasValidInternalSecret(secret, process.env.REVALIDATION_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

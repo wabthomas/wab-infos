@@ -1,7 +1,14 @@
 import { requireEditorialUser } from '@/lib/redaction/editorial-access';
 import { NextResponse } from 'next/server';
+import { headers } from 'next/headers';
 import { assertUploadableImage, optimizeUploadImage } from '@/lib/redaction/optimize-upload-image';
 import { DuplicateMediaError } from '@/lib/redaction/duplicate-media-error';
+import { validOrigin } from '@/lib/redaction/rh/api';
+import {
+  checkRateLimit,
+  clientAddressFromHeaders,
+  rateLimitHeaders,
+} from '@/lib/redaction/security/rate-limit';
 import {
   RedactionAuthError,
   requireRedactionUser,
@@ -26,7 +33,18 @@ function formDataFile(raw: FormDataEntryValue | null): File | null {
 
 export async function POST(request: Request) {
   try {
+    if (request.headers.get('origin') && !validOrigin(request)) {
+      return NextResponse.json({ error: 'Origine non autorisée' }, { status: 403 });
+    }
     const user = await requireEditorialUser();
+    const address = clientAddressFromHeaders(await headers());
+    const uploadLimit = checkRateLimit(`upload:${user.id}:${address}`, 45, 5 * 60 * 1000);
+    if (!uploadLimit.allowed) {
+      return NextResponse.json(
+        { error: 'Trop d’envois de fichiers. Patientez quelques minutes.' },
+        { status: 429, headers: rateLimitHeaders(uploadLimit) },
+      );
+    }
     let form: FormData;
     try {
       form = await request.formData();

@@ -9,6 +9,7 @@ import { siteConfig } from '@/config/site';
 import { purgeCloudflareUrls } from '@/lib/cache/cloudflare';
 import { getIndexingHealth } from '@/lib/seo/health';
 import { getSiteSettings } from '@/lib/site-settings.server';
+import { hasValidInternalSecret } from '@/lib/security/rate-limit';
 
 const ALWAYS_PURGE = [
   siteConfig.url,
@@ -29,7 +30,7 @@ const ALWAYS_PURGE = [
  */
 export async function POST(request: Request) {
   const secret = request.headers.get('x-revalidation-secret');
-  if (secret !== process.env.REVALIDATION_SECRET) {
+  if (!hasValidInternalSecret(secret, process.env.REVALIDATION_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

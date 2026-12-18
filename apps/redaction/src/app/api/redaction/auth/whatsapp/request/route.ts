@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { validOrigin } from '@/lib/redaction/rh/api';
 import { requestWhatsAppLoginCode, resolveLoginPhoneDigits } from '@/lib/redaction/rh/whatsapp-login';
+import { checkPersistentAuthRateLimit } from '@/lib/redaction/security/auth-throttle';
 import {
   checkRateLimit,
   clientAddressFromHeaders,
@@ -29,6 +30,13 @@ export async function POST(request: Request) {
         { status: 429, headers: rateLimitHeaders(addrLimit) },
       );
     }
+    const persistentAddr = await checkPersistentAuthRateLimit(`login-wa:addr:${address}`, MAX_REQUESTS_PER_ADDR, WINDOW_MS);
+    if (persistentAddr && !persistentAddr.allowed) {
+      return NextResponse.json(
+        { error: 'Trop de demandes depuis ce réseau. Réessayez dans quelques minutes.' },
+        { status: 429, headers: rateLimitHeaders(persistentAddr) },
+      );
+    }
 
     const body = (await request.json().catch(() => null)) as { phone?: unknown } | null;
     const rawPhone = typeof body?.phone === 'string' ? body.phone.trim() : '';
@@ -45,6 +53,13 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: 'Trop de codes demandés pour ce numéro. Réessayez dans quelques minutes.' },
         { status: 429, headers: rateLimitHeaders(phoneLimit) },
+      );
+    }
+    const persistentPhone = await checkPersistentAuthRateLimit(`login-wa:phone:${digits}`, MAX_REQUESTS_PER_PHONE, WINDOW_MS);
+    if (persistentPhone && !persistentPhone.allowed) {
+      return NextResponse.json(
+        { error: 'Trop de codes demandés pour ce numéro. Réessayez dans quelques minutes.' },
+        { status: 429, headers: rateLimitHeaders(persistentPhone) },
       );
     }
 

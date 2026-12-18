@@ -121,3 +121,68 @@ test('en-têtes HTTP : CSP, anti-clickjacking, HSTS, permissions et absence de X
   assert.match(config, /form-action 'self'/);
   assert.match(config, /source: '\/api\/\(\.\*\)'[\s\S]*Cache-Control', value: 'private, no-store'/);
 });
+
+test('anti-spoofing IP (X-Forwarded-For) et vérification temps constant des secrets internes', async (t) => {
+  const mod = await serverModule('../apps/redaction/src/lib/redaction/security/rate-limit.ts');
+  if (!mod) {
+    t.skip('module serveur : relancer avec --conditions=react-server');
+    return;
+  }
+  const { clientAddressFromHeaders, hasValidInternalSecret } = mod;
+
+  const spoofedWithCf = new Headers({
+    'x-forwarded-for': '1.2.3.4, 198.51.100.20',
+    'cf-connecting-ip': '203.0.113.45',
+  });
+  assert.equal(clientAddressFromHeaders(spoofedWithCf), '203.0.113.45', 'CF-Connecting-IP prime sur X-Forwarded-For');
+
+  const spoofedMultiHop = new Headers({
+    'x-forwarded-for': '9.9.9.9, 198.51.100.77',
+  });
+  assert.equal(clientAddressFromHeaders(spoofedMultiHop), '198.51.100.77', 'prend le dernier saut proxy fiable, pas la tête falsifiable');
+
+  const invalidIp = new Headers({ 'cf-connecting-ip': 'evil;drop table' });
+  assert.equal(clientAddressFromHeaders(invalidIp), 'unknown', 'en-tête IP malformé rejeté');
+
+  assert.equal(hasValidInternalSecret('short', 'short'), false, 'secret trop court refusé');
+  assert.equal(hasValidInternalSecret('', 'secret-super-long-de-test-123456'), false);
+  assert.equal(
+    hasValidInternalSecret('secret-super-long-de-test-123456', 'secret-super-long-de-test-123456'),
+    true,
+  );
+  assert.equal(
+    hasValidInternalSecret('secret-super-long-de-test-123457', 'secret-super-long-de-test-123456'),
+    false,
+  );
+});
+
+test('apps/web : aucun secret par défaut en dur, anti-brute-force admin-login et en-têtes durcis', async () => {
+  const pushCfg = await readFile(new URL('../apps/web/src/lib/push/config.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(pushCfg, /change-me-revalidation-secret/, 'plus de secret par défaut en dur');
+
+  const adminLogin = await readFile(new URL('../apps/web/src/app/api/auth/admin-login/route.ts', import.meta.url), 'utf8');
+  assert.match(adminLogin, /checkRateLimit/, 'limitation anti-brute-force sur admin-login');
+  assert.match(adminLogin, /status: 429/);
+
+  const views = await readFile(new URL('../apps/web/src/app/api/articles/[documentId]/views/route.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(views, /revalidatePath\('\/'\)/, 'plus de purge ISR globale non authentifiée sur views');
+
+  const webConfig = await readFile(new URL('../apps/web/next.config.ts', import.meta.url), 'utf8');
+  assert.match(webConfig, /poweredByHeader: false/);
+  assert.match(webConfig, /Permissions-Policy/);
+  assert.match(webConfig, /source: '\/api\/\(\.\*\)'[\s\S]*Cache-Control', value: 'private, no-store'/);
+
+  const { PGlite } = await import('@electric-sql/pglite');
+  const db = new PGlite();
+  try {
+    await db.exec(await readFile(new URL('../docs/sql/rh-initial.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('../docs/sql/rh-security-rate-limits.sql', import.meta.url), 'utf8'));
+    await db.query(
+      `INSERT INTO redaction_rh.auth_rate_limits (bucket_key, attempts, reset_at) VALUES ('k1', 1, now() + interval '10 minutes')`,
+    );
+    const res = await db.query(`SELECT attempts FROM redaction_rh.auth_rate_limits WHERE bucket_key = 'k1'`);
+    assert.equal(res.rows[0].attempts, 1);
+  } finally {
+    await db.close();
+  }
+});

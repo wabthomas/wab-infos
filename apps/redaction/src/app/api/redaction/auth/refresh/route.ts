@@ -5,10 +5,14 @@ import {
   REDACTION_COOKIE_MAX_AGE_SESSION,
 } from '@/lib/redaction/config';
 import { readRememberCookie, readSessionToken, sessionCookies } from '@/lib/redaction/session-cookie';
+import { validOrigin } from '@/lib/redaction/rh/api';
 import { RedactionAuthError, requireRedactionUser } from '@/lib/redaction/strapi-editor';
 
 export async function POST(request: Request) {
   try {
+    if (request.headers.get('origin') && !validOrigin(request)) {
+      return NextResponse.json({ error: 'Origine non autorisée' }, { status: 403 });
+    }
     const user = await requireRedactionUser();
     const jar = await cookies();
     const jwt = await readSessionToken();

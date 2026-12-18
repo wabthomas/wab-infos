@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { pushConfig } from '@/lib/push/config';
 import { publishArticlePush } from '@/lib/push/publish-article';
+import { hasValidInternalSecret } from '@/lib/security/rate-limit';
 
 export async function POST(request: NextRequest) {
   const secret =
     request.headers.get('x-push-secret') || request.headers.get('x-revalidation-secret');
 
-  if (!secret || secret !== pushConfig.secret) {
+  if (!hasValidInternalSecret(secret, pushConfig.secret)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

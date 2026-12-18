@@ -12,6 +12,7 @@ const isLowMemBuild = process.env.LOW_MEM_BUILD === '1';
 const nextConfig: NextConfig = {
   output: 'standalone',
   serverExternalPackages: ['sharp'],
+  poweredByHeader: false,
   productionBrowserSourceMaps: false,
   staticPageGenerationTimeout: Number(process.env.STATIC_PAGE_TIMEOUT_SEC || 180),
   typescript: {
@@ -120,6 +121,10 @@ const nextConfig: NextConfig = {
           { key: 'X-XSS-Protection', value: '1; mode=block' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           {
+            key: 'Permissions-Policy',
+            value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()',
+          },
+          {
             key: 'Content-Security-Policy',
             value: [
               "default-src 'self'",
@@ -141,6 +146,10 @@ const nextConfig: NextConfig = {
             value: 'max-age=63072000; includeSubDomains; preload',
           },
         ],
+      },
+      {
+        source: '/api/(.*)',
+        headers: [{ key: 'Cache-Control', value: 'private, no-store' }],
       },
     ];
   },

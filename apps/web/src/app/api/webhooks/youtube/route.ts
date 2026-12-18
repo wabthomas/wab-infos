@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { headers } from 'next/headers';
 import { publishNewYoutubeVideoNewsletters } from '@/lib/newsletter/send-youtube-videos';
 import { publishNewYoutubeVideoPushes } from '@/lib/push/publish-youtube-videos';
 import { siteConfig } from '@/config/site';
+import { checkRateLimit, clientAddressFromHeaders, rateLimitHeaders } from '@/lib/security/rate-limit';
+
+const MAX_XML_BYTES = 256 * 1024;
 
 /**
  * YouTube PubSubHubbub (WebSub) :
@@ -45,7 +49,19 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const address = clientAddressFromHeaders(await headers());
+    const limit = checkRateLimit(`yt-webhook:${address}`, 20, 60_000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many requests' },
+        { status: 429, headers: rateLimitHeaders(limit) },
+      );
+    }
+
     const xml = await request.text();
+    if (xml.length > MAX_XML_BYTES) {
+      return NextResponse.json({ error: 'Payload too large' }, { status: 413 });
+    }
     const videoIds = extractVideoIdsFromAtom(xml);
 
     // Même si le XML est vide / inattendu, rescanner le flux frais.

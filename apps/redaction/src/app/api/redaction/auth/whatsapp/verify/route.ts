@@ -9,6 +9,10 @@ import { loginRedactionUserByAccount, RedactionAuthError } from '@/lib/redaction
 import { validOrigin } from '@/lib/redaction/rh/api';
 import { resolveLoginPhoneDigits, verifyWhatsAppLoginCode } from '@/lib/redaction/rh/whatsapp-login';
 import {
+  checkPersistentAuthRateLimit,
+  resetPersistentAuthRateLimit,
+} from '@/lib/redaction/security/auth-throttle';
+import {
   checkRateLimit,
   clientAddressFromHeaders,
   rateLimitHeaders,
@@ -36,6 +40,13 @@ export async function POST(request: Request) {
         { status: 429, headers: rateLimitHeaders(addrLimit) },
       );
     }
+    const persistentAddr = await checkPersistentAuthRateLimit(`login-wa-verify:addr:${address}`, MAX_VERIFY_PER_ADDR, WINDOW_MS);
+    if (persistentAddr && !persistentAddr.allowed) {
+      return NextResponse.json(
+        { error: 'Trop de tentatives depuis ce réseau. Réessayez dans quelques minutes.' },
+        { status: 429, headers: rateLimitHeaders(persistentAddr) },
+      );
+    }
 
     const body = (await request.json().catch(() => null)) as {
       phone?: unknown;
@@ -57,6 +68,13 @@ export async function POST(request: Request) {
         { status: 429, headers: rateLimitHeaders(phoneLimit) },
       );
     }
+    const persistentPhone = await checkPersistentAuthRateLimit(`login-wa-verify:phone:${digits}`, MAX_VERIFY_PER_PHONE, WINDOW_MS);
+    if (persistentPhone && !persistentPhone.allowed) {
+      return NextResponse.json(
+        { error: 'Trop de tentatives pour ce numéro. Réessayez dans quelques minutes.' },
+        { status: 429, headers: rateLimitHeaders(persistentPhone) },
+      );
+    }
 
     const verified = await verifyWhatsAppLoginCode(rawPhone, rawCode);
     if (!verified.ok) {
@@ -66,6 +84,10 @@ export async function POST(request: Request) {
     const { jwt, user } = await loginRedactionUserByAccount(verified.accountId, verified.accountEmail);
     resetRateLimit(`login-wa:phone:${digits}`);
     resetRateLimit(`login-wa-verify:phone:${digits}`);
+    await Promise.all([
+      resetPersistentAuthRateLimit(`login-wa:phone:${digits}`),
+      resetPersistentAuthRateLimit(`login-wa-verify:phone:${digits}`),
+    ]);
 
     const remember = body?.remember !== false;
     const maxAge = remember ? REDACTION_COOKIE_MAX_AGE : REDACTION_COOKIE_MAX_AGE_SESSION;

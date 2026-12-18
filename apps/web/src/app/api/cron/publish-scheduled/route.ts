@@ -8,10 +8,11 @@ import { triggerAiImportProcessingIfIdle } from '@/lib/ai/trigger-redaction-ai';
 import { renewYoutubePubSubSubscription } from '@/lib/youtube-pubsub';
 import { drainNewsletterQueue } from '@/lib/newsletter/queue';
 import { announceRedactionApkUpdateIfNeeded } from '@/lib/push/apk-update-notify';
+import { hasValidInternalSecret } from '@/lib/security/rate-limit';
 
 export async function POST(request: Request) {
   const secret = request.headers.get('x-revalidation-secret');
-  if (secret !== process.env.REVALIDATION_SECRET) {
+  if (!hasValidInternalSecret(secret, process.env.REVALIDATION_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

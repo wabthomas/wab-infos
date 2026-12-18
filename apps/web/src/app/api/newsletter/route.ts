@@ -1,11 +1,31 @@
 import { NextResponse } from 'next/server';
+import { headers } from 'next/headers';
 import { subscribeEmail } from '@/lib/newsletter/subscribers';
 import { newsletterConfig } from '@/lib/newsletter/config';
 import { isMailReady } from '@/lib/newsletter/stored-settings';
+import {
+  checkRateLimit,
+  clientAddressFromHeaders,
+  isAllowedPublicOrigin,
+  rateLimitHeaders,
+} from '@/lib/security/rate-limit';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(request: Request) {
+  if (!isAllowedPublicOrigin(request)) {
+    return NextResponse.json({ error: 'Origine non autorisée.' }, { status: 403 });
+  }
+
+  const address = clientAddressFromHeaders(await headers());
+  const limit = checkRateLimit(`newsletter:${address}`, 6, 10 * 60 * 1000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: 'Trop de demandes d’inscription. Réessayez plus tard.' },
+      { status: 429, headers: rateLimitHeaders(limit) }
+    );
+  }
+
   if (!newsletterConfig.enabled) {
     return NextResponse.json(
       { error: 'La newsletter n\'est pas encore activée.' },
@@ -21,10 +41,10 @@ export async function POST(request: Request) {
   }
 
   try {
-    const body = (await request.json()) as { email?: string };
-    const email = body.email?.trim().toLowerCase();
+    const body = (await request.json().catch(() => null)) as { email?: string } | null;
+    const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
 
-    if (!email || !EMAIL_PATTERN.test(email)) {
+    if (!email || email.length > 160 || !EMAIL_PATTERN.test(email)) {
       return NextResponse.json(
         { error: 'Adresse e-mail invalide.' },
         { status: 400 }

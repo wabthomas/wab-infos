@@ -1,4 +1,5 @@
 import 'server-only';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 type Bucket = {
   key: string;
@@ -62,10 +63,37 @@ export function resetRateLimit(key: string): void {
   buckets.delete(key);
 }
 
+function sanitizeIp(raw: string | null | undefined): string {
+  if (!raw) return '';
+  let candidate = raw.trim();
+  if (candidate.startsWith('::ffff:')) candidate = candidate.slice(7);
+  // Refuse des valeurs arbitraires ou trop longues pouvant saturer la clé.
+  if (!candidate || candidate.length > 64 || !/^[0-9a-fA-F:.]+$/.test(candidate)) return '';
+  return candidate;
+}
+
+/**
+ * Résout l'IP réelle en privilégiant l'en-tête injecté par Cloudflare (`cf-connecting-ip`)
+ * puis `x-real-ip` avant le dernier saut de `x-forwarded-for`, afin d'empêcher
+ * l'usurpation par injection d'un faux `X-Forwarded-For: 1.2.3.4` en tête de liste.
+ */
 export function clientAddressFromHeaders(headerList: Headers): string {
+  const cf = sanitizeIp(headerList.get('cf-connecting-ip'));
+  if (cf) return cf;
+
+  const trueClient = sanitizeIp(headerList.get('true-client-ip'));
+  if (trueClient) return trueClient;
+
+  const realIp = sanitizeIp(headerList.get('x-real-ip'));
+  if (realIp) return realIp;
+
   const forwarded = headerList.get('x-forwarded-for');
-  const first = forwarded?.split(',')[0]?.trim();
-  return first || headerList.get('cf-connecting-ip')?.trim() || headerList.get('x-real-ip')?.trim() || 'unknown';
+  if (forwarded) {
+    const parts = forwarded.split(',').map((part) => sanitizeIp(part)).filter(Boolean);
+    if (parts.length > 0) return parts[parts.length - 1];
+  }
+
+  return 'unknown';
 }
 
 export function rateLimitHeaders(result: RateLimitResult): Record<string, string> {
@@ -75,4 +103,24 @@ export function rateLimitHeaders(result: RateLimitResult): Record<string, string
   };
   if (!result.allowed) headers['Retry-After'] = String(result.retryAfterSeconds);
   return headers;
+}
+
+/** Vérification à temps constant d'un secret interne (cron, revalidation, push). */
+export function hasValidInternalSecret(
+  supplied: string | null | undefined,
+  ...candidates: Array<string | undefined | null>
+): boolean {
+  const received = typeof supplied === 'string' ? supplied.trim() : '';
+  if (!received) return false;
+  const receivedDigest = createHash('sha256').update(received).digest();
+  let matched = false;
+  for (const candidate of candidates) {
+    const expected = typeof candidate === 'string' ? candidate.trim() : '';
+    if (expected.length < 16) continue;
+    const expectedDigest = createHash('sha256').update(expected).digest();
+    if (timingSafeEqual(receivedDigest, expectedDigest)) {
+      matched = true;
+    }
+  }
+  return matched;
 }

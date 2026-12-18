@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { siteConfig } from '@/config/site';
 import { purgeCloudflareUrls } from '@/lib/cache/cloudflare';
+import { hasValidInternalSecret } from '@/lib/security/rate-limit';
 import {
   indexArticlePublication,
   indexVideoPublication,
@@ -23,7 +24,7 @@ const REFRESH_ONLY_URLS = REFRESH_ONLY_PATHS.map((path) =>
 
 export async function POST(request: NextRequest) {
   const secret = request.headers.get('x-revalidation-secret');
-  if (secret !== process.env.REVALIDATION_SECRET) {
+  if (!hasValidInternalSecret(secret, process.env.REVALIDATION_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import { announceRedactionApkUpdateIfNeeded } from '@/lib/push/apk-update-notify';
+import { hasValidInternalSecret } from '@/lib/security/rate-limit';
 
 /** Déclenchement manuel (ou rejeu) de l'annonce « nouvelle APK Rédaction ». */
 export async function POST(request: Request) {
   const secret = request.headers.get('x-revalidation-secret');
-  if (secret !== process.env.REVALIDATION_SECRET) {
+  if (!hasValidInternalSecret(secret, process.env.REVALIDATION_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   try {

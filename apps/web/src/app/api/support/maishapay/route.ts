@@ -1,4 +1,11 @@
 import { NextResponse } from 'next/server';
+import { headers } from 'next/headers';
+import {
+  checkRateLimit,
+  clientAddressFromHeaders,
+  isAllowedPublicOrigin,
+  rateLimitHeaders,
+} from '@/lib/security/rate-limit';
 
 function redactionOrigin(): string {
   return (
@@ -34,17 +41,31 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (!isAllowedPublicOrigin(request)) {
+    return NextResponse.json({ error: 'Origine non autorisée.' }, { status: 403 });
+  }
+
+  const address = clientAddressFromHeaders(await headers());
+  const limit = checkRateLimit(`support-pay:${address}`, 10, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: 'Trop de tentatives. Réessayez dans une minute.' },
+      { status: 429, headers: rateLimitHeaders(limit) },
+    );
+  }
+
   const upstream = `${redactionOrigin()}/api/redaction/public/payin/maishapay`;
   try {
     const body = await request.text();
+    if (body.length > 4096) {
+      return NextResponse.json({ error: 'Requête trop volumineuse' }, { status: 413 });
+    }
     const res = await fetch(upstream, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
-        ...(request.headers.get('x-forwarded-for')
-          ? { 'x-forwarded-for': request.headers.get('x-forwarded-for')! }
-          : {}),
+        ...(address !== 'unknown' ? { 'x-real-ip': address } : {}),
       },
       body,
       signal: AbortSignal.timeout(32_000),

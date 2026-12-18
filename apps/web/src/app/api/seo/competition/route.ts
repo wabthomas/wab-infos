@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getCompetitionSnapshot } from '@/lib/seo/competition';
+import { hasValidInternalSecret } from '@/lib/security/rate-limit';
 
 export const maxDuration = 60;
 
@@ -9,7 +10,7 @@ export const maxDuration = 60;
  */
 export async function GET(request: Request) {
   const secret = request.headers.get('x-revalidation-secret');
-  if (!secret || secret !== process.env.REVALIDATION_SECRET) {
+  if (!hasValidInternalSecret(secret, process.env.REVALIDATION_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { headers } from 'next/headers';
 import { isAllowedRedactionOrigin } from '@wab-infos/shared';
 import { createRedactionGoogleSession } from '@/lib/redaction/google-auth-session';
 import {
@@ -7,6 +8,11 @@ import {
   getGoogleOAuthClientSecret,
 } from '@/lib/redaction/google-oauth';
 import { RedactionAuthError } from '@/lib/redaction/strapi-editor';
+import {
+  checkRateLimit,
+  clientAddressFromHeaders,
+  rateLimitHeaders,
+} from '@/lib/redaction/security/rate-limit';
 
 /**
  * Échange un code Google (popup GIS, `redirect_uri=postmessage`) sans passer
@@ -16,6 +22,15 @@ export async function POST(request: Request) {
   const origin = (request.headers.get('origin') || '').replace(/\/$/, '');
   if (origin && !isAllowedRedactionOrigin(origin, process.env.NODE_ENV !== 'production')) {
     return NextResponse.json({ error: 'Origine non autorisée' }, { status: 403 });
+  }
+
+  const address = clientAddressFromHeaders(await headers());
+  const limit = checkRateLimit(`google-code:${address}`, 25, 10 * 60 * 1000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: 'Trop de tentatives. Réessayez dans quelques minutes.' },
+      { status: 429, headers: rateLimitHeaders(limit) },
+    );
   }
 
   let body: { code?: string; remember?: boolean };

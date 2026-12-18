@@ -5,7 +5,12 @@ import {
   REDACTION_COOKIE_MAX_AGE_SESSION,
 } from '@/lib/redaction/config';
 import { sessionCookies } from '@/lib/redaction/session-cookie';
+import { validOrigin } from '@/lib/redaction/rh/api';
 import { loginRedactionUser, RedactionAuthError } from '@/lib/redaction/strapi-editor';
+import {
+  checkPersistentAuthRateLimit,
+  resetPersistentAuthRateLimit,
+} from '@/lib/redaction/security/auth-throttle';
 import {
   checkRateLimit,
   clientAddressFromHeaders,
@@ -19,6 +24,10 @@ const MAX_ATTEMPTS_PER_ADDRESS = 40;
 
 export async function POST(request: Request) {
   try {
+    if (request.headers.get('origin') && !validOrigin(request)) {
+      return NextResponse.json({ error: 'Origine non autorisée' }, { status: 403 });
+    }
+
     const headerList = await headers();
     const address = clientAddressFromHeaders(headerList);
 
@@ -30,17 +39,29 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = (await request.json()) as {
+    const persistentAddr = await checkPersistentAuthRateLimit(
+      `login:addr:${address}`,
+      MAX_ATTEMPTS_PER_ADDRESS,
+      WINDOW_MS
+    );
+    if (persistentAddr && !persistentAddr.allowed) {
+      return NextResponse.json(
+        { error: 'Trop de tentatives depuis ce réseau. Réessayez dans quelques minutes.' },
+        { status: 429, headers: rateLimitHeaders(persistentAddr) }
+      );
+    }
+
+    const body = (await request.json().catch(() => null)) as {
       identifier?: string;
       password?: string;
       remember?: boolean;
-    };
+    } | null;
 
-    const identifier = body.identifier?.trim() ?? '';
-    const password = body.password ?? '';
+    const identifier = typeof body?.identifier === 'string' ? body.identifier.trim() : '';
+    const password = typeof body?.password === 'string' ? body.password : '';
     const accountKey = identifier ? `login:acct:${identifier.toLowerCase()}` : '';
 
-    if (!identifier || !password) {
+    if (!identifier || !password || identifier.length > 254 || password.length > 256) {
       return NextResponse.json({ error: 'Identifiants requis' }, { status: 400 });
     }
 
@@ -52,10 +73,23 @@ export async function POST(request: Request) {
       );
     }
 
+    const persistentAcct = await checkPersistentAuthRateLimit(
+      accountKey,
+      MAX_ATTEMPTS_PER_ACCOUNT,
+      WINDOW_MS
+    );
+    if (persistentAcct && !persistentAcct.allowed) {
+      return NextResponse.json(
+        { error: 'Trop de tentatives pour ce compte. Réessayez dans quelques minutes.' },
+        { status: 429, headers: rateLimitHeaders(persistentAcct) }
+      );
+    }
+
     const { jwt, user } = await loginRedactionUser(identifier, password);
     resetRateLimit(accountKey);
+    await resetPersistentAuthRateLimit(accountKey);
 
-    const remember = body.remember !== false;
+    const remember = body?.remember !== false;
     const maxAge = remember ? REDACTION_COOKIE_MAX_AGE : REDACTION_COOKIE_MAX_AGE_SESSION;
     const proto = request.headers.get('x-forwarded-proto');
     const session = sessionCookies(jwt, remember, maxAge, proto, request.url);

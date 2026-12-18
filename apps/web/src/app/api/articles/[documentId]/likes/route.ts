@@ -1,15 +1,36 @@
 import { NextResponse } from 'next/server';
+import { headers } from 'next/headers';
 import { toggleArticleLike } from '@/lib/strapi';
+import {
+  checkRateLimit,
+  clientAddressFromHeaders,
+  isAllowedPublicOrigin,
+  rateLimitHeaders,
+} from '@/lib/security/rate-limit';
+
+const DOC_ID_PATTERN = /^[a-zA-Z0-9_-]{8,64}$/;
 
 interface RouteContext {
   params: Promise<{ documentId: string }>;
 }
 
 export async function POST(request: Request, context: RouteContext) {
-  const { documentId } = await context.params;
+  if (!isAllowedPublicOrigin(request)) {
+    return NextResponse.json({ error: 'Origine non autorisée' }, { status: 403 });
+  }
 
-  if (!documentId) {
-    return NextResponse.json({ error: 'documentId requis' }, { status: 400 });
+  const { documentId } = await context.params;
+  if (!documentId || !DOC_ID_PATTERN.test(documentId)) {
+    return NextResponse.json({ error: 'documentId invalide' }, { status: 400 });
+  }
+
+  const address = clientAddressFromHeaders(await headers());
+  const limit = checkRateLimit(`likes:${address}`, 20, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: 'Trop de requêtes' },
+      { status: 429, headers: rateLimitHeaders(limit) }
+    );
   }
 
   let liked = true;

@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { notifyAllEditors } from '@/lib/redaction/web-push';
+import { hasValidInternalSecret } from '@/lib/redaction/security/rate-limit';
 
 export async function POST(request: Request) {
   const secret = request.headers.get('x-revalidation-secret');
-  if (secret !== process.env.REVALIDATION_SECRET) {
+  if (!hasValidInternalSecret(secret, process.env.REVALIDATION_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
