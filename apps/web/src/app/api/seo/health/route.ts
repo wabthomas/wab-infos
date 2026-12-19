@@ -21,9 +21,13 @@ export async function GET(request: Request) {
     // Strapi indisponible : on renvoie les valeurs par défaut + l’état env.
   }
 
+  const baseHealth = getIndexingHealth();
   return NextResponse.json(
     {
-      health: getIndexingHealth(),
+      health: {
+        ...baseHealth,
+        newsPublication: seo.googleNewsPublication || baseHealth.newsPublication,
+      },
       settings: {
         indexNowEnabled: seo.indexNowEnabled,
         googleIndexingEnabled: seo.googleIndexingEnabled,

@@ -4,9 +4,14 @@ import Image from 'next/image';
 import { ArticleCard } from '@/components/articles/article-card';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { SidebarAd } from '@/components/ads/adsense';
+import { siteConfig } from '@/config/site';
 import { IMAGE_QUALITY_LCP } from '@/lib/image-quality';
 import { getAuthorBySlug, getArticles } from '@/lib/strapi';
-import { generateAuthorMetadata, generatePersonJsonLd } from '@/lib/seo';
+import {
+  generateAuthorMetadata,
+  generateBreadcrumbJsonLd,
+  generatePersonJsonLd,
+} from '@/lib/seo';
 import { getStrapiMediaUrl, shouldBypassNextImageOptimization } from '@/lib/utils';
 
 interface PageProps {
@@ -50,6 +55,10 @@ export default async function AuthorPage({ params }: PageProps) {
   if (!author) notFound();
 
   const personJsonLd = generatePersonJsonLd(author);
+  const breadcrumbJsonLd = generateBreadcrumbJsonLd([
+    { name: 'Accueil', url: siteConfig.url },
+    { name: author.name, url: `${siteConfig.url}/auteur/${author.slug}` },
+  ]);
   const avatarUrl = getStrapiMediaUrl(author.avatar?.url);
 
   let articles: Awaited<ReturnType<typeof getArticles>>['articles'] = [];
@@ -65,6 +74,10 @@ export default async function AuthorPage({ params }: PageProps) {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(personJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
       />
       <Breadcrumbs items={[{ name: author.name }]} />
 

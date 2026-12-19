@@ -11,6 +11,8 @@ interface ArticleImageProps {
   className?: string;
   fill?: boolean;
   priority?: boolean;
+  loading?: 'eager' | 'lazy';
+  fetchPriority?: 'high' | 'low' | 'auto';
   sizes?: string;
   quality?: number;
 }
@@ -27,6 +29,8 @@ export function ArticleImage({
   className,
   fill = true,
   priority = false,
+  loading,
+  fetchPriority,
   sizes,
   quality,
 }: ArticleImageProps) {
@@ -62,6 +66,9 @@ export function ArticleImage({
       fill={fill}
       className={className}
       priority={priority}
+      loading={priority ? undefined : loading}
+      fetchPriority={priority ? 'high' : fetchPriority}
+      decoding="async"
       sizes={sizes}
       quality={quality ?? imageQualityForPriority(priority)}
       unoptimized={unoptimized}

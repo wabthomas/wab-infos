@@ -3,8 +3,9 @@ import type { Metadata } from 'next';
 import { ArticleCard } from '@/components/articles/article-card';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { SidebarAd } from '@/components/ads/adsense';
+import { siteConfig } from '@/config/site';
 import { getArticles, getTagBySlug } from '@/lib/strapi';
-import { generateTagMetadata } from '@/lib/seo';
+import { generateBreadcrumbJsonLd, generateTagMetadata } from '@/lib/seo';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -56,9 +57,19 @@ export default async function TagPage({ params }: PageProps) {
     articles = [];
   }
 
+  const breadcrumbJsonLd = generateBreadcrumbJsonLd([
+    { name: 'Accueil', url: siteConfig.url },
+    { name: 'Actualités', url: `${siteConfig.url}/actualite` },
+    { name: tag.name, url: `${siteConfig.url}/tag/${tag.slug}` },
+  ]);
+
   return (
     <div className="container mx-auto px-4 py-6">
-      <Breadcrumbs items={[{ name: 'Tags', href: '/actualite' }, { name: tag.name }]} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+      />
+      <Breadcrumbs items={[{ name: 'Actualités', href: '/actualite' }, { name: tag.name }]} />
 
       <header className="mb-8 border-b border-border pb-6">
         <p className="text-sm font-medium uppercase tracking-wide text-primary">Tag</p>

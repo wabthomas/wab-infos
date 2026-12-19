@@ -11,7 +11,10 @@ import {
 import { getMockArticlesIfEnabled } from '@/lib/mock-data';
 import { isLowMemBuild } from '@/lib/build-phase';
 import { resolveLegacyArticlePath } from '@/lib/legacy-url';
-import { generateCategoryMetadata } from '@/lib/seo';
+import {
+  generateBreadcrumbJsonLd,
+  generateCategoryMetadata,
+} from '@/lib/seo';
 import { getLiveFeed } from '@/lib/sidebar-data';
 import { getArticles, getCategoryBySlug as getStrapiCategoryBySlug } from '@/lib/strapi';
 
@@ -118,8 +121,50 @@ export default async function CategoryPage({ params }: PageProps) {
     strapiDescription ||
     `Toute l'actualité ${cat.name.toLowerCase()} sur ${siteConfig.name}`;
 
+  const categoryUrl = `${siteConfig.url}/${cat.slug}`;
+  const breadcrumbJsonLd = generateBreadcrumbJsonLd([
+    { name: 'Accueil', url: siteConfig.url },
+    { name: cat.name, url: categoryUrl },
+  ]);
+  const collectionJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: `${cat.name} — ${siteConfig.name}`,
+    description: introText,
+    url: categoryUrl,
+    inLanguage: 'fr',
+    isPartOf: {
+      '@type': 'WebSite',
+      '@id': `${siteConfig.url}/#website`,
+      name: siteConfig.name,
+      url: siteConfig.url,
+    },
+    ...(articles.length > 0
+      ? {
+          mainEntity: {
+            '@type': 'ItemList',
+            numberOfItems: Math.min(articles.length, 12),
+            itemListElement: articles.slice(0, 12).map((article, index) => ({
+              '@type': 'ListItem',
+              position: index + 1,
+              url: `${siteConfig.url}/${cat.slug}/${article.slug}`,
+              name: article.title,
+            })),
+          },
+        }
+      : {}),
+  };
+
   return (
     <div className="container mx-auto px-3 pb-10 pt-4 sm:px-4 sm:py-8">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd) }}
+      />
       <div className="mb-3 sm:mb-4">
         <Breadcrumbs items={[{ name: cat.name }]} />
       </div>

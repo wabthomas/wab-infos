@@ -181,13 +181,15 @@ export function ArticleHero({
           </div>
         </div>
 
-        {/* Desktop : overlay (sans priority — une seule image LCP, côté mobile) */}
+        {/* Desktop : overlay (chargement immédiat LCP sans dupliquer le preload mobile) */}
         <div className="hidden md:block">
           <div className="relative aspect-[16/9] w-full bg-muted">
             <ArticleImage
               src={imageUrl}
               alt={imageAlt}
               className="object-cover"
+              loading="eager"
+              fetchPriority="high"
               sizes="66vw"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />

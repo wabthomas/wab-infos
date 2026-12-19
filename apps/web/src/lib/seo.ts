@@ -152,12 +152,15 @@ export function generateArticleJsonLd(
 
   const publishedYear = new Date(displayDate).getUTCFullYear();
 
+  const rawHeadline = (article.seoTitle || article.title || '').trim();
+  const headline = rawHeadline.length > 110 ? `${rawHeadline.slice(0, 107).trimEnd()}...` : rawHeadline;
+
   return {
     '@context': 'https://schema.org',
     '@type': schemaType,
-    headline: seoMeta.breadcrumbTitle || article.title,
+    headline,
     alternativeHeadline:
-      article.title && article.title !== seoMeta.breadcrumbTitle ? article.title : undefined,
+      article.title && article.title !== headline ? article.title : undefined,
     description: article.seoDescription || article.excerpt,
     image: imageObjects,
     thumbnailUrl: images[0],

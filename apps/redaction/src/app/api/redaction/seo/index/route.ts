@@ -1,4 +1,5 @@
 import { requireEditorialUser } from '@/lib/redaction/editorial-access';
+import { fetchSiteInternal } from '@/lib/redaction/site-internal-fetch';
 import { NextResponse } from 'next/server';
 import {
   listEditorArticles,
@@ -59,13 +60,12 @@ async function submitSeoNotify(payload: {
   articles?: { category: string; slug: string }[];
 }): Promise<NotifyResult> {
   const secret = process.env.REVALIDATION_SECRET?.trim();
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://wab-infos.com').replace(/\/$/, '');
   if (!secret) {
     return { ok: false, submitted: 0, error: 'REVALIDATION_SECRET manquant' };
   }
 
   try {
-    const res = await fetch(`${siteUrl}/api/seo/indexnow`, {
+    const res = await fetchSiteInternal('/api/seo/indexnow', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

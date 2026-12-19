@@ -1,3 +1,5 @@
+import { fetchSiteInternal } from '@/lib/redaction/site-internal-fetch';
+
 /** Invalide le cache Next.js du site public (ISR). */
 
 export async function triggerSiteArticleRevalidation(input: {
@@ -5,17 +7,13 @@ export async function triggerSiteArticleRevalidation(input: {
   categorySlug?: string | null;
 }): Promise<void> {
   const secret = process.env.REVALIDATION_SECRET?.trim();
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://wab-infos.com').replace(
-    /\/$/,
-    ''
-  );
   if (!secret) {
     console.warn('[revalidation] REVALIDATION_SECRET manquant — cache site non invalidé');
     return;
   }
 
   try {
-    const res = await fetch(`${siteUrl}/api/revalidate`, {
+    const res = await fetchSiteInternal('/api/revalidate', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

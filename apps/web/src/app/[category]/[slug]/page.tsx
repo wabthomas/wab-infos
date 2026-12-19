@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { ArticleHero } from '@/components/articles/article-hero';
 import {
   ArticleCommentsAsync,
@@ -131,6 +132,14 @@ export default async function ArticlePage({ params }: PageProps) {
           !showReadAlsoThumbnail && 'read-also-hide-thumbs'
         )}
       >
+        <div className="mb-3 sm:mb-4">
+          <Breadcrumbs
+            items={[
+              { name: cat.name, href: `/${cat.slug}` },
+              { name: article.title },
+            ]}
+          />
+        </div>
         <div className="grid items-start gap-8 lg:grid-cols-3">
           <div className="min-w-0 lg:col-span-2">
             <ArticleHero

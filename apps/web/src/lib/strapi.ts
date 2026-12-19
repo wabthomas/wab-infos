@@ -1007,7 +1007,7 @@ export async function getRecentArticlesForNewsSitemap(hours = 48): Promise<Artic
       $or: [{ wpPublishedAt: { $gte: since } }, { publishedAt: { $gte: since } }],
     }),
     fields: ['title', 'slug', 'publishedAt', 'wpPublishedAt', 'updatedAt', 'seoTitle'],
-    populate: { category: true, tags: true },
+    populate: { category: true, tags: true, featuredImage: true },
     sort: [...ARTICLE_SORT],
     pagination: { pageSize: 1000 },
     status: 'published',

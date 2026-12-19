@@ -4,297 +4,291 @@ import type {
   SeoCompetitorSource,
   SeoHeadline,
   SeoKeywordCount,
-  SeoOurStats,
 } from '@wab-infos/shared';
+import { normalizeSiteSeoSettings } from '@wab-infos/shared';
 import { getArticlePath, siteConfig } from '@/config/site';
 import { discoverFromRssList } from '@/lib/news-ingest/discover';
 import { NEWS_SOURCES } from '@/lib/news-ingest/sources';
 import type { NewsSourceConfig } from '@/lib/news-ingest/types';
 import { getIndexingHealth } from '@/lib/seo/health';
-import { getRecentArticlesForNewsSitemap } from '@/lib/strapi';
+import { getSiteSettings } from '@/lib/site-settings.server';
+import { getArticles } from '@/lib/strapi';
 import { getArticleDisplayDate } from '@/lib/utils';
 
-/**
- * Veille concurrence SEO.
- *
- * On lit les flux RSS des concurrents (déjà utilisés par l’ingestion) pour
- * mesurer qui publie quoi maintenant, puis on compare à nos titres récents.
- * Objectif : repérer les sujets chauds que nous ne couvrons pas encore, et
- * nourrir l’IA de la rédaction avec ces angles.
- */
-
-const DEFAULT_WINDOW_HOURS = 24;
 const CACHE_TTL_MS = 10 * 60 * 1000;
+let cachedSnapshot: { key: string; expiresAt: number; data: SeoCompetitionSnapshot } | null = null;
 
-/** Mots vides français + vocabulaire présent dans tous les titres d’actu. */
+/** Flux additionnels dédiés à la veille concurrence (sans impacter l'ingestion d'articles). */
+const COMPETITION_EXTRA_SOURCES: {
+  id: string;
+  name: string;
+  homeUrl: string;
+  rssUrls: string[];
+}[] = [
+  {
+    id: 'politico-cd',
+    name: 'Politico.cd',
+    homeUrl: 'https://www.politico.cd/',
+    rssUrls: ['https://www.politico.cd/feed/'],
+  },
+];
+
+const COMPETITION_RSS_OVERRIDES: Record<string, string[]> = {
+  '7sur7': [
+    'https://news.google.com/rss/search?q=site:7sur7.cd&hl=fr&gl=CD&ceid=CD:fr',
+    'https://www.7sur7.cd/rss.xml',
+    'https://7sur7.cd/feed',
+  ],
+  'opinion-info': [
+    'https://news.google.com/rss/search?q=site:opinion-info.cd&hl=fr&gl=CD&ceid=CD:fr',
+    'https://www.opinion-info.cd/rss.xml',
+    'https://opinion-info.cd/feed',
+  ],
+};
+
 const STOP_WORDS = new Set([
-  'a', 'au', 'aux', 'avec', 'ce', 'ces', 'cet', 'cette', 'comme', 'dans', 'de', 'des', 'du',
-  'elle', 'en', 'est', 'et', 'eux', 'il', 'ils', 'je', 'la', 'le', 'les', 'leur', 'leurs',
-  'lui', 'ma', 'mais', 'me', 'même', 'mes', 'moi', 'mon', 'ne', 'nos', 'notre', 'nous',
-  'on', 'ou', 'où', 'par', 'pas', 'pour', 'qu', 'que', 'qui', 'sa', 'se', 'ses', 'son',
-  'sont', 'sur', 'ta', 'te', 'tes', 'toi', 'ton', 'tu', 'un', 'une', 'vos', 'votre', 'vous',
-  'été', 'etre', 'être', 'avoir', 'fait', 'faire', 'plus', 'moins', 'très', 'tout', 'tous',
-  'toute', 'toutes', 'aussi', 'ainsi', 'alors', 'après', 'avant', 'chez', 'contre', 'déjà',
-  'depuis', 'donc', 'dont', 'encore', 'entre', 'lors', 'quand', 'sans', 'selon', 'sous',
-  'vers', 'voici', 'voilà', 'cela', 'celui', 'celle', 'ceux', 'dont', 'quoi', 'dont',
-  'peut', 'peuvent', 'doit', 'doivent', 'sera', 'seront', 'était', 'étaient', 'ici', 'là',
-  'coup', 'point', 'face', 'suite', 'cas', 'fin', 'début', 'jour', 'jours', 'année',
-  'ans', 'mois', 'semaine', 'heure', 'heures', 'minute', 'fois', 'part', 'partie',
+  'alors', 'ainsi', 'apres', 'aucun', 'aussi', 'autre', 'autres', 'avant', 'avec', 'avoir',
+  'beaucoup', 'bilan', 'cette', 'ceux', 'chez', 'cinq', 'comme', 'contre', 'dans', 'declare',
+  'declarent', 'depuis', 'deux', 'devant', 'doit', 'dont', 'elle', 'elles', 'encore', 'entre',
+  'etat', 'etats', 'etre', 'exclusif', 'face', 'fait', 'faits', 'faut', 'fois', 'grand', 'grande',
+  'haut', 'heure', 'heures', 'hier', 'huit', 'info', 'infos', 'jour', 'jours', 'leur', 'leurs',
+  'lors', 'mais', 'meme', 'memes', 'ministre', 'moins', 'mois', 'monde', 'neuf', 'nouveau',
+  'nouvelle', 'nouvelles', 'nous', 'nouvel', 'parce', 'parmi', 'part', 'passe', 'pays', 'pendant',
+  'personne', 'petit', 'plus', 'plusieurs', 'point', 'pour', 'premier', 'premiere', 'pres',
+  'quand', 'quatre', 'quel', 'quelle', 'quelles', 'quels', 'sans', 'selon', 'sept', 'sera',
+  'seront', 'situation', 'sont', 'sous', 'suite', 'sujet', 'tous', 'tout', 'toute', 'toutes',
+  'trois', 'trop', 'urgent', 'vers', 'veut', 'voir', 'vous', 'votre', 'annonce', 'annoncent',
+  'appelle', 'appellent', 'demande', 'demandent', 'denonce', 'denoncent', 'mise', 'place',
+  'president', 'republique', 'democratique', 'congo', 'kinshasa', 'article', 'articles', 'video',
+  'radiookapi', 'actualite', '7sur7', 'opinion', 'politico', 'potentiel', 'wab',
 ]);
 
-/**
- * Termes trop génériques pour constituer un « trou de couverture » :
- * ils apparaissent dans presque tous les titres RDC et noieraient les vrais sujets.
- */
-const GAP_IGNORED_TERMS = new Set([
-  'congo', 'rdc', 'kinshasa', 'lubumbashi', 'goma', 'bukavu', 'mbuji', 'kananga',
-  'actualite', 'actualites', 'info', 'infos', 'nouveau', 'nouvelle', 'nouvelles',
-  'annonce', 'declare', 'declaration', 'affirme', 'explique', 'indique', 'precise',
-  'selon', 'apres', 'entre', 'contre', 'encore', 'toujours', 'video', 'photos',
-  'direct', 'exclusif', 'urgent', 'reaction', 'reactions', 'propos', 'interview',
-]);
-
-const MIN_TERM_LENGTH = 4;
-
-function normalizeTerm(raw: string): string {
+function normalizeToken(raw: string): string {
   return raw
+    .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+/** Supprime le suffixe « - NomMédia » ajouté par Google News RSS. */
+export function cleanCompetitorHeadline(title: string): string {
+  return title
+    .replace(/\s+[-–|]\s+(?:7sur7\.cd|opinion-info(?:\.cd)?|actualite\.cd|radio okapi|le potentiel|politico\.cd)$/i, '')
     .trim();
 }
 
-function countTerms(titles: string[]): Map<string, number> {
+export function extractKeywords(titles: string[], limit = 8): SeoKeywordCount[] {
   const counts = new Map<string, number>();
 
   for (const title of titles) {
+    const cleaned = cleanCompetitorHeadline(title);
     const seenInTitle = new Set<string>();
-    for (const word of normalizeTerm(title).split(/\s+/)) {
-      if (word.length < MIN_TERM_LENGTH) continue;
-      if (STOP_WORDS.has(word)) continue;
-      if (/^\d+$/.test(word)) continue;
-      if (seenInTitle.has(word)) continue;
-      seenInTitle.add(word);
-      counts.set(word, (counts.get(word) ?? 0) + 1);
+    const words = cleaned.split(/[\s’'"«»()[\]:;,.!?/\\–—-]+/);
+    for (const rawWord of words) {
+      const token = normalizeToken(rawWord);
+      if (token.length < 4 || /^\d+$/.test(token) || STOP_WORDS.has(token)) continue;
+      if (seenInTitle.has(token)) continue;
+      seenInTitle.add(token);
+      counts.set(token, (counts.get(token) ?? 0) + 1);
     }
   }
 
-  return counts;
-}
-
-export function extractKeywords(titles: string[], limit = 8): SeoKeywordCount[] {
-  return [...countTerms(titles).entries()]
-    .filter(([term]) => !GAP_IGNORED_TERMS.has(term))
+  return [...counts.entries()]
+    .filter(([, count]) => count >= 2)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, limit)
     .map(([term, count]) => ({ term, count }));
 }
 
-function parseTime(value?: string): number {
-  if (!value?.trim()) return 0;
-  const time = Date.parse(value.trim());
-  return Number.isFinite(time) ? time : 0;
+function isWithinHours(isoOrDate: string | undefined, cutoffMs: number): boolean {
+  if (!isoOrDate) return true;
+  const ts = Date.parse(isoOrDate);
+  if (!Number.isFinite(ts)) return true;
+  return ts >= cutoffMs;
 }
 
-function isWithinWindow(value: string | undefined, windowHours: number): boolean {
-  const time = parseTime(value);
-  if (!time) return false;
-  return Date.now() - time <= windowHours * 60 * 60 * 1000;
-}
-
-async function loadCompetitor(
-  source: NewsSourceConfig,
-  windowHours: number
+async function fetchCompetitor(
+  source: { id: string; name: string; homeUrl: string; rssUrls: string[] },
+  cutoffMs: number
 ): Promise<SeoCompetitorSource> {
-  const base: SeoCompetitorSource = {
-    id: source.id,
-    name: source.name,
-    homeUrl: source.homeUrl,
-    reachable: false,
-    items: 0,
-    recent: 0,
-    topKeywords: [],
-    headlines: [],
-  };
-
   try {
-    const items = await discoverFromRssList(source.rssUrls, 30, { timeoutMs: 8_000 });
-    if (items.length === 0) {
-      return { ...base, error: 'Flux RSS vide ou indisponible' };
-    }
+    const rssUrls = COMPETITION_RSS_OVERRIDES[source.id] ?? source.rssUrls;
+    const discovered = await discoverFromRssList(rssUrls, 30, { timeoutMs: 8_000 });
+    const recentItems = discovered.filter((item) => isWithinHours(item.publishedAt, cutoffMs));
+    const titles = recentItems
+      .map((item) => cleanCompetitorHeadline(item.title || ''))
+      .filter(Boolean);
 
-    const recent = items.filter((item) => isWithinWindow(item.publishedAt, windowHours));
-    const pool = recent.length > 0 ? recent : items;
-    const headlines: SeoHeadline[] = pool
-      .slice(0, 8)
+    const headlines: SeoHeadline[] = recentItems
+      .filter((item) => item.title && item.url)
+      .slice(0, 6)
       .map((item) => ({
-        title: item.title?.trim() || item.url,
+        title: cleanCompetitorHeadline(item.title!),
         url: item.url,
-        ...(item.publishedAt ? { publishedAt: item.publishedAt } : {}),
+        publishedAt: item.publishedAt,
       }));
 
-    const publicationTimes = items.map((item) => parseTime(item.publishedAt)).filter(Boolean);
+    const latestTs = discovered
+      .map((item) => (item.publishedAt ? Date.parse(item.publishedAt) : 0))
+      .filter((ts) => Number.isFinite(ts) && ts > 0)
+      .sort((a, b) => b - a)[0];
 
     return {
-      ...base,
-      reachable: true,
-      items: items.length,
-      recent: recent.length,
-      ...(publicationTimes.length
-        ? { lastPublishedAt: new Date(Math.max(...publicationTimes)).toISOString() }
-        : {}),
-      topKeywords: extractKeywords(
-        pool.map((item) => item.title ?? ''),
-        10
-      ),
-      headlines,
-    };
-  } catch (error) {
-    return {
-      ...base,
-      error: error instanceof Error ? error.message : 'Erreur de lecture du flux',
-    };
-  }
-}
-
-interface OurStatsWithTerms extends SeoOurStats {
-  /** Tous les termes de nos titres (pas seulement le top affiché) pour la comparaison. */
-  terms: Map<string, number>;
-}
-
-async function loadOurs(windowHours: number): Promise<OurStatsWithTerms> {
-  try {
-    const articles = await getRecentArticlesForNewsSitemap(windowHours);
-    const titles = articles.map((article) => article.title);
-    const headlines: SeoHeadline[] = articles.slice(0, 10).map((article) => ({
-      title: article.title,
-      url: `${siteConfig.url}${getArticlePath(article)}`,
-      publishedAt: getArticleDisplayDate(article),
-    }));
-
-    return {
-      recent: articles.length,
+      id: source.id,
+      name: source.name,
+      homeUrl: source.homeUrl,
+      reachable: discovered.length > 0,
+      items: discovered.length,
+      recent: recentItems.length,
+      lastPublishedAt: latestTs ? new Date(latestTs).toISOString() : undefined,
       topKeywords: extractKeywords(titles, 10),
       headlines,
-      terms: countTerms(titles),
+      ...(discovered.length === 0 ? { error: 'Flux RSS vide ou indisponible' } : {}),
     };
-  } catch (error) {
+  } catch (err) {
     return {
+      id: source.id,
+      name: source.name,
+      homeUrl: source.homeUrl,
+      reachable: false,
+      items: 0,
       recent: 0,
       topKeywords: [],
       headlines: [],
-      terms: new Map<string, number>(),
-      error: error instanceof Error ? error.message : 'Strapi indisponible',
+      error: err instanceof Error ? err.message : 'Erreur RSS',
     };
   }
 }
 
-function buildGaps(
-  competitors: SeoCompetitorSource[],
-  ourTerms: Map<string, number>
-): { gaps: SeoCompetitionGap[]; overlap: SeoCompetitionGap[] } {
-  const aggregate = new Map<string, { count: number; sources: Set<string> }>();
+export async function getCompetitionSnapshot(options?: {
+  windowHours?: number;
+  force?: boolean;
+}): Promise<SeoCompetitionSnapshot> {
+  const windowHours = Math.min(168, Math.max(6, Math.round(options?.windowHours ?? 24)));
+  const cacheKey = `h:${windowHours}`;
+  const now = Date.now();
 
+  if (!options?.force && cachedSnapshot && cachedSnapshot.key === cacheKey && cachedSnapshot.expiresAt > now) {
+    return cachedSnapshot.data;
+  }
+
+  const cutoffMs = now - windowHours * 60 * 60 * 1000;
+  const competitorConfigs = [
+    ...NEWS_SOURCES.filter((s) => s.enabled),
+    ...COMPETITION_EXTRA_SOURCES,
+  ];
+
+  const [oursResult, siteSettingsResult, ...competitors] = await Promise.all([
+    getArticles({ pageSize: 50, page: 1 }).catch((err) => ({
+      articles: [],
+      error: err instanceof Error ? err.message : 'Strapi indisponible',
+    })),
+    getSiteSettings().catch(() => null),
+    ...competitorConfigs.map((source) => fetchCompetitor(source, cutoffMs)),
+  ]);
+
+  const ourRecent = ('articles' in oursResult ? oursResult.articles : []).filter((article) =>
+    isWithinHours(getArticleDisplayDate(article), cutoffMs)
+  );
+  const ourTitles = ourRecent.map((article) => article.title).filter(Boolean);
+  const ourKeywords = extractKeywords(ourTitles, 20);
+  const ourCountByTerm = new Map(ourKeywords.map((k) => [k.term, k.count]));
+
+  // Compter chaque terme chez tous nos titres récents (même si count=1) pour un vrai calcul de trou.
+  const allOurTermCount = new Map<string, number>();
+  for (const title of ourTitles) {
+    const seen = new Set<string>();
+    for (const rawWord of title.split(/[\s’'"«»()[\]:;,.!?/\\–—-]+/)) {
+      const token = normalizeToken(rawWord);
+      if (token.length < 4 || STOP_WORDS.has(token) || seen.has(token)) continue;
+      seen.add(token);
+      allOurTermCount.set(token, (allOurTermCount.get(token) ?? 0) + 1);
+    }
+  }
+
+  const compAgg = new Map<string, { count: number; sources: Set<string> }>();
   for (const source of competitors) {
-    for (const keyword of source.topKeywords) {
-      const row = aggregate.get(keyword.term) ?? { count: 0, sources: new Set<string>() };
-      row.count += keyword.count;
-      row.sources.add(source.name);
-      aggregate.set(keyword.term, row);
+    if (!source.reachable) continue;
+    for (const kw of source.topKeywords) {
+      const cur = compAgg.get(kw.term) ?? { count: 0, sources: new Set<string>() };
+      cur.count += kw.count;
+      cur.sources.add(source.name);
+      compAgg.set(kw.term, cur);
     }
   }
 
   const gaps: SeoCompetitionGap[] = [];
   const overlap: SeoCompetitionGap[] = [];
 
-  for (const [term, row] of aggregate.entries()) {
-    const ourCount = ourTerms.get(term) ?? 0;
-    const entry: SeoCompetitionGap = {
+  for (const [term, agg] of compAgg.entries()) {
+    const ourCount = allOurTermCount.get(term) ?? ourCountByTerm.get(term) ?? 0;
+    const row: SeoCompetitionGap = {
       term,
-      competitorCount: row.count,
+      competitorCount: agg.count,
       ourCount,
-      sources: [...row.sources].slice(0, 4),
+      sources: [...agg.sources],
     };
-    if (ourCount === 0 && row.count >= 2) gaps.push(entry);
-    else if (ourCount > 0) overlap.push(entry);
+    if (ourCount === 0) {
+      gaps.push(row);
+    } else {
+      overlap.push(row);
+    }
   }
 
-  gaps.sort((a, b) => b.competitorCount - a.competitorCount || a.term.localeCompare(b.term));
-  overlap.sort((a, b) => b.competitorCount - a.competitorCount || a.term.localeCompare(b.term));
+  gaps.sort(
+    (a, b) =>
+      b.sources.length - a.sources.length ||
+      b.competitorCount - a.competitorCount ||
+      a.term.localeCompare(b.term)
+  );
+  overlap.sort(
+    (a, b) => b.competitorCount + b.ourCount - (a.competitorCount + a.ourCount)
+  );
 
-  return { gaps: gaps.slice(0, 10), overlap: overlap.slice(0, 8) };
-}
+  const totalCompetitorArticles = competitors.reduce((sum, item) => sum + item.recent, 0);
+  const ratio =
+    ourRecent.length > 0 ? Number((totalCompetitorArticles / ourRecent.length).toFixed(2)) : 0;
 
-async function buildSnapshot(windowHours: number): Promise<SeoCompetitionSnapshot> {
-  const sources = NEWS_SOURCES.filter((source) => source.enabled);
+  const baseHealth = getIndexingHealth();
+  const liveSeo = siteSettingsResult
+    ? normalizeSiteSeoSettings(siteSettingsResult.chrome.seo)
+    : null;
 
-  const [ours, competitors] = await Promise.all([
-    loadOurs(windowHours),
-    Promise.all(sources.map((source) => loadCompetitor(source, windowHours))),
-  ]);
-
-  const { gaps, overlap } = buildGaps(competitors, ours.terms);
-  const competitorTotal = competitors.reduce((sum, item) => sum + item.recent, 0);
-
-  competitors.sort((a, b) => b.recent - a.recent);
-
-  // `terms` est interne au calcul : on ne l’expose pas dans la réponse JSON.
-  const oursStats: SeoOurStats = {
-    recent: ours.recent,
-    topKeywords: ours.topKeywords,
-    headlines: ours.headlines,
-    ...(ours.error ? { error: ours.error } : {}),
-  };
-
-  return {
+  const snapshot: SeoCompetitionSnapshot = {
     generatedAt: new Date().toISOString(),
     windowHours,
-    ours: oursStats,
-    competitors,
-    gaps,
-    overlap,
-    totals: {
-      ours: ours.recent,
-      competitors: competitorTotal,
-      ratio: ours.recent > 0 ? Math.round((competitorTotal / ours.recent) * 10) / 10 : 0,
+    ours: {
+      recent: ourRecent.length,
+      topKeywords: ourKeywords.slice(0, 10),
+      headlines: ourRecent.slice(0, 6).map((article) => ({
+        title: article.title,
+        url: `${siteConfig.url}${getArticlePath(article)}`,
+        publishedAt: getArticleDisplayDate(article),
+      })),
+      ...('error' in oursResult && oursResult.error ? { error: String(oursResult.error) } : {}),
     },
-    indexing: getIndexingHealth(),
+    competitors,
+    gaps: gaps.slice(0, 12),
+    overlap: overlap.slice(0, 10),
+    totals: {
+      ours: ourRecent.length,
+      competitors: totalCompetitorArticles,
+      ratio,
+    },
+    indexing: {
+      ...baseHealth,
+      ...(liveSeo?.googleNewsPublication
+        ? { newsPublication: liveSeo.googleNewsPublication }
+        : {}),
+    },
   };
-}
 
-let cached: { at: number; data: SeoCompetitionSnapshot } | null = null;
-let inflight: Promise<SeoCompetitionSnapshot> | null = null;
+  cachedSnapshot = {
+    key: cacheKey,
+    expiresAt: now + CACHE_TTL_MS,
+    data: snapshot,
+  };
 
-export async function getCompetitionSnapshot(options?: {
-  windowHours?: number;
-  force?: boolean;
-}): Promise<SeoCompetitionSnapshot> {
-  const requested = options?.windowHours;
-  const windowHours =
-    typeof requested === 'number' && Number.isFinite(requested) && requested > 0
-      ? Math.min(72, Math.max(1, Math.floor(requested)))
-      : DEFAULT_WINDOW_HOURS;
-
-  if (
-    !options?.force &&
-    cached &&
-    cached.data.windowHours === windowHours &&
-    Date.now() - cached.at < CACHE_TTL_MS
-  ) {
-    return cached.data;
-  }
-
-  if (!inflight) {
-    inflight = buildSnapshot(windowHours)
-      .then((data) => {
-        cached = { at: Date.now(), data };
-        return data;
-      })
-      .finally(() => {
-        inflight = null;
-      });
-  }
-
-  return inflight;
+  return snapshot;
 }
