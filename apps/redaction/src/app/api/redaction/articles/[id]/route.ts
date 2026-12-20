@@ -11,7 +11,7 @@ import {
   requireRedactionUser,
   updateEditorArticle,
 } from '@/lib/redaction/strapi-editor';
-import { triggerReaderPushOnPublish } from '@/lib/redaction/trigger-reader-push';
+import { triggerArticlePublishSideEffects } from '@/lib/redaction/trigger-reader-push';
 import type { ArticleEditorPayload } from '@/lib/redaction/types';
 
 interface RouteContext {
@@ -46,7 +46,10 @@ export async function PUT(request: Request, context: RouteContext) {
     const body = normalizeEditorSavePayload(raw, { isUpdate: true });
     const article = await updateEditorArticle(user, id, body);
     if (isExplicitEditorPublish(body) && isLiveRedactionArticle(article)) {
-      void triggerReaderPushOnPublish(article.slug);
+      await triggerArticlePublishSideEffects({
+        slug: article.slug,
+        categorySlug: article.category?.slug,
+      });
     }
     return NextResponse.json({ article });
   } catch (err) {

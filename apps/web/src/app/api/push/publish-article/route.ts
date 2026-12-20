@@ -1,13 +1,16 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { pushConfig } from '@/lib/push/config';
 import { publishArticlePush } from '@/lib/push/publish-article';
 import { hasValidInternalSecret } from '@/lib/security/rate-limit';
 
-export async function POST(request: NextRequest) {
-  const secret =
-    request.headers.get('x-push-secret') || request.headers.get('x-revalidation-secret');
+export async function POST(request: Request) {
+  const pushSecret = request.headers.get('x-push-secret');
+  const revalidationSecret = request.headers.get('x-revalidation-secret');
+  const authorized =
+    hasValidInternalSecret(pushSecret, pushConfig.secret) ||
+    hasValidInternalSecret(revalidationSecret, process.env.REVALIDATION_SECRET);
 
-  if (!hasValidInternalSecret(secret, pushConfig.secret)) {
+  if (!authorized) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

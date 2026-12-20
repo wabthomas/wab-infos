@@ -1,3 +1,5 @@
+import { fetchSiteInternal } from '../../../../lib/site-internal-fetch';
+
 export default {
   async beforeCreate(event: { params: { data: Record<string, unknown> } }) {
     ensureArticleSlug(event.params.data, false);
@@ -218,11 +220,10 @@ async function triggerRevalidation(
   result?: { slug?: string; category?: { slug?: string } }
 ) {
   const secret = process.env.REVALIDATION_SECRET;
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
   if (!secret) return;
 
   try {
-    await fetch(`${siteUrl}/api/revalidate`, {
+    await fetchSiteInternal('/api/revalidate', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -263,15 +264,17 @@ async function triggerNewsletter(result: {
   if (!isRecentPublication(result.publishedAt, result.wpPublishedAt)) return;
 
   const secret = process.env.NEWSLETTER_SECRET || process.env.REVALIDATION_SECRET;
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
   if (!secret) return;
 
   try {
-    const response = await fetch(`${siteUrl}/api/newsletter/send-article`, {
+    const response = await fetchSiteInternal('/api/newsletter/send-article', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'x-newsletter-secret': secret,
+        ...(process.env.REVALIDATION_SECRET
+          ? { 'x-revalidation-secret': process.env.REVALIDATION_SECRET }
+          : {}),
       },
       body: JSON.stringify({ slug: result.slug }),
     });
@@ -323,18 +326,20 @@ async function triggerSocialPublish(result: {
   }
 
   const secret = process.env.SOCIAL_SECRET || process.env.REVALIDATION_SECRET;
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
   if (!secret) {
     console.error('[social] skipped: SOCIAL_SECRET / REVALIDATION_SECRET missing');
     return;
   }
 
   try {
-    const response = await fetch(`${siteUrl}/api/social/publish-article`, {
+    const response = await fetchSiteInternal('/api/social/publish-article', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'x-social-secret': secret,
+        ...(process.env.REVALIDATION_SECRET
+          ? { 'x-revalidation-secret': process.env.REVALIDATION_SECRET }
+          : {}),
       },
       body: JSON.stringify({ slug: result.slug }),
     });
@@ -372,15 +377,17 @@ async function triggerPushPublish(result: {
   if (!isRecentPublication(result.publishedAt, result.wpPublishedAt)) return;
 
   const secret = process.env.PUSH_SECRET || process.env.REVALIDATION_SECRET;
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
   if (!secret) return;
 
   try {
-    const response = await fetch(`${siteUrl}/api/push/publish-article`, {
+    const response = await fetchSiteInternal('/api/push/publish-article', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'x-push-secret': secret,
+        ...(process.env.REVALIDATION_SECRET
+          ? { 'x-revalidation-secret': process.env.REVALIDATION_SECRET }
+          : {}),
       },
       body: JSON.stringify({ slug: result.slug }),
     });

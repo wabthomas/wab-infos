@@ -10,7 +10,7 @@ import {
   RedactionAuthError,
   requireRedactionUser,
 } from '@/lib/redaction/strapi-editor';
-import { triggerReaderPushOnPublish } from '@/lib/redaction/trigger-reader-push';
+import { triggerArticlePublishSideEffects } from '@/lib/redaction/trigger-reader-push';
 import type { ArticleEditorPayload } from '@/lib/redaction/types';
 import { getEditorSiteSettings } from '@/lib/redaction/site-settings';
 import { defaultArticleEmptyContent } from '@wab-infos/shared';
@@ -111,7 +111,10 @@ export async function POST(request: Request) {
 
     const article = await createEditorArticle(user, body as ArticleEditorPayload);
     if (isExplicitEditorPublish(body) && isLiveRedactionArticle(article)) {
-      void triggerReaderPushOnPublish(article.slug);
+      await triggerArticlePublishSideEffects({
+        slug: article.slug,
+        categorySlug: article.category?.slug,
+      });
     }
     return NextResponse.json({ article }, { status: 201 });
   } catch (err) {

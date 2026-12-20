@@ -22,6 +22,7 @@ import {
   saveAiArticleDraft,
   type AiArticleRow,
 } from '@/lib/ai/strapi-ai';
+import { triggerArticlePublishSideEffects } from '@/lib/redaction/trigger-reader-push';
 
 export interface ReformulateResult {
   documentId: string;
@@ -341,7 +342,11 @@ export async function reformulateImportedArticle(
         title: draft.title,
       };
     }
-    await publishAiArticle(documentId, payload);
+    const published = await publishAiArticle(documentId, payload);
+    await triggerArticlePublishSideEffects({
+      slug: published.slug || article.slug,
+      categorySlug: published.categorySlug || draft.categorySlug || article.category?.slug,
+    });
     return {
       documentId,
       published: true,

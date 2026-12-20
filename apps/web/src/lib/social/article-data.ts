@@ -1,7 +1,10 @@
 import type { StrapiMedia } from '@wab-infos/shared';
 import qs from 'qs';
 import { getArticlePath } from '@/config/site';
+import { ensureStrapiLoopback } from '@/lib/cms-loopback';
 import { socialConfig } from '@/lib/social/config';
+
+ensureStrapiLoopback();
 
 const STRAPI_URL = process.env.STRAPI_URL || process.env.NEXT_PUBLIC_STRAPI_URL || 'http://localhost:8090';
 const STRAPI_TOKEN = process.env.STRAPI_API_TOKEN;

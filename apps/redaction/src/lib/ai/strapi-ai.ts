@@ -236,9 +236,11 @@ export async function saveAiArticleDraft(
 export async function publishAiArticle(
   documentId: string,
   data: Record<string, unknown>
-): Promise<void> {
+): Promise<{ slug?: string; categorySlug?: string }> {
   const now = new Date().toISOString();
-  await aiStrapiFetch(`/articles/${documentId}?status=published`, undefined, {
+  const res = await aiStrapiFetch<{
+    data?: { slug?: string; category?: { slug?: string } | null };
+  }>(`/articles/${documentId}?status=published`, { populate: { category: { fields: ['slug'] } } }, {
     method: 'PUT',
     body: JSON.stringify({
       data: {
@@ -250,6 +252,10 @@ export async function publishAiArticle(
       },
     }),
   });
+  return {
+    slug: res.data?.slug,
+    categorySlug: res.data?.category?.slug,
+  };
 }
 
 export async function createAiDraftArticle(data: Record<string, unknown>): Promise<string> {

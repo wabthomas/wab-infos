@@ -4,10 +4,13 @@ import { socialConfig } from '@/lib/social/config';
 import { hasValidInternalSecret } from '@/lib/security/rate-limit';
 
 export async function POST(request: NextRequest) {
-  const secret =
-    request.headers.get('x-social-secret') || request.headers.get('x-revalidation-secret');
+  const socialSecret = request.headers.get('x-social-secret');
+  const revalidationSecret = request.headers.get('x-revalidation-secret');
+  const authorized =
+    hasValidInternalSecret(socialSecret, socialConfig.secret) ||
+    hasValidInternalSecret(revalidationSecret, process.env.REVALIDATION_SECRET);
 
-  if (!hasValidInternalSecret(secret, socialConfig.secret)) {
+  if (!authorized) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

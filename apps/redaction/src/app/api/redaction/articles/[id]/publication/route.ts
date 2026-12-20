@@ -6,7 +6,7 @@ import {
   requireRedactionUser,
   setEditorArticlePublication,
 } from '@/lib/redaction/strapi-editor';
-import { triggerReaderPushOnPublish } from '@/lib/redaction/trigger-reader-push';
+import { triggerArticlePublishSideEffects } from '@/lib/redaction/trigger-reader-push';
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -23,7 +23,10 @@ export async function POST(request: Request, context: RouteContext) {
 
     const article = await setEditorArticlePublication(user, id, body.publish);
     if (body.publish && isLiveRedactionArticle(article)) {
-      void triggerReaderPushOnPublish(article.slug);
+      await triggerArticlePublishSideEffects({
+        slug: article.slug,
+        categorySlug: article.category?.slug,
+      });
     }
     return NextResponse.json({ article });
   } catch (err) {
