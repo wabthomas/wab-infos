@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowRight, CalendarClock, Plus, ReceiptText, Scale, ShieldCheck } from 'lucide-react';
-import { ComptaBadge, ComptaCard, ComptaEmpty, ComptaIconLink, ComptaMetric, ComptaShell } from '@/components/redaction/compta/compta-shell';
+import { ComptaShell } from '@/components/redaction/compta/compta-shell';
+import { ComptaBadge, ComptaCard, ComptaEmpty, ComptaIconLink, ComptaMetric } from '@/components/redaction/compta/compta-ui';
 import { getComptaContext } from '@/lib/redaction/compta/settings';
 import { listEntries } from '@/lib/redaction/compta/entries';
 import { listJournals } from '@/lib/redaction/compta/journals';

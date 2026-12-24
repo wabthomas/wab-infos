@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ArrowRight, CalendarDays, FileSpreadsheet, Scale, UsersRound, WalletCards } from 'lucide-react';
-import { ComptaCard, ComptaMetric, ComptaShell } from '@/components/redaction/compta/compta-shell';
+import { ComptaShell } from '@/components/redaction/compta/compta-shell';
+import { ComptaCard, ComptaMetric } from '@/components/redaction/compta/compta-ui';
 import { getComptaContext } from '@/lib/redaction/compta/settings';
 import {
   getRhReconciliation,

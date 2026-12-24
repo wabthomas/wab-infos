@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { BookOpen } from 'lucide-react';
-import { ComptaCard, ComptaEmpty, ComptaShell } from '@/components/redaction/compta/compta-shell';
+import { ComptaShell } from '@/components/redaction/compta/compta-shell';
+import { ComptaCard, ComptaEmpty } from '@/components/redaction/compta/compta-ui';
 import { getComptaContext } from '@/lib/redaction/compta/settings';
 import { listAccounts } from '@/lib/redaction/compta/accounts';
 import { listLedger } from '@/lib/redaction/compta/ledger';

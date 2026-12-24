@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { ArrowLeft, Plus } from 'lucide-react';
-import { ComptaBadge, ComptaCard, ComptaEmpty, ComptaShell } from '@/components/redaction/compta/compta-shell';
+import { ComptaShell } from '@/components/redaction/compta/compta-shell';
+import { ComptaBadge, ComptaCard, ComptaEmpty } from '@/components/redaction/compta/compta-ui';
 import { getComptaContext } from '@/lib/redaction/compta/settings';
 import { getJournal, listJournals } from '@/lib/redaction/compta/journals';
 import { listEntries } from '@/lib/redaction/compta/entries';

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Download, Scale } from 'lucide-react';
-import { ComptaBadge, ComptaCard, ComptaEmpty, ComptaShell } from '@/components/redaction/compta/compta-shell';
+import { ComptaShell } from '@/components/redaction/compta/compta-shell';
+import { ComptaBadge, ComptaCard, ComptaEmpty } from '@/components/redaction/compta/compta-ui';
 import { getComptaContext } from '@/lib/redaction/compta/settings';
 import { listTrialBalance } from '@/lib/redaction/compta/trial-balance';
 import { formatMinorUnits } from '@/lib/redaction/compta/display';

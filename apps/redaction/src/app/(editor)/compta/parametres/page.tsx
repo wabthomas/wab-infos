@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { Info, Settings, ShieldCheck } from 'lucide-react';
-import { ComptaCard, ComptaShell } from '@/components/redaction/compta/compta-shell';
+import { ComptaShell } from '@/components/redaction/compta/compta-shell';
+import { ComptaCard } from '@/components/redaction/compta/compta-ui';
 import { ComptaSettingsManager } from '@/components/redaction/compta/compta-settings-manager';
 import { getComptaContext } from '@/lib/redaction/compta/settings';
 import { listFiscalYears, listRoleGrants } from '@/lib/redaction/compta/settings';

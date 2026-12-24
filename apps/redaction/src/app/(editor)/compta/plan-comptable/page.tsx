@@ -1,5 +1,6 @@
 import { Calculator, Info } from 'lucide-react';
-import { ComptaCard, ComptaShell } from '@/components/redaction/compta/compta-shell';
+import { ComptaShell } from '@/components/redaction/compta/compta-shell';
+import { ComptaCard } from '@/components/redaction/compta/compta-ui';
 import { ComptaAccountsManager } from '@/components/redaction/compta/compta-accounts-manager';
 import { getComptaContext } from '@/lib/redaction/compta/settings';
 import { listAccounts, listAccountsByClass } from '@/lib/redaction/compta/accounts';

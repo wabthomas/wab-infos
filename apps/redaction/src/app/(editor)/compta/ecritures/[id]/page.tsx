@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { ArrowLeft, CalendarDays, Hash, Landmark, LockKeyhole, User } from 'lucide-react';
-import { ComptaBadge, ComptaCard, ComptaShell } from '@/components/redaction/compta/compta-shell';
+import { ComptaShell } from '@/components/redaction/compta/compta-shell';
+import { ComptaBadge, ComptaCard } from '@/components/redaction/compta/compta-ui';
 import { ComptaEntryActions } from '@/components/redaction/compta/compta-entry-actions';
 import { getComptaContext } from '@/lib/redaction/compta/settings';
 import { getEntry } from '@/lib/redaction/compta/entries';

@@ -1,5 +1,6 @@
 import { CalendarClock, LockKeyhole } from 'lucide-react';
-import { ComptaBadge, ComptaCard, ComptaShell } from '@/components/redaction/compta/compta-shell';
+import { ComptaShell } from '@/components/redaction/compta/compta-shell';
+import { ComptaBadge, ComptaCard } from '@/components/redaction/compta/compta-ui';
 import { ComptaPeriodActions } from '@/components/redaction/compta/compta-period-actions';
 import { getComptaContext } from '@/lib/redaction/compta/settings';
 import { formatComptaMonth, statusLabel, statusTone } from '@/lib/redaction/compta/display';

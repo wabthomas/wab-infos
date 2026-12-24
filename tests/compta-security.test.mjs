@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { capabilitiesForComptaRoles } from '../apps/redaction/src/lib/redaction/compta/authorization.ts';
@@ -55,4 +57,27 @@ test('comptabilité : limitation de débit', () => {
   assert.equal(third.allowed, false);
   assert.ok(third.retryAfterSeconds > 0);
   resetRateLimit(key);
+});
+
+test('comptabilité : séparation Server/Client des composants UI et icônes', () => {
+  const repoRoot = path.resolve(import.meta.dirname, '..');
+  const uiPath = path.join(repoRoot, 'apps/redaction/src/components/redaction/compta/compta-ui.tsx');
+  const uiSource = fs.readFileSync(uiPath, 'utf8');
+  assert.doesNotMatch(uiSource, /^['"]use client['"]/m);
+
+  const pagesRoot = path.join(repoRoot, 'apps/redaction/src/app/(editor)/compta');
+  const collectFiles = (dir) =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      return entry.isDirectory() ? collectFiles(full) : full.endsWith('.tsx') ? [full] : [];
+    });
+
+  for (const file of collectFiles(pagesRoot)) {
+    const content = fs.readFileSync(file, 'utf8');
+    assert.doesNotMatch(
+      content,
+      /import\s*\{[^}]*\bCompta(?:Card|Badge|Empty|Metric|IconLink)\b[^}]*\}\s*from\s*['"]@\/components\/redaction\/compta\/compta-shell['"]/,
+      `Le composant serveur ${path.relative(repoRoot, file)} ne doit pas importer de primitives UI depuis compta-shell`,
+    );
+  }
 });

@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ArrowLeft, CalendarDays } from 'lucide-react';
-import { ComptaCard, ComptaEmpty, ComptaShell } from '@/components/redaction/compta/compta-shell';
+import { ComptaShell } from '@/components/redaction/compta/compta-shell';
+import { ComptaCard, ComptaEmpty } from '@/components/redaction/compta/compta-ui';
 import { ComptaRhProposalButton } from '@/components/redaction/compta/compta-rh-actions';
 import { getComptaContext } from '@/lib/redaction/compta/settings';
 import { listRhOpeningBalances } from '@/lib/redaction/compta/rh';
