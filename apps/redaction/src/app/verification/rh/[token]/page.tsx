@@ -16,7 +16,7 @@ export default async function VerifyRhIssue({ params }: { params: Promise<{ toke
       record = result.rows[0];
     } catch { /* Ne pas exposer les détails de la base. */ }
   }
-  return <main className="mx-auto min-h-screen max-w-2xl px-5 py-12 text-foreground sm:py-20">
+  return <main className="wab-page-fade-in mx-auto min-h-screen max-w-2xl px-5 py-12 text-foreground sm:py-20">
     <div className="rounded-[1.75rem] border border-border bg-card p-6 shadow-lg sm:p-10">
       <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Registre RH · vérification</p>
       <h1 className="mt-3 text-2xl font-bold sm:text-3xl">{record?.status === 'issued' ? 'Émission enregistrée' : record?.status === 'revoked' ? 'Émission révoquée' : 'Document non vérifiable'}</h1>

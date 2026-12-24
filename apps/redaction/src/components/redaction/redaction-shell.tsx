@@ -811,7 +811,10 @@ export function RedactionShell({
         style={rootStyle}
       >
         {sidebar}
-        <div className="fixed inset-0 z-50 flex min-w-0 flex-col overflow-hidden bg-background lg:static lg:z-auto lg:flex-1">
+        <div
+          key={pathname}
+          className="wab-page-fade-in fixed inset-0 z-50 flex min-w-0 flex-col overflow-hidden bg-background lg:static lg:z-auto lg:flex-1"
+        >
           {children}
         </div>
       </div>
@@ -881,8 +884,9 @@ export function RedactionShell({
           className="redaction-main-scroll min-h-0 w-full flex-1 overflow-y-auto overscroll-y-contain [-webkit-overflow-scrolling:touch]"
         >
           <div
+            key={pathname}
             className={cn(
-              'mx-auto w-full px-4 py-4 lg:px-8 lg:py-8 lg:pb-10',
+              'wab-page-fade-in mx-auto w-full px-4 py-4 lg:px-8 lg:py-8 lg:pb-10',
               // La barre basse est flottante partout : contenu assez bas pour ne rien masquer.
               rhBarHidden ? 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]' : 'pb-[calc(7rem+env(safe-area-inset-bottom))]',
               pathname === '/parametres' || inRh ? 'lg:max-w-[1400px]' : 'lg:max-w-6xl',

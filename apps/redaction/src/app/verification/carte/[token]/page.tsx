@@ -22,7 +22,7 @@ export default async function VerifyPressCard({params}:{params:Promise<{token:st
       }
     } catch {card=null;}
   }
-  return <main className="mx-auto min-h-screen max-w-xl p-6 sm:py-16"><section className="rounded-2xl border border-border bg-card p-6 shadow-lg sm:p-9">
+  return <main className="wab-page-fade-in mx-auto min-h-screen max-w-xl p-6 sm:py-16"><section className="rounded-2xl border border-border bg-card p-6 shadow-lg sm:p-9">
     <p className="text-xs font-bold uppercase tracking-widest text-primary">Wab-infos · vérification RH</p>
     <h1 className="mt-3 text-2xl font-bold">Carte de presse · statut actuel</h1>
     {card ? <div className="mt-6 space-y-4 text-sm">

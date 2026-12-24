@@ -397,7 +397,7 @@ export function RedactionLoginForm() {
   const busy = loading || googleLoading || waLoading;
 
   return (
-    <div className={`relative flex min-h-[100dvh] flex-col overflow-hidden ${LOGIN_HERO}`}>
+    <div className={`wab-page-fade-in relative flex min-h-[100dvh] flex-col overflow-hidden ${LOGIN_HERO}`}>
       <div className="pointer-events-none absolute inset-0 opacity-[0.10]" style={{ backgroundImage: LOGIN_PATTERN }} aria-hidden />
       <div className="pointer-events-none absolute -left-24 -top-24 h-[26rem] w-[26rem] rounded-full bg-white/10 blur-3xl" aria-hidden />
       <div className="pointer-events-none absolute -bottom-32 -right-24 h-[30rem] w-[30rem] rounded-full bg-[#0b1220]/50 blur-3xl" aria-hidden />
