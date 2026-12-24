@@ -64,6 +64,25 @@ test('comptabilité : une écriture doit être équilibrée et mono-devise', () 
   assert.equal(validateEntryInput({ ...valid, description: '' }).ok, false);
   assert.equal(validateEntryInput({ ...valid, lines: [valid.lines[0], { ...valid.lines[1], debit: '5', credit: '5' }] }).ok, false);
   assert.equal(validateEntryInput({ ...valid, lines: [valid.lines[0], { ...valid.lines[1], debit: '0', credit: '0' }] }).ok, false);
+
+  const validMinor = {
+    journalId,
+    entryDate: '2026-11-10',
+    description: 'Paie du personnel Wab',
+    currency: 'USD',
+    lines: [
+      { accountId: accountA, debitMinor: '0', creditMinor: '23000' },
+      { accountId: accountB, debitMinor: '23000', creditMinor: '0' },
+    ],
+  };
+  const minorResult = validateEntryInput(validMinor);
+  assert.equal(minorResult.ok, true);
+  if (minorResult.ok) {
+    assert.equal(minorResult.entry.totalDebitMinor, 23000n);
+    assert.equal(minorResult.entry.totalCreditMinor, 23000n);
+  }
+  assert.equal(validateEntryInput({ ...validMinor, lines: [validMinor.lines[0], { accountId: accountB, debitMinor: '0', creditMinor: '0' }] }).ok, false);
+  assert.equal(validateEntryInput({ ...validMinor, lines: [validMinor.lines[0], { accountId: accountB, debit: '230', debitMinor: '23000', creditMinor: '0' }] }).ok, false);
 });
 
 test('comptabilité : totaux et numérotation', () => {

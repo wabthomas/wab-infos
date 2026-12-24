@@ -30,6 +30,13 @@ function optionalUuid(value: unknown): string | null | undefined {
   return isUuid(value) ? value : undefined;
 }
 
+function parseMinorAmount(value: unknown): bigint | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!/^\d{1,17}$/.test(trimmed)) return null;
+  return BigInt(trimmed);
+}
+
 export function entryBalance(lines: Array<{ debitMinor: string | bigint; creditMinor: string | bigint }>): {
   debit: bigint;
   credit: bigint;
@@ -74,8 +81,11 @@ export function validateEntryInput(value: unknown): EntryValidation {
       ? null
       : normalizeOptionalText(line.label, 300);
     if (label === undefined) return { ok: false, error: 'Libellé de ligne invalide (300 caractères maximum).' };
-    const debit = parseAmount(line.debit ?? '0');
-    const credit = parseAmount(line.credit ?? '0');
+    const hasMajor = line.debit !== undefined || line.credit !== undefined;
+    const hasMinor = line.debitMinor !== undefined || line.creditMinor !== undefined;
+    if (hasMajor && hasMinor) return { ok: false, error: 'Format de montant de ligne ambigu.' };
+    const debit = hasMinor ? parseMinorAmount(line.debitMinor ?? '0') : parseAmount(line.debit ?? '0');
+    const credit = hasMinor ? parseMinorAmount(line.creditMinor ?? '0') : parseAmount(line.credit ?? '0');
     if (debit === null || credit === null) return { ok: false, error: 'Montant de ligne invalide.' };
     if (debit <= BigInt(0) && credit <= BigInt(0)) return { ok: false, error: 'Chaque ligne doit porter un débit ou un crédit strictement positif.' };
     if (debit > BigInt(0) && credit > BigInt(0)) return { ok: false, error: 'Une ligne ne peut pas porter un débit et un crédit simultanément.' };
