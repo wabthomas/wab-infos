@@ -5,13 +5,16 @@ import { db } from './database';
 import { filterAllowedEmails } from './notification-preferences-db';
 import { enqueueWhatsApp } from './whatsapp-outbox';
 import type { RhChatPushNotice } from './chat-notify';
+import { withAdminChatRecipients } from './chat-recipients';
 
 /** Libellé générique utilisé quand l'aperçu n'a pas pu être construit. */
 function genericNotice(kind: 'group' | 'private'): RhChatPushNotice {
   return {
     title: kind === 'group' ? 'Nouveau message du groupe' : 'Nouveau message RH',
     body: 'Vous avez reçu un nouveau message.',
+    message: 'Vous avez reçu un nouveau message.',
     senderName: '',
+    adminVisible: false,
     roomId: '',
     kind,
     senderId: '',
@@ -30,7 +33,13 @@ export async function pushRhChatMessage(
 ): Promise<void> {
   if (!allEmails.length) return;
   try {
-    const emails = await filterAllowedEmails(allEmails, 'chat');
+    // Les administrateurs reçoivent aussi les messages des groupes et des fils RH
+    // (jamais une discussion privée entre deux collaborateurs, hors de leur portée),
+    // sauf s'ils ont coupé « Chat » dans leurs préférences.
+    const recipients = notice.adminVisible
+      ? await withAdminChatRecipients(allEmails)
+      : allEmails;
+    const emails = await filterAllowedEmails(recipients, 'chat');
     if (!emails.length) return;
     const url = notice.roomId
       ? `/mon-rh/chat?room=${encodeURIComponent(notice.roomId)}`
@@ -45,6 +54,10 @@ export async function pushRhChatMessage(
         sender: notice.senderName || notice.title,
         conversation: notice.roomId || notice.title,
         kind: notice.kind,
+        // Le message seul (sans la mention) + le contexte de réponse pour le fil natif.
+        message: notice.message,
+        ...(notice.replyToName ? { replyTo: notice.replyToName } : {}),
+        ...(notice.replyPreview ? { replyPreview: notice.replyPreview } : {}),
       },
     });
     if (result.failed) console.warn('[rh-chat] notifications push non livrées', result.failed);

@@ -159,6 +159,7 @@ export async function saveRhChatMessage(input: RhChatMessageInput & { senderEmai
       senderId: input.senderId,
       senderEmail: input.senderEmail ?? '',
       body: input.body,
+      replyTo: input.replyTo,
       kindHint: 'private',
     });
     await client.query('COMMIT');

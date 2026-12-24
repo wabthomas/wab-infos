@@ -400,6 +400,64 @@ export default {
         },
         config: { auth: false },
       },
+      /**
+       * E-mails des administrateurs (rôle « admin » Strapi Admin ou rôle marqué admin dans
+       * Users & Permissions) : ils reçoivent aussi les notifications de chat.
+       * Réservé au secret interne, jamais à un jeton public.
+       */
+      {
+        method: 'GET',
+        path: '/auth/redaction-admins',
+        handler: async (ctx: KoaCtx) => {
+          const expected = process.env.REVALIDATION_SECRET?.trim() || '';
+          if (!expected || readInternalSecret(ctx) !== expected) {
+            ctx.status = 403;
+            ctx.body = { error: 'Forbidden' };
+            return;
+          }
+          const emails = new Set<string>();
+          try {
+            const admins = await strapi.db.query('admin::user').findMany({
+              where: { blocked: false },
+              populate: ['roles'],
+            });
+            for (const admin of admins as Array<{ email?: string; roles?: Array<{ code?: string; name?: string }> }>) {
+              const isAdmin = (admin.roles ?? []).some((role) => {
+                const code = String(role?.code ?? '').toLowerCase();
+                const name = String(role?.name ?? '').toLowerCase();
+                return code === 'strapi-super-admin' || code === 'strapi-admin' || name === 'super admin' || name === 'admin';
+              });
+              if (isAdmin && admin.email) emails.add(admin.email.trim().toLowerCase());
+            }
+          } catch (error) {
+            strapi.log.warn(`[auth] redaction-admins admin lookup failed: ${error instanceof Error ? error.message : String(error)}`);
+          }
+          try {
+            const profiles = await strapi.db.query('plugin::users-permissions.role').findMany({
+              where: { name: { $in: ['admin', 'Admin', 'Administrateur', 'administrateur', 'Super Admin', 'super admin'] } },
+            });
+            const roleIds = (profiles as Array<{ id?: number }>).map((role) => role?.id).filter((id): id is number => typeof id === 'number');
+            if (roleIds.length) {
+              const users = await strapi.db.query('plugin::users-permissions.user').findMany({
+                where: { blocked: false, role: { id: { $in: roleIds } } },
+              });
+              for (const user of users as Array<{ email?: string }>) {
+                if (user.email) emails.add(user.email.trim().toLowerCase());
+              }
+            }
+          } catch (error) {
+            strapi.log.warn(`[auth] redaction-admins users-permissions lookup failed: ${error instanceof Error ? error.message : String(error)}`);
+          }
+          const extra = (process.env.REDACTION_CHAT_ADMIN_EMAILS ?? '')
+            .split(',')
+            .map((value) => value.trim().toLowerCase())
+            .filter(Boolean);
+          for (const email of extra) emails.add(email);
+          ctx.set('Cache-Control', 'no-store');
+          ctx.body = { emails: [...emails].sort() };
+        },
+        config: { auth: false },
+      },
       {
         method: 'GET',
         path: '/auth/redaction-profile',

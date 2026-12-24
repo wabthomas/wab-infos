@@ -117,11 +117,15 @@ public class FcmService extends FirebaseMessagingService {
         Map<String, String> data = remoteMessage.getData();
         String title = clean(data.get("title"), isRedactionApp() ? "Wab Rédaction" : "Message");
         String body = clean(data.get("body"), "Nouveau message");
+        // Texte du message seul (la mention « X répond à Y » ne sert qu'à la bannière).
+        String message = clean(data.get("message"), body);
         String sender = clean(data.get("sender"), "");
         String conversation = clean(data.get("conversation"), title);
         String avatar = data.get("avatar");
         String url = absoluteUrl(data.get("url"));
         boolean group = "group".equals(data.get("chatKind"));
+        String replyTo = clean(data.get("replyTo"), "");
+        String replyPreview = clean(data.get("replyPreview"), "");
 
         Bitmap photo = avatar != null ? downloadImage(avatar) : null;
 
@@ -134,12 +138,16 @@ public class FcmService extends FirebaseMessagingService {
         Person senderPerson = senderBuilder.build();
 
         long when = remoteMessage.getSentTime() > 0 ? remoteMessage.getSentTime() : System.currentTimeMillis();
+        // Dans le fil, la citation est explicite : « ↪ Bob : … » comme dans une messagerie.
+        String entryText = replyTo.isEmpty()
+                ? message
+                : "\u21AA " + replyTo + " : " + (replyPreview.isEmpty() ? "message" : replyPreview);
         List<ChatEntry> history = chatHistory.get(conversation);
         if (history == null) {
             history = new ArrayList<>();
             chatHistory.put(conversation, history);
         }
-        history.add(new ChatEntry(senderPerson, body, when));
+        history.add(new ChatEntry(senderPerson, entryText, when));
 
         NotificationCompat.MessagingStyle style =
                 new NotificationCompat.MessagingStyle(isRedactionApp() ? "Wab Rédaction" : "Wab-infos")

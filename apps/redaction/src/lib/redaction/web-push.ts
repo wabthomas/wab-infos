@@ -158,7 +158,14 @@ export async function notifyEditorsByEmail(
     body: string;
     url: string;
     image?: FcmNotificationImage;
-    chat?: { sender: string; conversation: string; kind: 'group' | 'private' };
+    chat?: {
+      sender: string;
+      conversation: string;
+      kind: 'group' | 'private';
+      message?: string;
+      replyTo?: string;
+      replyPreview?: string;
+    };
   }
 ): Promise<{ sent: number; failed: number }> {
   if (!isFirebaseAdminConfigured() || !ensureFirebaseAdmin()) {

@@ -273,6 +273,7 @@ export async function POST(request: Request) {
           senderId: person.id,
           senderEmail: (await requireRhPrincipal()).email,
           body: messageBody,
+          replyTo: typeof d.replyTo === 'string' ? d.replyTo : null,
         });
         await client.query('COMMIT');
         release();

@@ -10,6 +10,7 @@ import {
 } from '../apps/redaction/src/lib/redaction/rh/chat-notify.ts';
 import { seedChatSchema } from './helpers/chat-notify-db.mjs';
 import { buildFcmMessage } from '../apps/redaction/src/lib/firebase/admin.ts';
+import { adminChatEmails } from '../apps/redaction/src/lib/redaction/rh/chat-recipients.ts';
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -237,4 +238,150 @@ test('APK : FcmService dessine un fil de discussion (photo ronde, groupe, un fil
   assert.match(app, /if \(isRedactionApp\(this\)\) \{\s*createChatNotificationChannel\(\);/);
   // Les abonnements aux sujets lecteurs ne sont pas créés dans l'APK Rédaction.
   assert.match(app, /\} else \{\s*WabInfosFcmInit\.subscribeToDefaultTopics\(\);/);
+});
+
+test('aperçu chat : une réponse nomme l’auteur cité', async () => {
+  const db = new PGlite();
+  try {
+    const { alice, bob, group, priv } = await seedChatSchema(db);
+    await db.exec(`CREATE TABLE redaction_rh.chat_messages(
+      id uuid PRIMARY KEY, room_id uuid, sender_id uuid, reply_to uuid, body text,
+      file_name text, file_mime text);`);
+    const parent = '30000000-0000-4000-8000-000000000001';
+    await db.query(
+      `INSERT INTO redaction_rh.chat_messages(id,room_id,sender_id,body) VALUES($1,$2,$3,'Le papier est prêt pour relecture.')`,
+      [parent, group, bob]
+    );
+
+    // Groupe : « Alice répond à Bob Kasa : … »
+    let notice = await rhChatRoomNotice(db, {
+      roomId: group,
+      senderId: alice,
+      senderEmail: 'alice@wab-infos.com',
+      body: 'Merci, je relis.',
+      replyTo: parent,
+    });
+    assert.equal(notice.replyToName, 'Bob Kasa');
+    assert.equal(notice.replyPreview, 'Le papier est prêt pour relecture.');
+    assert.equal(notice.body, 'Alice Mbala : Alice Mbala répond à Bob Kasa : Merci, je relis.');
+    assert.equal(notice.message, 'Merci, je relis.');
+
+    // Sans citation, le texte reste inchangé.
+    notice = await rhChatRoomNotice(db, {
+      roomId: group,
+      senderId: alice,
+      senderEmail: 'alice@wab-infos.com',
+      body: 'Réunion à 15 h.',
+    });
+    assert.equal(notice.body, 'Alice Mbala : Réunion à 15 h.');
+    assert.equal(notice.replyToName, undefined);
+
+    // Fil privé : « Réponse à Bob Kasa : … » (le message cité doit appartenir au fil).
+    const privateParent = '30000000-0000-4000-8000-000000000002';
+    await db.query(
+      `INSERT INTO redaction_rh.chat_messages(id,room_id,sender_id,body) VALUES($1,$2,$3,'Tu peux relire ?')`,
+      [privateParent, priv, bob]
+    );
+    notice = await rhChatRoomNotice(db, {
+      roomId: priv,
+      senderId: alice,
+      senderEmail: 'alice@wab-infos.com',
+      body: 'Bien reçu.',
+      replyTo: privateParent,
+    });
+    assert.equal(notice.body, 'Réponse à Bob Kasa : Bien reçu.');
+
+    // Une citation d'une autre conversation est ignorée (pas de fuite de contenu).
+    notice = await rhChatRoomNotice(db, {
+      roomId: priv,
+      senderId: alice,
+      senderEmail: 'alice@wab-infos.com',
+      body: 'Sans contexte.',
+      replyTo: parent,
+    });
+    assert.equal(notice.body, 'Sans contexte.');
+    assert.equal(notice.replyToName, undefined);
+  } finally {
+    await db.close();
+  }
+});
+
+test('chat : les administrateurs reçoivent aussi les notifications', async () => {
+  const [recipients, push] = await Promise.all([
+    read('apps/redaction/src/lib/redaction/rh/chat-recipients.ts'),
+    read('apps/redaction/src/lib/redaction/rh/chat-push.ts'),
+  ]);
+  // Ajout avant le filtre des préférences : un admin qui coupe « Chat » reste exclu.
+  // Limité aux groupes et fils RH : une conversation privée n'est jamais transmise à l'admin.
+  assert.match(push, /const recipients = notice\.adminVisible\s*\? await withAdminChatRecipients\(allEmails\)\s*: allEmails;/);
+  assert.match(push, /const emails = await filterAllowedEmails\(recipients, 'chat'\);/);
+  assert.match(recipients, /REDACTION_CHAT_ADMIN_EMAILS/);
+  assert.match(recipients, /\/api\/auth\/redaction-admins/);
+  assert.match(recipients, /'x-revalidation-secret': secret/);
+  // Sans CMS joignable, la liste configurée suffit et rien ne bloque.
+  assert.match(recipients, /\} catch \{\s*\/\/ CMS indisponible/);
+
+  const cms = await read('apps/cms/src/index.ts');
+  assert.match(cms, /path: '\/auth\/redaction-admins'/);
+  assert.match(cms, /code === 'strapi-super-admin' \|\| code === 'strapi-admin'/);
+  assert.match(cms, /plugin::users-permissions\.role/);
+  assert.match(cms, /for \(const email of extra\) emails\.add\(email\);/);
+
+  process.env.REDACTION_CHAT_ADMIN_EMAILS = 'boss@wab-infos.com, second@wab-infos.com';
+  process.env.REVALIDATION_SECRET = '';
+  try {
+    const adminEmails = await adminChatEmails();
+    assert.deepEqual(adminEmails, ['boss@wab-infos.com', 'second@wab-infos.com']);
+  } finally {
+    delete process.env.REDACTION_CHAT_ADMIN_EMAILS;
+    process.env.REVALIDATION_SECRET = 'secret-chat-test';
+  }
+});
+
+test('fil natif : la réponse citée apparaît dans le message empilé', async () => {
+  process.env.FIREBASE_SERVICE_ACCOUNT_JSON = JSON.stringify({
+    type: 'service_account',
+    project_id: 'demo',
+    client_email: 'x@demo.iam.gserviceaccount.com',
+    private_key: '-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----\n',
+  });
+  const message = buildFcmMessage(
+    'token-1',
+    {
+      title: 'Rédaction Kinshasa',
+      body: 'Alice Mbala : Alice Mbala répond à Bob Kasa : Merci.',
+      url: '/mon-rh/chat?room=abc',
+      chat: {
+        sender: 'Alice Mbala',
+        conversation: 'abc',
+        kind: 'group',
+        message: 'Merci.',
+        replyTo: 'Bob Kasa',
+        replyPreview: 'Le papier est prêt.',
+      },
+    },
+    'https://redaction.test'
+  );
+  assert.equal(message.data.message, 'Merci.');
+  assert.equal(message.data.replyTo, 'Bob Kasa');
+  assert.equal(message.data.replyPreview, 'Le papier est prêt.');
+
+  const service = await read('apps/reader-android/android/app/src/withFcm/java/com/wabinfos/app/FcmService.java');
+  assert.match(service, /String replyTo = clean\(data\.get\("replyTo"\), ""\);/);
+  assert.match(service, /"\\u21AA " \+ replyTo \+ " : "/);
+});
+
+test('aperçu chat : l’administration ne voit que les groupes et les fils RH', async () => {
+  const db = new PGlite();
+  try {
+    const { alice, group, priv, rhThread } = await seedChatSchema(db);
+    const base = { senderId: alice, senderEmail: 'alice@wab-infos.com', body: 'Bonjour' };
+
+    assert.equal((await rhChatRoomNotice(db, { ...base, roomId: group })).adminVisible, true);
+    assert.equal((await rhChatRoomNotice(db, { ...base, roomId: rhThread })).adminVisible, true);
+    // Discussion privée entre deux collaborateurs : hors de portée de l'administration.
+    assert.equal((await rhChatRoomNotice(db, { ...base, roomId: priv })).adminVisible, false);
+  } finally {
+    await db.close();
+  }
 });
