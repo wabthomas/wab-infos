@@ -204,10 +204,10 @@ function Avatar({ name, src, size = 36 }: { name?: string; src?: string; size?: 
 }
 
 /** Barre basse flottante des espaces RH : position (au-dessus de la zone gestuelle) et capsule arrondie. */
-export const RH_FLOATING_NAV_POSITION = 'inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))]';
-export const RH_FLOATING_NAV_BAR = 'mx-auto flex max-w-lg items-center gap-1 rounded-[1.9rem] border border-border/70 bg-background/90 p-1.5 shadow-[0_12px_32px_-12px_rgba(15,23,42,0.45)] ring-1 ring-black/[0.03] backdrop-blur-xl supports-[backdrop-filter]:bg-background/75 dark:ring-white/[0.04]';
+export const RH_FLOATING_NAV_POSITION = 'inset-x-6 bottom-[max(0.75rem,env(safe-area-inset-bottom))]';
+export const RH_FLOATING_NAV_BAR = 'mx-auto flex w-full max-w-[21.5rem] items-center gap-1 rounded-[50px] border border-border/70 bg-background/95 p-1.5 shadow-[0_18px_40px_-8px_rgba(15,23,42,0.55),0_8px_18px_-6px_rgba(15,23,42,0.3)] ring-1 ring-black/[0.04] backdrop-blur-xl supports-[backdrop-filter]:bg-background/80 dark:shadow-[0_18px_42px_-8px_rgba(0,0,0,0.85)] dark:ring-white/[0.06]';
 /** Barre basse éditoriale : même capsule flottante que la RH, mais dégradé de la charte (rouge → bordeaux → bleu nuit). */
-export const EDITORIAL_NAV_BAR = `mx-auto flex max-w-lg items-center gap-1 rounded-[1.9rem] ${RH_GRADIENT_BAR} p-1.5 shadow-[0_12px_32px_-12px_rgba(15,23,42,0.55)] ring-1 ring-black/[0.08]`;
+export const EDITORIAL_NAV_BAR = `mx-auto flex w-full max-w-[21.5rem] items-center gap-1 rounded-[50px] ${RH_GRADIENT_BAR} p-1.5 shadow-[0_18px_40px_-8px_rgba(15,23,42,0.65),0_8px_18px_-6px_rgba(15,23,42,0.38)] ring-1 ring-black/[0.1]`;
 
 export function MobileNavItem({
   href,
@@ -239,7 +239,7 @@ export function MobileNavItem({
       aria-current={active ? 'page' : undefined}
       className={cn(
         'relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 transition-colors',
-        floating ? 'rounded-[1.35rem] py-2.5' : 'rounded-xl py-2',
+        floating ? 'rounded-[42px] py-2.5' : 'rounded-xl py-2',
         gradient
           ? active
             ? 'bg-white/20 text-white shadow-sm'
@@ -890,10 +890,11 @@ export function RedactionShell({
               // La barre basse est flottante partout : contenu assez bas pour ne rien masquer.
               rhBarHidden ? 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]' : 'pb-[calc(7rem+env(safe-area-inset-bottom))]',
               pathname === '/parametres' || inRh ? 'lg:max-w-[1400px]' : 'lg:max-w-6xl',
-              inChat && 'max-lg:px-0 max-lg:py-0 max-lg:pb-0'
+              inChat && 'max-lg:px-0 max-lg:py-0 max-lg:pb-0',
+              inProfile && 'max-lg:px-0 max-lg:pt-0'
             )}
           >
-            <div className={inChat ? 'hidden lg:block' : ''}><RedactionPushBanner rhOnly={rhOnly} /></div>
+            <div className={inChat ? 'hidden lg:block' : inProfile ? 'max-lg:px-4 max-lg:pt-2' : ''}><RedactionPushBanner rhOnly={rhOnly} /></div>
             <ManagementNotificationsContext.Provider value={managementNotifications}>{children}</ManagementNotificationsContext.Provider>
           </div>
         </main>

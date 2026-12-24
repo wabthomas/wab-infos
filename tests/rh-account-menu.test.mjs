@@ -45,8 +45,9 @@ test('barre basse RH : onglet « Vous » à la place de « Plus », capsule flot
   assert.match(shell, /href: '\/rh\/plus', label: 'Vous', icon: User, avatar: true/);
   assert.match(shell, /href: '\/mon-rh\/plus', label: 'Vous', icon: User, avatar: true/);
   assert.doesNotMatch(shell, /label: 'Plus'/);
-  assert.match(shell, /RH_FLOATING_NAV_POSITION = 'inset-x-3 bottom-\[max\(0\.75rem,env\(safe-area-inset-bottom\)\)\]'/);
-  assert.match(shell, /rounded-\[1\.9rem\]/);
+  assert.match(shell, /RH_FLOATING_NAV_POSITION = 'inset-x-6 bottom-\[max\(0\.75rem,env\(safe-area-inset-bottom\)\)\]'/);
+  assert.match(shell, /rounded-\[50px\]/);
+  assert.match(shell, /max-w-\[21\.5rem\]/);
   assert.match(shell, /aria-current=\{active \? 'page' : undefined\}/);
 });
 

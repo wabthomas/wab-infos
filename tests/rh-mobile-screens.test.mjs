@@ -124,7 +124,7 @@ test('C : filtre d’envoi (push + e-mail) sans toucher à « Mes notifications 
   assert.match(database, /INSERT INTO redaction_rh\.notifications[\s\S]*void pushRhDecisionForCollaborator/);
   assert.match(database, /if \(!\(await notificationAllowed\(email, categoryForType\(type\)\)\)\) return;/);
   assert.match(database, /filterAllowedEmails\(rows\.rows\.map/);
-  assert.match(chat, /filterAllowedEmails\(allEmails, 'chat'\)/);
+  assert.match(chat, /filterAllowedEmails\((?:allEmails|recipients), 'chat'\)/);
   assert.match(card, /notificationAllowed\(email,'documents'\)/);
   assert.match(prefsDb, /42P01/);
   assert.match(prefsDb, /notification_prefs_update/);

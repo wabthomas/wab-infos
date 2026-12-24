@@ -10,8 +10,9 @@ test('barre basse éditoriale : capsule flottante au dégradé de la charte, san
   // L'onglet E-mails a quitté la barre basse : la newsletter vit dans Réglages.
   assert.doesNotMatch(shell, /label="E-mails"/);
   // La barre éditoriale réutilise la capsule flottante RH et le dégradé rouge → bordeaux → bleu nuit.
-  assert.match(shell, /EDITORIAL_NAV_BAR = `mx-auto flex max-w-lg items-center gap-1 rounded-\[1\.9rem\] \$\{RH_GRADIENT_BAR\}/);
+  assert.match(shell, /EDITORIAL_NAV_BAR = `mx-auto flex w-full max-w-\[21\.5rem\] items-center gap-1 rounded-\[50px\] \$\{RH_GRADIENT_BAR\}/);
   assert.ok(RH_GRADIENT_BAR.includes('from-[#c41e3a]'));
+  assert.match(shell, /inProfile && 'max-lg:px-0 max-lg:pt-0'/);
   // Position flottante unique pour tous les écrans (plus de barre plaque au bas de l'écran).
   assert.match(shell, /redaction-mobile-nav fixed z-40 lg:hidden \$\{rhBarHidden \? 'hidden' : ''\} \$\{RH_FLOATING_NAV_POSITION\}/);
   assert.match(shell, /floatingNav \? RH_FLOATING_NAV_BAR : EDITORIAL_NAV_BAR/);
@@ -46,8 +47,10 @@ test('Profil mobile : écran « Mon compte » (carte d\'identité, groupes paste
   assert.match(page, /AccountSection title="Rédaction"/);
   assert.match(page, /AccountSection title="Mon espace"/);
   assert.match(page, /bg-blue-500\/10 text-blue-700/);
-  // Le bandeau dégradé de la charte et l'ancre des notifications push sont conservés.
+  // Le bandeau dégradé pleine largeur en haut mobile et l'ancre des notifications push sont conservés.
   assert.match(page, /\$\{RH_GRADIENT_HERO\}/);
+  assert.match(page, /rounded-b-\[2rem\] lg:rounded-t-2xl/);
+  assert.doesNotMatch(page, /StatTile/);
   assert.match(page, /<div id="notifications"[^>]*><ProfilePushSettings \/>/);
   // Déconnexion en ligne rouge, comme sur l'écran « Mon compte » RH.
   const logout = await src('components/redaction/profile-logout-button.tsx');
