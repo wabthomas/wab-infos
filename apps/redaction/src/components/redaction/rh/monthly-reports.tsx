@@ -1,31 +1,30 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Download, FileText, History, Loader2, Mail, Paperclip, RotateCcw, Save, ShieldCheck, Sparkles, XCircle } from 'lucide-react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CheckCircle2, ChevronDown, ChevronUp, Download, FileText, History, Loader2, Mail, RotateCcw, Save, ShieldCheck, Sparkles, XCircle } from 'lucide-react';
+import { RhTablePagination, RhTableSearch, matchesSearchQuery } from './rh-table-controls';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { loadCollaborators } from '@/lib/redaction/rh/collaborators-client';
-import { deliverRhDocument } from '@/lib/redaction/rh/browser-document';
 import type { Collaborator } from '@/lib/redaction/rh/collaborator';
 import { amountForScore, type ScoreGrid, type ScoreKey } from '@/lib/redaction/rh/score-grids';
 import {
-  buildCollaboratorReportText, DELIVERY_CHANNEL_LABELS, DELIVERY_STATUS_LABELS, minorToDecimal, monthLabel, MONTHLY_REPORT_STATUS_LABELS, previousMonth,
+  DELIVERY_CHANNEL_LABELS, DELIVERY_STATUS_LABELS, minorToDecimal, monthLabel, MONTHLY_REPORT_STATUS_LABELS, previousMonth,
   reportGrid, stripReportCaveats, totalForGrid,
   type ComponentStatus, type MonthlyReportRecord, type MonthlyReportSummary, type ReportDelivery,
 } from '@/lib/redaction/rh/monthly-report';
-import { RH_GRADIENT_HERO } from '@/lib/redaction/rh/brand';
 import { BrowserDocumentLink } from './browser-document-link';
 import { useRhNotice } from './use-rh-notice';
 
-const input = 'mt-1.5 block w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm disabled:opacity-60';
-const button = 'inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-50';
+const input = 'mt-1 block w-full rounded-lg border border-border bg-background px-2.5 py-2 text-xs disabled:opacity-60';
+const button = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90 disabled:opacity-50';
 const COMPONENT_STATUS_LABELS: Record<ComponentStatus, string> = {
-  valide_humain: 'Note de l’évaluateur', propose_ia: 'Proposition IA (règle approuvée)', estimation_ia: 'Estimation IA indicative',
+  valide_humain: 'Évaluateur', propose_ia: 'Proposition IA', estimation_ia: 'Estimation IA',
   a_completer: 'À compléter', non_applicable: 'Non applicable',
 };
 const AI_STATUS_LABELS = { complet: 'Analyse complète', incomplet: 'Analyse incomplète', bloque: 'Analyse bloquée' } as const;
 const emptyScores = (grid: ScoreGrid | null): Partial<Record<ScoreKey, string>> => Object.fromEntries((grid?.components ?? []).map(({ key }) => [key, '']));
 const amountText = (minor: string | null, currency: string | null) => minor !== null && currency ? `${minorToDecimal(minor).replace('.', ',')} ${currency}` : '—';
-const shown = (value: number | string | null) => value === null ? 'non communiqué' : String(value);
+const shown = (value: number | string | null) => value === null ? 'Non comm.' : String(value);
 
 async function readJson(response: Response) {
   const data = await response.json().catch(() => ({}));
@@ -34,31 +33,85 @@ async function readJson(response: Response) {
 }
 
 function DeliveryHistory({ deliveries }: { deliveries: ReportDelivery[] }) {
-  if (deliveries.length === 0) return <div className="space-y-2 rounded-xl border border-border p-4">
-    <p className="flex items-center gap-2 text-sm font-semibold"><History className="h-4 w-4 text-primary" />Historique des envois</p>
-    <p className="text-xs text-muted-foreground">Aucune remise enregistrée pour ce collaborateur.</p>
-  </div>;
-  return <div className="space-y-2 rounded-xl border border-border p-4">
-    <p className="flex items-center gap-2 text-sm font-semibold"><History className="h-4 w-4 text-primary" />Historique des envois <span className="font-normal text-muted-foreground">({deliveries.length})</span></p>
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[560px] text-left text-xs">
-        <thead className="text-muted-foreground">
-          <tr><th className="py-1.5 pr-3 font-semibold">Date</th><th className="py-1.5 pr-3 font-semibold">Mois</th><th className="py-1.5 pr-3 font-semibold">Canal</th><th className="py-1.5 pr-3 font-semibold">Destinataire</th><th className="py-1.5 pr-3 font-semibold">Statut</th><th className="py-1.5 font-semibold">Par</th></tr>
-        </thead>
-        <tbody>
-          {deliveries.map((item) => <tr key={item.id} className="border-t border-border/70 align-top">
-            <td className="py-1.5 pr-3 whitespace-nowrap">{new Date(item.createdAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</td>
-            <td className="py-1.5 pr-3 whitespace-nowrap">{item.month}</td>
-            <td className="py-1.5 pr-3 whitespace-nowrap">{DELIVERY_CHANNEL_LABELS[item.channel]}</td>
-            <td className="py-1.5 pr-3 break-all">{item.recipient || '—'}</td>
-            <td className="py-1.5 pr-3">{DELIVERY_STATUS_LABELS[item.status]}{item.error ? <span className="block text-red-700 dark:text-red-300">{item.error}</span> : null}</td>
-            <td className="py-1.5 break-all">{item.actorEmail}</td>
-          </tr>)}
-        </tbody>
-      </table>
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
+  const filtered = deliveries.filter((item) =>
+    matchesSearchQuery(search, [
+      item.month,
+      DELIVERY_CHANNEL_LABELS[item.channel],
+      item.recipient,
+      DELIVERY_STATUS_LABELS[item.status],
+      item.actorEmail,
+      item.error,
+    ]),
+  );
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  return (
+    <div className="space-y-2.5 rounded-xl border border-border bg-card p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="flex items-center gap-2 text-xs font-bold">
+          <History className="h-3.5 w-3.5 text-primary" />
+          Historique des envois <span className="font-normal text-muted-foreground">({deliveries.length})</span>
+        </p>
+        {deliveries.length > 0 && (
+          <RhTableSearch
+            value={search}
+            onChange={(val) => { setSearch(val); setPage(1); }}
+            placeholder="Rechercher mois, canal, destinataire…"
+            ariaLabel="Rechercher dans les envois"
+            className="w-60"
+          />
+        )}
+      </div>
+      {deliveries.length === 0 ? (
+        <p className="text-xs text-muted-foreground">Aucune remise enregistrée pour ce collaborateur.</p>
+      ) : filtered.length === 0 ? (
+        <p className="text-xs text-muted-foreground">Aucun envoi pour cette recherche.</p>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-border">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-muted/50 text-[11px] uppercase tracking-wide text-muted-foreground">
+              <tr>
+                <th className="px-3 py-2 font-semibold">Date</th>
+                <th className="px-3 py-2 font-semibold">Mois</th>
+                <th className="px-3 py-2 font-semibold">Canal</th>
+                <th className="px-3 py-2 font-semibold">Destinataire</th>
+                <th className="px-3 py-2 font-semibold">Statut</th>
+                <th className="px-3 py-2 font-semibold">Par</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {paged.map((item) => (
+                <tr key={item.id} className="align-top hover:bg-muted/25">
+                  <td className="whitespace-nowrap px-3 py-2 tabular-nums">{new Date(item.createdAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</td>
+                  <td className="whitespace-nowrap px-3 py-2 tabular-nums">{item.month}</td>
+                  <td className="whitespace-nowrap px-3 py-2">{DELIVERY_CHANNEL_LABELS[item.channel]}</td>
+                  <td className="break-all px-3 py-2 text-muted-foreground">{item.recipient || '—'}</td>
+                  <td className="px-3 py-2">
+                    <span>{DELIVERY_STATUS_LABELS[item.status]}</span>
+                    {item.error && <span className="block text-[11px] text-red-700 dark:text-red-300">{item.error}</span>}
+                  </td>
+                  <td className="break-all px-3 py-2 text-muted-foreground">{item.actorEmail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <RhTablePagination
+            totalItems={filtered.length}
+            page={safePage}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            ariaLabel="Pagination des envois"
+          />
+        </div>
+      )}
     </div>
-    <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Paperclip className="h-3.5 w-3.5" />Les fichiers eux-mêmes ne sont pas conservés : seule la tentative et son empreinte sont journalisées.</p>
-  </div>;
+  );
 }
 
 export function MonthlyReports({ today }: { today: string }) {
@@ -78,6 +131,11 @@ export function MonthlyReports({ today }: { today: string }) {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [browserLink, setBrowserLink] = useState<string | null>(null);
+  const [activeSubTab, setActiveSubTab] = useState<'evaluation' | 'diagnostics' | 'history'>('evaluation');
+  const [openCompKey, setOpenCompKey] = useState<string | null>(null);
+  const [historySearch, setHistorySearch] = useState('');
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyPageSize, setHistoryPageSize] = useState(15);
   const [error, setError] = useRhNotice('error');
   const [message, setMessage] = useRhNotice('success');
   const savedFingerprint = useRef('');
@@ -173,8 +231,10 @@ export function MonthlyReports({ today }: { today: string }) {
       const raw = scores[key];
       values[key] = raw === '' || raw === undefined ? null : Number(raw);
     }
-    setReportText(buildCollaboratorReportText({ previousText: reportText, grid, scores: values, notes }));
-    setMessage('Texte destiné au collaborateur régénéré à partir des notes et justifications.');
+    import('@/lib/redaction/rh/monthly-report').then(({ buildCollaboratorReportText }) => {
+      setReportText(buildCollaboratorReportText({ previousText: reportText, grid, scores: values, notes }));
+      setMessage('Texte destiné au collaborateur régénéré à partir des notes et justifications.');
+    }).catch(() => undefined);
   }
 
   async function act(action: 'save' | 'validate' | 'reopen' | 'cancel', silent = false) {
@@ -214,6 +274,7 @@ export function MonthlyReports({ today }: { today: string }) {
     if (!report) return;
     setBusy('pdf'); setError('');
     try {
+      const { deliverRhDocument } = await import('@/lib/redaction/rh/browser-document');
       const content = await pdf();
       setBrowserLink(await deliverRhDocument(content, `rapport-activite-${report.month}.pdf`));
       await readJson(await fetchRedaction(`/api/redaction/rh/rapports-mensuels/${report.id}/remise`, {
@@ -252,160 +313,330 @@ export function MonthlyReports({ today }: { today: string }) {
 
   const facts = analysis?.faits;
   const alerts = analysis ? [...analysis.cadrage.motifs] : [];
+  const filteredHistory = history.filter((item) =>
+    matchesSearchQuery(historySearch, [
+      item.month,
+      monthLabel(item.month),
+      MONTHLY_REPORT_STATUS_LABELS[item.status],
+      item.total,
+      item.amountMinor ? amountText(item.amountMinor, item.currency) : '',
+    ]),
+  );
+  const historyTotalPages = Math.max(1, Math.ceil(filteredHistory.length / historyPageSize));
+  const safeHistoryPage = Math.min(historyPage, historyTotalPages);
+  const pagedHistory = filteredHistory.slice((safeHistoryPage - 1) * historyPageSize, safeHistoryPage * historyPageSize);
 
   return <section className="space-y-4 rounded-xl border border-border bg-card p-4">
-    <div className="flex items-center gap-2.5">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/[0.08] text-primary"><Sparkles className="h-4 w-4" /></span>
-      <div>
-        <h3 className="text-sm font-bold">Rapport mensuel et rémunération</h3>
-        <p className="text-xs text-muted-foreground">Évaluation mensuelle et validation avant envoi au collaborateur.</p>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex items-center gap-2.5">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/[0.08] text-primary"><Sparkles className="h-4 w-4" /></span>
+        <div>
+          <h3 className="text-sm font-bold">Rapports mensuels &amp; évaluation</h3>
+          <p className="text-xs text-muted-foreground">Analyse IA, notation sur grille, PDF scellé et envoi e-mail.</p>
+        </div>
       </div>
+      {report && analysis && (
+        <div role="tablist" aria-label="Onglets du rapport mensuel" className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs">
+          {([
+            ['evaluation', 'Évaluation & Texte'],
+            ['diagnostics', 'Détails IA'],
+            ['history', `Historique (${history.length})`],
+          ] as const).map(([key, label]) => (
+            <button key={key} type="button" role="tab" aria-selected={activeSubTab === key} onClick={() => setActiveSubTab(key)}
+              className={`rounded-md px-2.5 py-1 font-semibold transition-colors ${activeSubTab === key ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
     <BrowserDocumentLink url={browserLink} />
     {error && <p role="alert" className="rounded-xl bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
     {message && <p role="status" className="text-sm text-primary">{message}</p>}
 
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      <label className="block text-sm font-medium">Collaborateur
-        <select value={collaboratorId} onChange={(e) => setCollaboratorId(e.target.value)} disabled={!!busy} className={input}>
+    <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-[240px_150px_minmax(0,1fr)_auto] lg:items-end">
+      <label className="block text-xs font-semibold text-muted-foreground">Collaborateur
+        <select value={collaboratorId} onChange={(e) => { setCollaboratorId(e.target.value); setHistoryPage(1); }} disabled={!!busy} className="mt-1 block h-9 w-full rounded-lg border border-border bg-background px-2.5 text-xs font-normal text-foreground">
           <option value="">Choisir…</option>
           {collaborators.map((item) => <option key={item.id} value={item.id}>{item.lastName} {item.firstName} — {item.jobTitle}</option>)}
         </select>
       </label>
-      <label className="block text-sm font-medium">Mois
-        <input type="month" value={month} max={today.slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} disabled={!!busy} className={input} />
+      <label className="block text-xs font-semibold text-muted-foreground">Mois
+        <input type="month" value={month} max={today.slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} disabled={!!busy} className="mt-1 block h-9 w-full rounded-lg border border-border bg-background px-2.5 text-xs font-normal text-foreground" />
       </label>
-      <label className="block text-sm font-medium sm:col-span-2 lg:col-span-1">Consignes <span className="font-normal text-muted-foreground">(facultatif)</span>
-        <input value={instructions} maxLength={1000} onChange={(e) => setInstructions(e.target.value)} disabled={!!busy} placeholder="Ex. insister sur les reportages terrain" className={input} />
+      <label className="block text-xs font-semibold text-muted-foreground">Consignes IA <span className="font-normal">(facultatif)</span>
+        <input value={instructions} maxLength={1000} onChange={(e) => setInstructions(e.target.value)} disabled={!!busy} placeholder="Ex. insister sur les reportages terrain…" className="mt-1 block h-9 w-full rounded-lg border border-border bg-background px-2.5 text-xs font-normal text-foreground" />
       </label>
-    </div>
-    <div className="flex flex-wrap items-center gap-2">
-      <button type="button" onClick={() => void generate()} disabled={!!busy || !collaboratorId || (!!report && report.status !== 'draft')} className={`${button} bg-primary text-primary-foreground`}>
-        {busy === 'generate' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-        {busy === 'generate' ? 'Analyse en cours (jusqu’à 1 min)…' : report ? 'Relancer l’analyse IA' : 'Analyser le mois avec l’IA'}
+      <button type="button" onClick={() => void generate()} disabled={!!busy || !collaboratorId || (!!report && report.status !== 'draft')} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+        {busy === 'generate' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+        {busy === 'generate' ? 'Analyse…' : report ? 'Relancer IA' : 'Analyser le mois'}
       </button>
-      {history.length > 0 && <span className="text-xs text-muted-foreground">Historique : {history.slice(0, 6).map((item) => <button key={item.id} type="button" onClick={() => { setMonth(item.month); void openReport(item.id); }} className="ml-1 underline-offset-2 hover:underline">{item.month} ({MONTHLY_REPORT_STATUS_LABELS[item.status].toLowerCase()})</button>)}</span>}
     </div>
 
-    {report && analysis && facts && <div className="space-y-5 border-t border-border pt-5">
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="rounded-full bg-primary/10 px-2.5 py-1 font-semibold text-primary">{MONTHLY_REPORT_STATUS_LABELS[report.status]}</span>
-        <span className="rounded-full bg-muted px-2.5 py-1">{AI_STATUS_LABELS[analysis.statut]}</span>
-        <span className="rounded-full bg-muted px-2.5 py-1">Confiance {analysis.confiance.niveau}</span>
-        <span className="text-muted-foreground">{report.collaborator.firstName} {report.collaborator.lastName} · {monthLabel(report.month)}{report.aiModel ? ` · ${report.aiProvider}/${report.aiModel}` : ''}</span>
-        {report.sentAt && <span className="text-muted-foreground">· envoyé à {report.sentTo} le {new Date(report.sentAt).toLocaleDateString('fr-FR')}</span>}
-      </div>
-      {analysis.resume && <p className="text-sm leading-6">{analysis.resume}</p>}
-      {alerts.length > 0 && <ul className="space-y-1 rounded-xl bg-amber-500/[0.08] p-4 text-xs leading-5 text-amber-900 dark:text-amber-200">{alerts.map((item) => <li key={item}>• {item}</li>)}</ul>}
-
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        {([
-          ['Jours attendus', facts.joursAttendus], ['Prestations effectuées', facts.prestationsEffectuees], ['Déclarations validées', facts.declarationsValidees],
-          ['Déclarations en attente', facts.declarationsEnAttente], ['Pointages complets', facts.pointagesComplets], ['Pointages incomplets', facts.pointagesIncomplets],
-          ['Absences approuvées', facts.absencesApprouvees], ['Absences en attente', facts.absencesEnAttente], ['Jours à vérifier', facts.joursSansReleve.length],
-          ...(analysis.grille?.youtube === false
-            ? [['Vidéos en attente de validation', facts.youtube.contributionsEnAttente]] as Array<[string, number | string | null]>
-            : [['Vidéos validées', facts.youtube.contributionsValidees], ['Vues cumulées', facts.youtube.vues], ['Vidéos en attente', facts.youtube.contributionsEnAttente]] as Array<[string, number | string | null]>),
-        ] as Array<[string, number | string | null]>).map(([label, value]) => <div key={label} className="rounded-xl border border-border bg-background p-3">
-          <p className="text-[11px] text-muted-foreground">{label}</p><p className="mt-0.5 text-base font-semibold">{shown(value)}</p></div>)}
-      </div>
-      {facts.joursSansReleve.length > 0 && <p className="text-xs text-muted-foreground">Jours sans relevé ni déclaration (à vérifier, ce ne sont pas des absences) : {facts.joursSansReleve.join(', ')}</p>}
-      {facts.debats && <p className="text-xs text-muted-foreground">Débats du mois : {facts.debats.constates} constaté(s), {facts.debats.validees} validée(s) · {facts.debats.attendusIndicatifs} attendu(s) à titre indicatif ({facts.debats.semainesCouvertes} semaine(s) couverte(s) ; clause « une émission débat par semaine » à confirmer par la Direction).</p>}
-      {facts.declarationsParType && facts.declarationsParType.length > 0 && <div className="flex flex-wrap gap-2">{facts.declarationsParType.map((item) => <span key={item.type} className="rounded-full border border-border px-2.5 py-1 text-xs">{item.label} : {item.total}{item.validees < item.total ? ` · ${item.validees} validée(s)` : ''}</span>)}</div>}
-
-      {(analysis.activites.synthese || analysis.activites.repartition.length > 0) && <div className="space-y-2">
-        <h4 className="text-sm font-semibold">Activités</h4>
-        {analysis.activites.synthese && <p className="text-sm leading-6 text-muted-foreground">{analysis.activites.synthese}</p>}
-        {analysis.activites.repartition.length > 0 && <div className="flex flex-wrap gap-2">{analysis.activites.repartition.map((item) => <span key={item.nature} title={item.exemples.join(' · ')} className="rounded-full border border-border px-2.5 py-1 text-xs">{item.nature} : {item.nombre}</span>)}</div>}
-      </div>}
-
-      {[['Points à vérifier', analysis.pointsAVerifier], ['Données manquantes', analysis.donneesManquantes], ['Corrections apportées par l’application à la réponse IA', analysis.correctionsServeur], ['Écarts de rémunération signalés', analysis.remuneration.ecarts]]
-        .filter(([, list]) => (list as string[]).length > 0).map(([title, list]) => <details key={title as string} className="rounded-xl border border-border p-3 text-sm">
-          <summary className="cursor-pointer font-semibold">{title as string} ({(list as string[]).length})</summary>
-          <ul className="mt-2 space-y-1 text-xs leading-5 text-muted-foreground">{(list as string[]).map((item, index) => <li key={index}>• {item}</li>)}</ul>
-        </details>)}
-
-      {!grid && <div className="space-y-1.5 rounded-xl border border-border p-3 text-xs text-muted-foreground">
-        <h4 className="text-sm font-semibold text-foreground">Rapport sans grille d’évaluation</h4>
-        <p>{analysis.remuneration.detailCalcul}</p>
-      </div>}
-
-      {grid && <div className="space-y-3">
-        <h4 className="text-sm font-semibold">Évaluation · {grid.label}</h4>
-        <div className="grid gap-3 lg:grid-cols-2">
-        {analysis.evaluation.composantes.map((component) => <div key={component.cle} className="rounded-xl border border-border p-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="font-semibold">{component.libelle} <span className="font-normal text-muted-foreground">/ {component.pointsMax}</span></p>
-            <p className="text-xs text-muted-foreground">IA : {component.points !== null ? `${component.points}/${component.pointsMax}` : component.fourchette ? `${component.fourchette[0]}–${component.fourchette[1]}` : '—'} · {COMPONENT_STATUS_LABELS[component.statut]}</p>
+    {report && analysis && facts && (
+      <div className="space-y-4 border-t border-border pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-primary/10 px-2.5 py-0.5 font-semibold text-primary">{MONTHLY_REPORT_STATUS_LABELS[report.status]}</span>
+            <span className="rounded-full bg-muted px-2.5 py-0.5">{AI_STATUS_LABELS[analysis.statut]}</span>
+            <span className="rounded-full bg-muted px-2.5 py-0.5">Confiance {analysis.confiance.niveau}</span>
+            <span className="font-medium text-foreground">{report.collaborator.firstName} {report.collaborator.lastName} · {monthLabel(report.month)}</span>
+            {report.aiModel && <span className="text-muted-foreground">({report.aiProvider}/{report.aiModel})</span>}
+            {report.sentAt && <span className="text-muted-foreground">· envoyé à {report.sentTo} le {new Date(report.sentAt).toLocaleDateString('fr-FR')}</span>}
           </div>
-          <p className="mt-2 text-xs leading-5 text-muted-foreground">{component.justification}</p>
-          {(component.clause || component.preuves.length > 0 || component.aVerifier.length > 0) && <details className="mt-2 text-xs leading-5 text-muted-foreground">
-            <summary className="cursor-pointer">Clause, preuves et vérifications</summary>
-            {component.clause && <p className="mt-1"><strong>Clause :</strong> {component.clause}</p>}
-            {component.regleAppliquee && <p><strong>Règle :</strong> {component.regleAppliquee}</p>}
-            {component.preuves.map((item, index) => <p key={`p${index}`}>• {item}</p>)}
-            {component.aVerifier.map((item, index) => <p key={`v${index}`}>⚠ {item}</p>)}
-          </details>}
-          <div className="mt-3 grid gap-3 sm:grid-cols-[120px_1fr]">
-            <label className="block text-xs font-medium">Note retenue
-              <input type="number" min={0} max={component.pointsMax} step={1} inputMode="numeric" value={scores[component.cle]} disabled={!editable || !!busy}
-                onChange={(e) => setScores((prev) => ({ ...prev, [component.cle]: e.target.value }))} className={input} />
-            </label>
-            <label className="block text-xs font-medium">Justification de l’évaluateur
-              <textarea rows={2} maxLength={2000} value={notes[component.cle]} disabled={!editable || !!busy}
-                onChange={(e) => setNotes((prev) => ({ ...prev, [component.cle]: e.target.value }))} className={input} />
-            </label>
+          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+            <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+            v{report.version} · {report.documentProof ? 'Scellé' : 'Prêt pour scellement'}
+          </span>
+        </div>
+
+        {activeSubTab === 'evaluation' && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+              {([
+                ['Jours attendus', facts.joursAttendus], ['Prestations', facts.prestationsEffectuees], ['Décl. validées', facts.declarationsValidees],
+                ['Pointages complets', facts.pointagesComplets], ['Absences approuvées', facts.absencesApprouvees],
+                ...(analysis.grille?.youtube === false
+                  ? [['Vidéos à vérifier', facts.youtube.contributionsEnAttente]] as Array<[string, number | string | null]>
+                  : [['Vidéos validées', facts.youtube.contributionsValidees]] as Array<[string, number | string | null]>),
+              ] as Array<[string, number | string | null]>).map(([label, value]) => (
+                <div key={label} className="rounded-lg border border-border bg-muted/20 px-3 py-2">
+                  <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+                  <p className="mt-0.5 text-sm font-bold tabular-nums">{shown(value)}</p>
+                </div>
+              ))}
+            </div>
+
+            {!grid ? (
+              <div className="rounded-xl border border-border p-3 text-xs text-muted-foreground">
+                <p className="font-semibold text-foreground">Rapport sans grille d’évaluation</p>
+                <p className="mt-0.5">{analysis.remuneration.detailCalcul}</p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Grille · {grid.label}</h4>
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <span>Total : <strong className="text-foreground">{(report.status === 'draft' ? liveTotal : report.total) ?? '—'} / {analysis.evaluation.totalMax}</strong></span>
+                    <span>Montant retenu : <strong className="text-primary">{report.status === 'draft' ? (liveAmount ? amountText(liveAmount, 'USD') : analysis.cadrage.baremeApplicable ? 'à compléter' : 'n/a') : amountText(report.amountMinor, report.currency)}</strong></span>
+                    {analysis.remuneration.montantPropose && <span className="text-muted-foreground">IA : {amountText(analysis.remuneration.montantPropose, 'USD')}</span>}
+                  </div>
+                </div>
+                <div className="overflow-x-auto rounded-xl border border-border">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-muted/60 text-[11px] uppercase tracking-wide text-muted-foreground">
+                      <tr>
+                        <th className="px-3 py-2 font-semibold">Composante</th>
+                        <th className="px-3 py-2 font-semibold">Suggestion IA</th>
+                        <th className="w-24 px-3 py-2 font-semibold">Note</th>
+                        <th className="px-3 py-2 font-semibold">Justification de l’évaluateur</th>
+                        <th className="px-3 py-2 text-right font-semibold">Preuves / IA</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {analysis.evaluation.composantes.map((component) => {
+                        const isOpen = openCompKey === component.cle;
+                        return (
+                          <Fragment key={component.cle}>
+                            <tr className={`align-top transition-colors ${isOpen ? 'bg-primary/[0.04]' : 'hover:bg-muted/20'}`}>
+                              <td className="px-3 py-2">
+                                <p className="font-semibold text-foreground">{component.libelle}</p>
+                                <p className="text-[11px] text-muted-foreground">Max {component.pointsMax} · {COMPONENT_STATUS_LABELS[component.statut]}</p>
+                              </td>
+                              <td className="whitespace-nowrap px-3 py-2 tabular-nums">
+                                <p className="font-medium">{component.points !== null ? `${component.points}/${component.pointsMax}` : component.fourchette ? `${component.fourchette[0]}–${component.fourchette[1]}` : '—'}</p>
+                                {editable && component.points !== null && (
+                                  <button type="button" disabled={!!busy} onClick={() => { setScores((prev) => ({ ...prev, [component.cle]: String(component.points) })); setNotes((prev) => ({ ...prev, [component.cle]: prev[component.cle] || component.justification })); }} className="mt-0.5 text-[11px] font-semibold text-primary hover:underline">
+                                    Appliquer
+                                  </button>
+                                )}
+                              </td>
+                              <td className="px-3 py-2">
+                                <input type="number" min={0} max={component.pointsMax} step={1} inputMode="numeric" aria-label={`Note ${component.libelle}`} value={scores[component.cle]} disabled={!editable || !!busy}
+                                  onChange={(e) => setScores((prev) => ({ ...prev, [component.cle]: e.target.value }))}
+                                  className="h-8 w-20 rounded-lg border border-border bg-background px-2 text-xs font-semibold tabular-nums" />
+                              </td>
+                              <td className="px-3 py-2">
+                                <textarea rows={2} maxLength={2000} aria-label={`Justification ${component.libelle}`} value={notes[component.cle]} disabled={!editable || !!busy}
+                                  onChange={(e) => setNotes((prev) => ({ ...prev, [component.cle]: e.target.value }))}
+                                  className="w-full min-w-52 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs" />
+                              </td>
+                              <td className="whitespace-nowrap px-3 py-2 text-right">
+                                <button type="button" aria-expanded={isOpen} onClick={() => setOpenCompKey(isOpen ? null : component.cle)}
+                                  className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold ${isOpen ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background hover:bg-muted'}`}>
+                                  {isOpen ? <>Fermer <ChevronUp className="h-3 w-3" /></> : <>Détails <ChevronDown className="h-3 w-3" /></>}
+                                </button>
+                              </td>
+                            </tr>
+                            {isOpen && (
+                              <tr className="bg-muted/25">
+                                <td colSpan={5} className="space-y-1.5 px-4 py-3 text-xs text-muted-foreground">
+                                  <p className="text-foreground">{component.justification}</p>
+                                  {component.clause && <p><strong>Clause :</strong> {component.clause}</p>}
+                                  {component.regleAppliquee && <p><strong>Règle :</strong> {component.regleAppliquee}</p>}
+                                  {component.preuves.map((item, index) => <p key={`p${index}`}>• {item}</p>)}
+                                  {component.aVerifier.map((item, index) => <p key={`v${index}`} className="text-amber-700 dark:text-amber-300">⚠ {item}</p>)}
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="text-[11px] text-muted-foreground">{analysis.remuneration.detailCalcul}</p>
+              </div>
+            )}
+
+            <div className="grid gap-3 lg:grid-cols-12">
+              <div className="space-y-1.5 lg:col-span-8">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold">Rapport destiné au collaborateur</span>
+                  {editable && (
+                    <button type="button" onClick={generateCollaboratorText} disabled={!!busy} className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-muted disabled:opacity-50">
+                      <Sparkles className="h-3 w-3" /> Régénérer depuis les notes
+                    </button>
+                  )}
+                </div>
+                <textarea rows={11} maxLength={8000} value={reportText} disabled={!editable || !!busy} onChange={(e) => setReportText(e.target.value)} className={`${input} leading-5`} />
+              </div>
+              <div className="space-y-2 lg:col-span-4">
+                <label className="block text-xs font-semibold">Note interne <span className="font-normal text-muted-foreground">(confidentielle)</span>
+                  <textarea rows={7} maxLength={4000} value={internalNote} disabled={!editable || !!busy} onChange={(e) => setInternalNote(e.target.value)} className={input} />
+                </label>
+                {editable && (
+                  <label className="flex items-start gap-2 rounded-lg border border-border bg-muted/20 p-2.5 text-xs">
+                    <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} className="mt-0.5" disabled={!!busy} />
+                    <span>Je valide les {grid ? `${grid.components.length} notes` : 'appréciations'} et le texte pour la Direction.</span>
+                  </label>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+              {editable && <>
+                <button type="button" onClick={() => void act('save')} disabled={!!busy} className={`${button} border border-border bg-card`}><Save className="h-3.5 w-3.5" />Enregistrer</button>
+                <button type="button" onClick={() => void act('validate')} disabled={!!busy || !confirm} className={`${button} bg-primary text-primary-foreground`}><CheckCircle2 className="h-3.5 w-3.5" />Valider le rapport</button>
+              </>}
+              {report.status === 'validated' && <button type="button" onClick={() => void act('reopen')} disabled={!!busy} className={`${button} border border-border bg-card`}><RotateCcw className="h-3.5 w-3.5" />Rouvrir</button>}
+              <button type="button" onClick={() => void download()} disabled={!!busy} className={`${button} border border-border bg-card`}>{busy === 'pdf' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}{editable ? 'Aperçu PDF' : 'Télécharger PDF'}</button>
+              {(report.status === 'validated' || report.status === 'sent') && <button type="button" onClick={() => void send()} disabled={!!busy} className={`${button} bg-primary text-primary-foreground`}>{busy === 'send' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}{report.status === 'sent' ? 'Renvoyer par e-mail' : 'Envoyer au collaborateur'}</button>}
+              <button type="button" onClick={() => void act('cancel')} disabled={!!busy} className={`${button} ml-auto text-red-700 dark:text-red-300`}><XCircle className="h-3.5 w-3.5" />Annuler</button>
+            </div>
           </div>
-          {editable && component.points !== null && <button type="button" disabled={!!busy} className="mt-2 text-xs text-primary underline-offset-2 hover:underline"
-            onClick={() => { setScores((prev) => ({ ...prev, [component.cle]: String(component.points) })); setNotes((prev) => ({ ...prev, [component.cle]: prev[component.cle] || component.justification })); }}>
-            Reprendre la proposition IA</button>}
-        </div>)}
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/60 p-3 text-sm">
-          <span>Total : <strong>{(report.status === 'draft' ? liveTotal : report.total) ?? '—'} / {analysis.evaluation.totalMax}</strong></span>
-          <span>{grid.rate.kind === 'cap' ? 'Montant selon le plafond' : 'Montant selon le barème'} : <strong>{report.status === 'draft' ? (liveAmount ? amountText(liveAmount, 'USD') : analysis.cadrage.baremeApplicable ? 'notes incomplètes' : 'non applicable') : amountText(report.amountMinor, report.currency)}</strong></span>
-          {analysis.remuneration.montantPropose && <span className="text-xs text-muted-foreground">Estimation IA : {amountText(analysis.remuneration.montantPropose, 'USD')}</span>}
-          {!analysis.remuneration.montantPropose && analysis.remuneration.fourchetteMontant && <span className="text-xs text-muted-foreground">Fourchette IA : {amountText(analysis.remuneration.fourchetteMontant[0], 'USD')} à {amountText(analysis.remuneration.fourchetteMontant[1], 'USD')}</span>}
-        </div>
-        <p className="text-xs leading-5 text-muted-foreground">{analysis.remuneration.detailCalcul} {analysis.remuneration.reserve}</p>
-      </div>}
+        )}
 
-      <div className="block text-sm font-medium">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span>Rapport destiné au collaborateur</span>
-          {editable && <button type="button" onClick={generateCollaboratorText} disabled={!!busy}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-primary hover:bg-muted disabled:opacity-50">
-            <Sparkles className="h-3.5 w-3.5" /> Générer le texte
-          </button>}
-        </div>
-        <textarea rows={14} maxLength={8000} value={reportText} disabled={!editable || !!busy} onChange={(e) => setReportText(e.target.value)} className={`${input} leading-6`} />
-        <span className="mt-1 block text-xs font-normal text-muted-foreground">{grid ? 'Le PDF ajoute l’en-tête, les chiffres clés, le tableau des notes validées, le montant retenu et la mention du délai de contestation.' : 'Le PDF ajoute l’en-tête, les chiffres clés et la mention du délai de contestation — sans note ni montant.'}</span>
+        {activeSubTab === 'diagnostics' && (
+          <div className="space-y-3 text-xs">
+            {analysis.resume && <p className="rounded-lg border border-border bg-muted/20 p-3 text-sm leading-6">{analysis.resume}</p>}
+            {alerts.length > 0 && <ul className="space-y-1 rounded-lg bg-amber-500/[0.08] p-3 text-amber-900 dark:text-amber-200">{alerts.map((item) => <li key={item}>• {item}</li>)}</ul>}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+              {([
+                ['Déclarations en attente', facts.declarationsEnAttente],
+                ['Pointages incomplets', facts.pointagesIncomplets],
+                ['Absences en attente', facts.absencesEnAttente],
+                ['Jours sans relevé', facts.joursSansReleve.length],
+                ['Vidéos en attente', facts.youtube.contributionsEnAttente],
+              ] as Array<[string, number | string | null]>).map(([label, value]) => (
+                <div key={label} className="rounded-lg border border-border bg-background p-2.5">
+                  <p className="text-[11px] text-muted-foreground">{label}</p>
+                  <p className="mt-0.5 text-sm font-bold tabular-nums">{shown(value)}</p>
+                </div>
+              ))}
+            </div>
+            {facts.joursSansReleve.length > 0 && <p className="text-muted-foreground">Jours sans relevé ni déclaration : {facts.joursSansReleve.join(', ')}</p>}
+            {facts.debats && <p className="text-muted-foreground">Débats : {facts.debats.constates} constaté(s), {facts.debats.validees} validée(s) · {facts.debats.attendusIndicatifs} attendu(s) indicatifs.</p>}
+            {facts.declarationsParType && facts.declarationsParType.length > 0 && <div className="flex flex-wrap gap-1.5">{facts.declarationsParType.map((item) => <span key={item.type} className="rounded-full border border-border px-2.5 py-0.5">{item.label} : {item.total} ({item.validees} validées)</span>)}</div>}
+            {(analysis.activites.synthese || analysis.activites.repartition.length > 0) && (
+              <div className="space-y-1.5 rounded-lg border border-border p-3">
+                <p className="font-semibold text-foreground">Activités synthétisées</p>
+                {analysis.activites.synthese && <p className="text-muted-foreground">{analysis.activites.synthese}</p>}
+                {analysis.activites.repartition.length > 0 && <div className="flex flex-wrap gap-1.5 pt-1">{analysis.activites.repartition.map((item) => <span key={item.nature} title={item.exemples.join(' · ')} className="rounded-full bg-muted px-2 py-0.5">{item.nature} : {item.nombre}</span>)}</div>}
+              </div>
+            )}
+            <div className="grid gap-2.5 lg:grid-cols-2">
+              {[['Points à vérifier', analysis.pointsAVerifier], ['Données manquantes', analysis.donneesManquantes], ['Corrections serveur', analysis.correctionsServeur], ['Écarts de rémunération', analysis.remuneration.ecarts]]
+                .filter(([, list]) => (list as string[]).length > 0).map(([title, list]) => (
+                  <div key={title as string} className="rounded-lg border border-border p-3">
+                    <p className="font-semibold text-foreground">{title as string} ({(list as string[]).length})</p>
+                    <ul className="mt-1.5 space-y-1 text-muted-foreground">{(list as string[]).map((item, index) => <li key={index}>• {item}</li>)}</ul>
+                  </div>
+                ))}
+            </div>
+            <p className="text-muted-foreground">{analysis.remuneration.reserve}</p>
+          </div>
+        )}
       </div>
-      <label className="block text-sm font-medium">Note interne <span className="font-normal text-muted-foreground">(jamais transmise au collaborateur)</span>
-        <textarea rows={4} maxLength={4000} value={internalNote} disabled={!editable || !!busy} onChange={(e) => setInternalNote(e.target.value)} className={input} />
-      </label>
+    )}
 
-      {editable && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} className="mt-1" disabled={!!busy} />
-        <span>J’ai relu le rapport, vérifié les preuves et je valide les {grid ? `${grid.components.length} notes` : 'appréciations'} au nom de la Direction.</span></label>}
+    {!report && collaboratorId && busy !== 'generate' && (
+      <p className="flex items-center gap-2 text-xs text-muted-foreground"><FileText className="h-4 w-4" />Aucun rapport actif pour {monthLabel(month)}.</p>
+    )}
 
-      <div className="flex flex-wrap gap-2">
-        {editable && <>
-          <button type="button" onClick={() => void act('save')} disabled={!!busy} className={`${button} border border-border bg-card`}><Save className="h-4 w-4" />Enregistrer le brouillon</button>
-          <button type="button" onClick={() => void act('validate')} disabled={!!busy || !confirm} className={`${button} bg-primary text-primary-foreground`}><CheckCircle2 className="h-4 w-4" />Valider le rapport</button>
-        </>}
-        {report.status === 'validated' && <button type="button" onClick={() => void act('reopen')} disabled={!!busy} className={`${button} border border-border bg-card`}><RotateCcw className="h-4 w-4" />Rouvrir</button>}
-        <button type="button" onClick={() => void download()} disabled={!!busy} className={`${button} border border-border bg-card`}>{busy === 'pdf' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}{editable ? 'Aperçu PDF (brouillon)' : 'Télécharger le PDF'}</button>
-        {(report.status === 'validated' || report.status === 'sent') && <button type="button" onClick={() => void send()} disabled={!!busy} className={`${button} bg-primary text-primary-foreground`}>{busy === 'send' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}{report.status === 'sent' ? 'Renvoyer par e-mail' : 'Envoyer au collaborateur'}</button>}
-        <button type="button" onClick={() => void act('cancel')} disabled={!!busy} className={`${button} text-red-700 dark:text-red-300`}><XCircle className="h-4 w-4" />Annuler le rapport</button>
+    {collaboratorId && (!report || activeSubTab === 'history') && (
+      <div className="space-y-3 border-t border-border pt-3">
+        <div className="space-y-2.5 rounded-xl border border-border bg-card p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold">Historique des rapports ({history.length})</p>
+            {history.length > 0 && (
+              <RhTableSearch
+                value={historySearch}
+                onChange={(val) => { setHistorySearch(val); setHistoryPage(1); }}
+                placeholder="Rechercher mois, statut, montant…"
+                ariaLabel="Rechercher dans l’historique des rapports"
+                className="w-60"
+              />
+            )}
+          </div>
+          {history.length === 0 ? (
+            <p className="text-xs text-muted-foreground">Aucun rapport enregistré pour ce collaborateur.</p>
+          ) : filteredHistory.length === 0 ? (
+            <p className="text-xs text-muted-foreground">Aucun rapport pour cette recherche.</p>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-border">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-muted/50 text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-2 font-semibold">Mois</th>
+                    <th className="px-3 py-2 font-semibold">Statut</th>
+                    <th className="px-3 py-2 font-semibold">Note</th>
+                    <th className="px-3 py-2 font-semibold">Montant</th>
+                    <th className="px-3 py-2 text-right font-semibold">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {pagedHistory.map((item) => {
+                    const isCurrent = report?.id === item.id;
+                    return (
+                      <tr key={item.id} className={isCurrent ? 'bg-primary/[0.05]' : 'hover:bg-muted/25'}>
+                        <td className="whitespace-nowrap px-3 py-2 font-semibold tabular-nums">{item.month}</td>
+                        <td className="whitespace-nowrap px-3 py-2">{MONTHLY_REPORT_STATUS_LABELS[item.status]}</td>
+                        <td className="whitespace-nowrap px-3 py-2 tabular-nums">{item.total ?? '—'}</td>
+                        <td className="whitespace-nowrap px-3 py-2 tabular-nums">{item.amountMinor ? amountText(item.amountMinor, item.currency) : '—'}</td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right">
+                          <button type="button" onClick={() => { setMonth(item.month); setActiveSubTab('evaluation'); void openReport(item.id); }} className="rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] font-semibold hover:bg-muted">
+                            {isCurrent ? 'Ouvert' : 'Ouvrir'}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <RhTablePagination
+                totalItems={filteredHistory.length}
+                page={safeHistoryPage}
+                pageSize={historyPageSize}
+                onPageChange={setHistoryPage}
+                onPageSizeChange={setHistoryPageSize}
+                ariaLabel="Pagination de l’historique des rapports"
+              />
+            </div>
+          )}
+        </div>
+        <DeliveryHistory deliveries={deliveries} />
       </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border px-3.5 py-2.5 text-xs text-muted-foreground">
-        <span className="flex items-center gap-2 font-semibold text-foreground"><ShieldCheck className="h-4 w-4 text-primary" />Contrôle v{report.version}</span>
-        <span>{report.documentProof ? <>Scellé le {new Date(report.documentProof.verifiedAt).toLocaleString('fr-FR')} par {report.documentProof.verifiedBy}</> : 'Non encore scellé'} · {deliveries.filter((item) => item.channel !== 'email').length} PDF</span>
-      </div>
-
-      <DeliveryHistory deliveries={deliveries} />
-    </div>}
-    {!report && collaboratorId && busy !== 'generate' && <p className="flex items-center gap-2 text-xs text-muted-foreground"><FileText className="h-4 w-4" />Aucun rapport actif pour {monthLabel(month)}.</p>}
+    )}
   </section>;
 }

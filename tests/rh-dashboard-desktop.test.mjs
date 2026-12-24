@@ -88,4 +88,17 @@ test('Desktop RH pages use compact grids and concise copy without redundant hero
   const activitiesSrc = readRh('activities.tsx');
   assert.match(activitiesSrc, /RhTableSearch/);
   assert.match(activitiesSrc, /RhTablePagination/);
+
+  const rapportsTabs = readRh('rh-rapports-tabs.tsx');
+  assert.match(rapportsTabs, /aria-label="Menu des rapports"/);
+  assert.match(rapportsTabs, /lg:grid lg:grid-cols-\[220px_minmax\(0,1fr\)\]/);
+
+  const monthlyReports = readRh('monthly-reports.tsx');
+  assert.match(monthlyReports, /RhTableSearch/);
+  assert.match(monthlyReports, /RhTablePagination/);
+  assert.match(monthlyReports, /aria-label="Onglets du rapport mensuel"/);
+
+  const recordSheets = readRh('record-sheets.tsx');
+  assert.match(recordSheets, /RhTableSearch/);
+  assert.match(recordSheets, /RhTablePagination/);
 });

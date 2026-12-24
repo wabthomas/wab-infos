@@ -428,3 +428,28 @@ test('le rapport déposé chez le collaborateur porte une catégorie dédiée et
   assert.match(sql, /'autre','rapport'/);
   assert.match(sql, /ADD COLUMN IF NOT EXISTS document_id uuid/);
 });
+
+test('scellement PDF : un rapport validé sans preuve préalable porte déjà son empreinte au premier envoi', async () => {
+  const { reportPdfProof } = await import('../apps/redaction/src/lib/redaction/rh/monthly-report-pdf.ts');
+  const validated = {
+    id: '11111111-1111-4111-8111-111111111111',
+    version: 3,
+    status: 'validated',
+    reportText: 'Synthèse\nTexte validé.',
+    scores: { youtube: 30, quality: 21 },
+    scoreNotes: { youtube: 'OK', quality: 'OK' },
+    total: 51,
+    amountMinor: '6500',
+    currency: 'USD',
+    documentProof: null,
+  };
+  assert.equal(reportPdfProof(validated).sealed, true);
+  assert.equal(reportPdfProof({ ...validated, status: 'draft' }).sealed, false);
+  assert.equal(
+    reportPdfProof({
+      ...validated,
+      documentProof: { contentSha256: 'deadbeef', verifiedAt: '2026-12-01T00:00:00Z', verifiedBy: 'a@b.c' },
+    }).sealed,
+    false,
+  );
+});
