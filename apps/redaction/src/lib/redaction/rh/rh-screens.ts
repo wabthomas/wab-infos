@@ -47,6 +47,13 @@ export const RH_SCREENS: Record<string, RhScreen> = {
   '/mon-rh/notifications': { eyebrow: 'SUIVI', title: 'Mes notifications' },
   '/mon-rh/youtube': { eyebrow: 'PERFORMANCES NUMÉRIQUES', title: 'Mes vidéos YouTube' },
   '/mon-rh/parametres': { eyebrow: 'MON COMPTE', title: 'Préférences' },
+  '/mon-rh/parametres/fuseau-horaire': { eyebrow: 'PARAMÈTRES', title: 'Fuseau horaire' },
+  '/mon-rh/parametres/cache': { eyebrow: 'PARAMÈTRES', title: 'Purger le cache' },
+  '/mon-rh/parametres/pin': { eyebrow: 'SÉCURITÉ', title: 'Code PIN' },
+  '/mon-rh/parametres/mot-de-passe': { eyebrow: 'SÉCURITÉ', title: 'Mot de passe' },
+  '/mon-rh/parametres/2fa': { eyebrow: 'SÉCURITÉ', title: 'Authentification 2FA' },
+  '/mon-rh/parametres/passkeys': { eyebrow: 'SÉCURITÉ', title: 'Passkeys' },
+  '/mon-rh/parametres/biometrie': { eyebrow: 'SÉCURITÉ', title: 'Empreinte & Face ID' },
   '/mon-rh/plus': { eyebrow: 'MON COMPTE', title: 'Mon compte' },
 };
 
@@ -65,6 +72,13 @@ const DYNAMIC: Array<{ pattern: RegExp; screen: RhScreen; parent: string }> = [
 /** Parents explicites (sinon : accueil de l’espace). */
 const PARENTS: Record<string, string> = {
   '/mon-rh/parametres': '/mon-rh/plus',
+  '/mon-rh/parametres/fuseau-horaire': '/mon-rh/parametres',
+  '/mon-rh/parametres/cache': '/mon-rh/parametres',
+  '/mon-rh/parametres/pin': '/mon-rh/parametres',
+  '/mon-rh/parametres/mot-de-passe': '/mon-rh/parametres',
+  '/mon-rh/parametres/2fa': '/mon-rh/parametres',
+  '/mon-rh/parametres/passkeys': '/mon-rh/parametres',
+  '/mon-rh/parametres/biometrie': '/mon-rh/parametres',
 };
 
 /** Destinations de la barre basse : elles gardent la barre en plus de la flèche (décision n° 6). */

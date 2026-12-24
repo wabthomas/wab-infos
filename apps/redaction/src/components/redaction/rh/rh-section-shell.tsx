@@ -135,45 +135,6 @@ export function RhSectionShell({
 
   return (
     <div className={pathname === '/mon-rh/chat' ? 'space-y-0 pb-0 lg:space-y-4 lg:pb-10' : (pathname === '/mon-rh/contestations' || pathname === '/rh/contestations') ? 'space-y-4 pb-0 lg:space-y-4 lg:pb-6' : 'space-y-4 pb-12'}>
-      {mode === 'admin' && pathname !== '/rh' && (
-        <header className="hidden items-center justify-between gap-4 rounded-xl border border-border/80 bg-card px-4 py-3 shadow-sm lg:flex">
-          <div className="min-w-0 flex items-baseline gap-2.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">{info.eyebrow}</span>
-            <span className="text-muted-foreground/40">·</span>
-            <h1 className="truncate font-display text-lg font-bold tracking-tight text-foreground">{info.title}</h1>
-          </div>
-          <Link
-            href="/rh"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Vue d’ensemble
-          </Link>
-        </header>
-      )}
-      {mode === 'employee' && (
-        <header className="hidden items-center justify-between gap-4 rounded-xl bg-[#191923] px-5 py-3.5 text-white shadow-sm lg:flex">
-          <div className="min-w-0 flex items-center gap-3">
-            <Link
-              href={hasPersonalProfile ? '/mon-rh' : '/rh'}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-400 transition-colors hover:text-white"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              {hasPersonalProfile ? 'Mon espace RH' : 'Accueil RH'}
-            </Link>
-            <span className="text-zinc-600">/</span>
-            <span className="text-[11px] font-semibold text-rose-300">{info.eyebrow}</span>
-            <h1 className="font-display text-lg font-bold tracking-tight">
-              {info.title}<span className="text-rose-400">.</span>
-            </h1>
-          </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.07] px-2.5 py-1 text-[11px] font-medium text-zinc-200">
-            <LockKeyhole className="h-3 w-3 text-rose-300" />
-            Espace personnel
-          </span>
-        </header>
-      )}
-
       {mode === 'admin' ? (
         <div className="min-w-0 space-y-5">{children}</div>
       ) : (

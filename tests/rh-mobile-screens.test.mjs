@@ -143,6 +143,22 @@ test('B : page Préférences au style de la capture', async () => {
   assert.match(page, /const LANGUAGES = \[\{ value: 'fr', label: 'Français' \}\] as const;/);
   assert.match(page, /\{biometric && <>/);
   assert.match(page, /Changer le mot de passe/);
+  for (const href of [
+    '/mon-rh/parametres/fuseau-horaire',
+    '/mon-rh/parametres/cache',
+    '/mon-rh/parametres/pin',
+    '/mon-rh/parametres/mot-de-passe',
+    '/mon-rh/parametres/2fa',
+    '/mon-rh/parametres/passkeys',
+    '/mon-rh/parametres/biometrie',
+  ]) {
+    assert.match(page, new RegExp(href));
+  }
+  const myDash = await src('components/redaction/rh/my-rh-dashboard.tsx');
+  assert.doesNotMatch(myDash, /WAB Infos · Mon RH/);
+  assert.doesNotMatch(myDash, /Tableau de bord personnel/);
+  assert.match(myDash, /href="\/mon-rh\/parametres"/);
+  assert.match(myDash, /bellOnly/);
 });
 
 test('A bis niveau 2 : le retour Android délègue d’abord à la page (même contrat que la flèche)', async () => {

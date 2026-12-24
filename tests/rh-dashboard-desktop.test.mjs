@@ -45,7 +45,7 @@ test('RhDashboard desktop exposes prestations, absences, withdrawals, disputes a
 
 test('Desktop RH pages use compact grids and concise copy without redundant hero banners', () => {
   const sectionShell = readRh('rh-section-shell.tsx');
-  assert.match(sectionShell, /mode === 'admin' && pathname !== '\/rh'/);
+  assert.doesNotMatch(sectionShell, /mode === 'admin' && pathname !== '\/rh'/);
   assert.doesNotMatch(sectionShell, /rounded-\[1\.75rem\]/);
 
   const collaborators = readRh('collaborators.tsx');

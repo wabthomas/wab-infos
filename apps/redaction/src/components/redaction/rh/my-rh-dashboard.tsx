@@ -11,6 +11,7 @@ import { AlertTriangle, ArrowDownUp, Banknote, Bell, CalendarDays, ChevronRight,
 import { RhGreeting } from '@/components/redaction/rh/rh-greeting';
 import { StatsBarChart } from './stats-charts';
 import { RH_GRADIENT_HERO } from '@/lib/redaction/rh/brand';
+import { useMyRhPhoto } from '@/lib/redaction/rh/my-photo-client';
 import { formatMinorUnits, type RhCurrency } from '@/lib/redaction/rh/money';
 import type { YoutubePerformance } from '@/lib/redaction/rh/youtube-performance';
 import type { Balance, Withdrawal } from '@/lib/redaction/rh/withdrawals';
@@ -50,7 +51,15 @@ export function MyRhDashboard({
   dailyTasks,
   flags,
 }: {
-  person: { firstName: string; lastName: string; jobTitle: string | null; team: string | null; hasPhoto: boolean };
+  person: {
+    id?: string;
+    firstName: string;
+    lastName: string;
+    jobTitle: string | null;
+    team: string | null;
+    hasPhoto: boolean;
+    employeeNumber?: string | null;
+  };
   balances: Balance[];
   withdrawals: Withdrawal[];
   presencesCount: number;
@@ -72,6 +81,12 @@ export function MyRhDashboard({
 }) {
   const [showBalances, setShowBalances] = useState(false);
   const [notifications, setNotifications] = useState<RhNotification[]>(initialNotifications);
+  const rhPhoto = useMyRhPhoto(person.hasPhoto);
+  const fullName = `${person.firstName} ${person.lastName}`.trim();
+  const clientId =
+    person.employeeNumber?.trim() ||
+    (person.id ? `WAB-${person.id.slice(0, 8).toUpperCase()}` : 'WAB-COLLAB');
+  const avatarInitials = `${person.firstName.charAt(0)}${person.lastName.charAt(0)}`.toUpperCase() || 'W';
 
   useEffect(() => {
     setNotifications(initialNotifications);
@@ -133,15 +148,37 @@ export function MyRhDashboard({
 
   return (
     <div className="space-y-5 rounded-3xl bg-muted/40 p-2 sm:p-4">
-      <div className={`relative overflow-hidden rounded-b-[2rem] rounded-t-2xl ${RH_GRADIENT_HERO} px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-20 text-white shadow-lg`}>
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-white/80">WAB Infos · Mon RH</p>
-            <p className="mt-1 text-sm font-semibold text-white/90">Tableau de bord personnel</p>
-          </div>
-          <div className="flex items-center gap-1.5 lg:hidden">
+      <div className={`relative overflow-hidden rounded-b-[2rem] rounded-t-2xl ${RH_GRADIENT_HERO} px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-20 text-white shadow-lg`}>
+        <div className="flex items-center justify-between gap-3">
+          <Link
+            href="/mon-rh/parametres"
+            aria-label={`Ouvrir les paramètres de ${fullName}`}
+            className="flex min-w-0 items-center gap-2.5 text-left transition-opacity hover:opacity-90 active:opacity-80"
+          >
+            <div className="min-w-0">
+              <p className="truncate font-display text-[15px] font-bold leading-tight text-white">
+                {fullName}
+              </p>
+              <p className="mt-0.5 truncate font-mono text-[11px] font-medium text-white/80">
+                ID : {clientId}
+              </p>
+            </div>
+            {rhPhoto ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={rhPhoto}
+                alt=""
+                className="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-white/40"
+              />
+            ) : (
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/20 text-xs font-bold text-white ring-2 ring-white/40">
+                {avatarInitials}
+              </span>
+            )}
+          </Link>
+          <div className="flex shrink-0 items-center gap-1.5 lg:hidden">
             <ThemeToggle tone="inverse" className="h-10 w-10 rounded-full" />
-            <MyRhTopbarActions tone="inverse" />
+            <MyRhTopbarActions tone="inverse" bellOnly />
           </div>
         </div>
       </div>
