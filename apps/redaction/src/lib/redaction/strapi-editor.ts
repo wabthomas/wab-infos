@@ -67,11 +67,29 @@ async function strapiFetch<T>(
   options?: RequestInit
 ): Promise<T> {
   const query = params ? `?${qs.stringify(params, { encodeValuesOnly: true })}` : '';
-  const res = await fetch(`${getStrapiUrl()}/api${path}${query}`, {
-    ...options,
-    headers: { ...apiTokenHeaders(), ...options?.headers },
-    cache: 'no-store',
-  });
+  const url = `${getStrapiUrl()}/api${path}${query}`;
+  const method = (options?.method ?? 'GET').toUpperCase();
+  const canRetry = method === 'GET' || method === 'HEAD';
+
+  let res: Response | null = null;
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < (canRetry ? 3 : 1); attempt += 1) {
+    try {
+      res = await fetch(url, {
+        ...options,
+        headers: { ...apiTokenHeaders(), ...options?.headers },
+        cache: 'no-store',
+      });
+      break;
+    } catch (err) {
+      lastError = err;
+      const causeCode = (err as { cause?: { code?: string } })?.cause?.code ?? '';
+      const transient = ['ECONNRESET', 'UND_ERR_SOCKET', 'ETIMEDOUT', 'EPIPE'].includes(causeCode);
+      if (!canRetry || !transient || attempt === 2) throw err;
+      await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+    }
+  }
+  if (!res) throw lastError ?? new Error('Strapi fetch failed');
 
   const text = await res.text();
 

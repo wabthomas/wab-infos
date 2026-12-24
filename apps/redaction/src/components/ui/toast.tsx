@@ -59,8 +59,10 @@ function getToastSnapshot() {
   return toastItems;
 }
 
+const EMPTY_TOASTS: ToastItem[] = [];
+
 function getToastServerSnapshot(): ToastItem[] {
-  return [];
+  return EMPTY_TOASTS;
 }
 
 function dismissToast(id: string) {
