@@ -18,7 +18,9 @@ export type AdminRhIconKey =
   | 'chat'
   | 'message'
   | 'settings'
-  | 'user';
+  | 'user'
+  | 'calculator'
+  | 'scale';
 
 export interface AdminRhSubItem {
   href: string;
@@ -92,6 +94,11 @@ export function buildAdminRhNavStructure({
         { href: '/rh/mouvements', label: 'Mouvements & relevés', icon: 'spreadsheet' },
         { href: '/rh/releves', label: 'Relevés de compte', icon: 'file' },
         { href: '/rh/paiements-anciens', label: 'Paiements historiques', icon: 'history' },
+        { href: '/compta', label: 'Comptabilité', icon: 'calculator', exact: true },
+        { href: '/compta/ecritures', label: 'Écritures comptables', icon: 'book' },
+        { href: '/compta/rapports/balance', label: 'Balance & grand livre', icon: 'scale' },
+        { href: '/compta/rh', label: 'Rapprochement paie', icon: 'users' },
+        { href: '/compta/parametres', label: 'Paramètres comptables', icon: 'settings' },
       ],
     });
   }

@@ -9,7 +9,7 @@
 import Link from 'next/link';
 import { useContext, useState } from 'react';
 import {
-  Activity, ArrowDownUp, ArrowRight, ArrowUpRight, BarChart3, CalendarDays, ChevronRight, ClipboardList, Eye, EyeOff, FileLock2, FileSpreadsheet,
+  Activity, ArrowDownUp, ArrowRight, ArrowUpRight, BarChart3, Calculator, CalendarDays, ChevronRight, ClipboardList, Eye, EyeOff, FileLock2, FileSpreadsheet,
   History, MessageSquare, PieChart as PieChartIcon, Settings, ShieldCheck, TrendingUp, UserCheck, UsersRound, WalletCards,
 } from 'lucide-react';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
@@ -135,6 +135,7 @@ export function RhDashboard(props: RhDashboardProps) {
     capabilities.financeManage ? { href: '/rh/retraits', label: 'Retraits', icon: ArrowDownUp, badge: Math.max(withdrawalsPending ?? 0, unreadMgmt.retrait) } : null,
     capabilities.financeRead ? { href: '/rh/mouvements', label: 'Mouvements', icon: FileSpreadsheet, badge: 0 } : null,
     capabilities.financeManage ? { href: '/rh/remunerations', label: 'Rémunérations', icon: WalletCards, badge: 0 } : null,
+    capabilities.financeRead ? { href: '/compta', label: 'Comptabilité', icon: Calculator, badge: 0 } : null,
     capabilities.accessManage ? { href: '/rh/documents', label: 'Documents', icon: FileLock2, badge: 0 } : null,
     capabilities.accessManage ? { href: '/rh/contestations', label: 'Contestations', icon: MessageSquare, badge: Math.max(disputesOpen ?? 0, unreadMgmt.contestation) } : null,
     capabilities.hrManage ? { href: '/rh/rapports', label: 'Rapports', icon: FileSpreadsheet, badge: 0 } : null,
@@ -205,6 +206,7 @@ export function RhDashboard(props: RhDashboardProps) {
 
   const desktopShortcuts = [
     capabilities.financeManage ? { href: '/rh/remunerations', label: 'Rémunérations & paie', icon: WalletCards, note: 'Barèmes et montants dus' } : null,
+    capabilities.financeRead ? { href: '/compta', label: 'Comptabilité & journaux', icon: Calculator, note: 'Écritures, balance et paie' } : null,
     capabilities.hrManage ? { href: '/rh/rapports', label: 'Rapports mensuels', icon: FileSpreadsheet, note: 'Clôture et validations du mois' } : null,
     capabilities.accessManage ? { href: '/rh/documents', label: 'Documents & attestations', icon: FileLock2, note: 'Pièces officielles signées' } : null,
     capabilities.hrManage && youtubeEnabled ? { href: '/rh/prestations#performances-youtube', label: 'Performances YouTube', icon: TrendingUp, note: 'Suivi des objectifs vidéo' } : null,

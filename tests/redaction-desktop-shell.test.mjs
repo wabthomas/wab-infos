@@ -85,4 +85,6 @@ test('sidebar Admin RH : menu dédié à chevrons sans majuscules ni double barr
     ['Équipe & suivi', 'Finances & trésorerie', 'Documents & dossiers', 'Communication', 'Administration'],
   );
   assert.ok(built.groups[1].items.some((item) => item.href === '/rh/mouvements'));
+  assert.ok(built.groups[1].items.some((item) => item.href === '/compta'));
+  assert.ok(built.groups[1].items.some((item) => item.href === '/compta/rh'));
 });

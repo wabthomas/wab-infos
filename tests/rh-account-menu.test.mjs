@@ -24,7 +24,7 @@ test('onglet Vous (espace personnel) : groupes de la capture et filtrage par dra
 
 test('onglet Vous (gestion RH) : rubriques selon les droits', () => {
   const admin = hrefs(buildAdminAccountGroups({ flags: ON, capabilities: ADMIN, rhOnly: false, hasPerson: true }));
-  for (const href of ['/mon-rh', '/profil', '/rh/equipe', '/rh/remunerations', '/rh/rapports', '/rh/contrats', '/rh/parametres', '/rh/cv']) assert.ok(admin.includes(href), href);
+  for (const href of ['/mon-rh', '/profil', '/rh/equipe', '/rh/remunerations', '/rh/rapports', '/rh/contrats', '/rh/parametres', '/rh/cv', '/compta', '/compta/rh']) assert.ok(admin.includes(href), href);
 
   const viewer = hrefs(buildAdminAccountGroups({ flags: ON, capabilities: NONE, rhOnly: true, hasPerson: false }));
   assert.deepEqual(viewer, ['/profil#notifications', '#apparence', '/profil', '/rh']);

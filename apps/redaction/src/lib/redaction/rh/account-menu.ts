@@ -114,6 +114,8 @@ export function buildAdminAccountGroups({ flags, capabilities, rhOnly, hasPerson
       ...when(finance, { href: '/rh/retraits', label: 'Retraits', text: 'Soldes et paiements', icon: 'arrows', tone: 'sky' }),
       ...when(finance, { href: '/rh/mouvements', label: 'Mouvements & Relevés', text: 'Dépôts, retraits, trésorerie et PDF', icon: 'document', tone: 'teal' }),
       ...when(finance, { href: '/rh/paiements-anciens', label: 'Paiements historiques', text: 'Rattrapage et bilan', icon: 'history', tone: 'orange' }),
+      ...when(finance, { href: '/compta', label: 'Comptabilité', text: 'Journaux, écritures, balance & paie', icon: 'sheet', tone: 'blue' }),
+      ...when(finance, { href: '/compta/rh', label: 'Rapprochement paie / compta', text: 'Lots de paie et écarts comptables', icon: 'wallet', tone: 'violet' }),
     ] },
     { title: 'Administration', items: [
       ...when(hr, { href: '/rh/rapports', label: 'Rapports', text: admin ? 'Rapport mensuel IA et exports' : 'Exports journalisés', icon: 'sparkles', tone: 'violet' }),

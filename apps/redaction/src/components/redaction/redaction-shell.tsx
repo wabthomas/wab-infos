@@ -127,6 +127,7 @@ function getDesktopPageTitle(pathname: string): { title: string; eyebrow: string
   if (pathname === '/profil' || pathname.startsWith('/profil/'))
     return { title: 'Profil', eyebrow: 'Mon compte' };
   if (pathname === '/parametres') return { title: 'Paramètres du site', eyebrow: 'Administration' };
+  if (pathname === '/compta' || pathname.startsWith('/compta/')) return { title: 'Comptabilité', eyebrow: 'Gestion RH' };
   if (pathname === '/rh' || pathname.startsWith('/rh/')) return { title: 'Ressources humaines', eyebrow: 'Administration' };
   if (pathname === '/newsletter') return { title: 'Newsletter', eyebrow: 'Administration' };
   if (pathname === '/nouveau') return { title: 'Nouvel article', eyebrow: 'Rédaction' };
@@ -351,6 +352,8 @@ function RedactionSidebar({
   onExpand: () => void;
 }) {
   const inRh = pathname === '/rh' || pathname.startsWith('/rh/');
+  const inCompta = pathname === '/compta' || pathname.startsWith('/compta/');
+  const useRhSidebar = inRh || (inCompta && (rhAdmin || isSuperAdmin));
   const badgeFor = (item: NavItem) =>
     item.badge === 'drafts' ? draftCount : item.badge === 'comments' ? pendingComments : 0;
 
@@ -366,15 +369,15 @@ function RedactionSidebar({
         )}
       >
         <Link
-          href={inRh ? '/rh' : '/'}
+          href={useRhSidebar ? '/rh' : '/'}
           className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1 shadow-md shadow-black/20"
-          aria-label={inRh ? 'Accueil RH' : 'Tableau de bord'}
+          aria-label={useRhSidebar ? 'Accueil RH' : 'Tableau de bord'}
         ><img src="/logo.png" alt="Wab-infos" className="h-full w-full object-contain" /></Link>
         {!collapsed ? (
           <div className="min-w-0">
             <p className="text-[11px] font-semibold text-white/75">Wab-infos</p>
             <p className="truncate font-display text-base font-bold leading-tight text-white">
-              {inRh ? 'Ressources humaines' : 'Rédaction'}
+              {useRhSidebar ? 'Ressources humaines' : 'Rédaction'}
             </p>
           </div>
         ) : null}
@@ -385,9 +388,9 @@ function RedactionSidebar({
           'flex flex-1 flex-col gap-1 p-3',
           collapsed ? 'overflow-visible' : 'overflow-y-auto'
         )}
-        aria-label={inRh ? 'Navigation RH' : 'Navigation rédaction'}
+        aria-label={useRhSidebar ? 'Navigation RH' : 'Navigation rédaction'}
       >
-        {inRh ? (
+        {useRhSidebar ? (
           <AdminRhSidebarNav
             pathname={pathname}
             collapsed={collapsed}
@@ -623,13 +626,14 @@ function DesktopTopbar({
   rhAdmin?: boolean;
 }) {
   const inRh = pathname === '/rh' || pathname.startsWith('/rh/');
+  const inCompta = pathname === '/compta' || pathname.startsWith('/compta/');
   const rhScreen = inRh ? rhScreenInfo(pathname) : null;
-  const { title, eyebrow } = rhOnly && !inRh
+  const { title, eyebrow } = rhOnly && !inRh && !inCompta
     ? { title: 'Espace RH', eyebrow: 'Ressources humaines' }
     : inRh
       ? { title: rhScreen?.title ?? 'Ressources humaines', eyebrow: 'Gestion RH' }
       : getDesktopPageTitle(pathname);
-  const canToggleSidebar = !rhOnly || (inRh && rhAdmin);
+  const canToggleSidebar = !rhOnly || ((inRh || inCompta) && rhAdmin);
   return (
     <header className="redaction-desktop-topbar relative z-40 hidden h-16 shrink-0 items-center gap-4 border-b border-border bg-card/80 px-6 backdrop-blur supports-[backdrop-filter]:bg-card/70 lg:flex">
       {canToggleSidebar && <button
@@ -642,14 +646,14 @@ function DesktopTopbar({
         {collapsed ? <ChevronsRight className="h-5 w-5" /> : <ChevronsLeft className="h-5 w-5" />}
       </button>}
       <div className="min-w-0 flex-1">
-        <p className={cn('text-[11px] font-bold text-primary', !inRh && 'text-[10px] uppercase tracking-[0.16em]')}>{eyebrow}</p>
+        <p className={cn('text-[11px] font-bold text-primary', !inRh && !inCompta && 'text-[10px] uppercase tracking-[0.16em]')}>{eyebrow}</p>
         <h1 className="truncate font-display text-lg font-bold leading-tight">{title}</h1>
       </div>
 
       <div className="flex items-center gap-2">
         {!rhOnly && <RedactionNotificationsBell summary={summary} />}
         <ThemeToggle className="h-10 w-10 rounded-full border-transparent bg-transparent shadow-none hover:border-border" />
-        {!rhOnly && !inRh && <Link
+        {!rhOnly && !inRh && !inCompta && <Link
           href="/nouveau"
           className="ml-1 inline-flex h-10 items-center gap-2 rounded-full bg-primary px-4 text-sm font-bold text-primary-foreground shadow-md shadow-primary/20 transition hover:brightness-105 active:scale-[0.98]"
         >
@@ -704,6 +708,7 @@ export function RedactionShell({
   const effectivePending = summary.pendingComments || pendingComments;
   // Barre mobile contextuelle : le module RH remplace les onglets éditoriaux.
   const inRh = pathname === '/rh' || pathname.startsWith('/rh/');
+  const inCompta = pathname === '/compta' || pathname.startsWith('/compta/');
   const inMyRh = pathname === '/mon-rh' || pathname.startsWith('/mon-rh/');
   const inChat = pathname === '/mon-rh/chat';
   const inProfile = pathname === '/profil';
@@ -826,7 +831,7 @@ export function RedactionShell({
       className="redaction-shell-root flex h-[100dvh] max-h-[100dvh] overflow-hidden bg-background"
       style={rootStyle}
     >
-      {(!rhOnly || (inRh && rhAdmin)) && sidebar}
+      {(!rhOnly || ((inRh || inCompta) && rhAdmin)) && sidebar}
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {rhSubHeader && rhScreen && <RhMobileHeader
@@ -889,7 +894,7 @@ export function RedactionShell({
               'wab-page-fade-in mx-auto w-full px-4 py-4 lg:px-8 lg:py-8 lg:pb-10',
               // La barre basse est flottante partout : contenu assez bas pour ne rien masquer.
               rhBarHidden ? 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]' : 'pb-[calc(7rem+env(safe-area-inset-bottom))]',
-              pathname === '/parametres' || inRh ? 'lg:max-w-[1400px]' : 'lg:max-w-6xl',
+              pathname === '/parametres' || inRh || inCompta ? 'lg:max-w-[1400px]' : 'lg:max-w-6xl',
               inChat && 'max-lg:px-0 max-lg:py-0 max-lg:pb-0',
               inProfile && 'max-lg:px-0 max-lg:pt-0'
             )}
