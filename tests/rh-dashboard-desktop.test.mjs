@@ -35,7 +35,10 @@ test('Desktop RH pages use compact grids and concise copy without redundant hero
   assert.doesNotMatch(sectionShell, /rounded-\[1\.75rem\]/);
 
   const collaborators = readRh('collaborators.tsx');
-  assert.match(collaborators, /lg:grid lg:grid-cols-2 lg:gap-3/);
+  assert.match(collaborators, /hidden overflow-x-auto rounded-xl border border-border lg:block/);
+  assert.match(collaborators, /ariaLabel="Pagination des collaborateurs"/);
+  assert.match(collaborators, /RhTableSearch/);
+  assert.match(collaborators, /RhTablePagination/);
   assert.doesNotMatch(collaborators, /N’ajoutez pas ici de salaire/);
 
   const absences = readRh('absences.tsx');
