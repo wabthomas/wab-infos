@@ -1,6 +1,7 @@
 'use client';
 import { Fragment, useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, SlidersHorizontal } from 'lucide-react';
+import { RhTablePagination, RhTableSearch, matchesSearchQuery } from './rh-table-controls';
 import { YoutubeClaimAdmin } from './youtube-claim-admin';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { formatMinorUnits, parseMonthlyAmount, type RhCurrency } from '@/lib/redaction/rh/money';
@@ -15,6 +16,7 @@ export function YoutubePerformanceAdmin({ canManageBonus }: { canManageBonus: bo
   const [showClaim, setShowClaim] = useState(false);
   const [openActionId, setOpenActionId] = useState<string | null>(null);
   const [filter, setFilter] = useState(''); const [month, setMonth] = useState('');
+  const [page, setPage] = useState(1); const [pageSize, setPageSize] = useState(15);
   const [notes, setNotes] = useState<Record<string, string>>({}); const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [currencies, setCurrencies] = useState<Record<string, RhCurrency>>({});
   const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false);
@@ -32,7 +34,19 @@ export function YoutubePerformanceAdmin({ canManageBonus }: { canManageBonus: bo
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [reload]);
-  const visible = rows.filter(item => (!filter || `${item.collaboratorName} ${item.title} ${item.role}`.toLocaleLowerCase('fr').includes(filter.toLocaleLowerCase('fr'))) && (!month || item.submissionDate.startsWith(month)));
+  const visible = rows.filter(item =>
+    matchesSearchQuery(filter, [
+      item.collaboratorName,
+      item.title,
+      item.role,
+      item.submissionDate,
+      statusLabels[item.status] ?? item.status,
+      statusLabels[item.submissionStatus] ?? item.submissionStatus,
+    ]) && (!month || item.submissionDate.startsWith(month))
+  );
+  const totalPages = Math.max(1, Math.ceil(visible.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedVisible = visible.slice((safePage - 1) * pageSize, safePage * pageSize);
   const approved = visible.filter(row => row.status === 'approved' && row.submissionStatus === 'approved' && !row.unavailableAt);
   const uniqueVideos = [...new Map(approved.map(row => [row.videoId, row])).values()];
   function total(key: 'views' | 'likes' | 'comments') { const available = uniqueVideos.filter(row => row[key] !== null); return available.length ? count(available.reduce((sum, row) => sum + BigInt(row[key]!), BigInt(0)).toString()) : '—'; }
@@ -76,7 +90,19 @@ export function YoutubePerformanceAdmin({ canManageBonus }: { canManageBonus: bo
     {showClaim && <YoutubeClaimAdmin linkedSubmissionIds={rows.map(row => row.submissionId)} onAdded={() => { setReload(n => n + 1); window.dispatchEvent(new Event('rh-submissions-changed')); }} />}
     {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}{message && <p role="status" className="text-sm text-primary">{message}</p>}
     <div className="grid grid-cols-3 gap-2">{([['Vues', total('views')], ['J’aime', total('likes')], ['Commentaires', total('comments')]] as const).map(([label,value]) => <div key={label} className="rounded-lg bg-muted/60 px-3 py-2"><p className="text-[11px] text-muted-foreground">{label} · validées</p><p className="text-base font-bold tabular-nums">{value}</p></div>)}</div>
-    <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap gap-2"><input aria-label="Filtrer collaborateurs et vidéos" placeholder="Collaborateur, vidéo, rôle…" className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm" value={filter} onChange={e => setFilter(e.target.value)} /><input aria-label="Mois de la prestation" type="month" className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm" value={month} onChange={e => setMonth(e.target.value)} /></div><span className="text-xs text-muted-foreground">{visible.length} contribution{visible.length !== 1 ? 's' : ''}</span></div>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <RhTableSearch
+          value={filter}
+          onChange={(val) => { setFilter(val); setPage(1); }}
+          placeholder="Rechercher collaborateur, vidéo, rôle, statut…"
+          ariaLabel="Filtrer collaborateurs et vidéos"
+          className="w-64 sm:w-72"
+        />
+        <input aria-label="Mois de la prestation" type="month" className="h-9 rounded-lg border border-border bg-background px-3 text-xs" value={month} onChange={e => { setMonth(e.target.value); setPage(1); }} />
+      </div>
+      <span className="text-xs text-muted-foreground">{visible.length} contribution{visible.length !== 1 ? 's' : ''}</span>
+    </div>
     {loading && <p role="status">Chargement…</p>}
     {!loading && !visible.length && <p className="text-sm text-muted-foreground">Aucune contribution pour ces filtres.</p>}
 
@@ -116,7 +142,7 @@ export function YoutubePerformanceAdmin({ canManageBonus }: { canManageBonus: bo
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
-          {visible.map((item) => {
+          {pagedVisible.map((item) => {
             const actionsOpen = openActionId === item.id;
             const hasAction = item.status === 'pending' || (item.status === 'approved' && canManageBonus);
             return <Fragment key={item.id}>
@@ -182,6 +208,14 @@ export function YoutubePerformanceAdmin({ canManageBonus }: { canManageBonus: bo
           })}
         </tbody>
       </table>
+      <RhTablePagination
+        totalItems={visible.length}
+        page={safePage}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={setPageSize}
+        ariaLabel="Pagination performances YouTube"
+      />
     </div>}
     {rows.length === 500 && <p className="text-xs text-muted-foreground">500 dernières contributions affichées.</p>}
   </section>;

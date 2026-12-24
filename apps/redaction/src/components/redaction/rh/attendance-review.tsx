@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { RhFormModal } from './rh-form-modal';
 import { RhFilterChips, RhStickyAction, RhStickySpacer } from './rh-mobile-kit';
-import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus, UsersRound } from 'lucide-react';
+import { CalendarDays, Clock3, Plus, UsersRound } from 'lucide-react';
+import { RhTablePagination, RhTableSearch, matchesSearchQuery } from './rh-table-controls';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import type { Collaborator } from '@/lib/redaction/rh/collaborator';
 import { assessArrival, ATTENDANCE_END_TIME, ATTENDANCE_START_TIME, validateAttendanceCorrection, type AttendanceCorrection, type TeamAttendance } from '@/lib/redaction/rh/attendance';
@@ -149,17 +150,44 @@ export function AttendanceReview({ initialMonth, today }: { initialMonth: string
   // Révision 5b : les indicateurs « Sorties manquantes » et « Après 07:00 » filtrent la liste (affichage seulement).
   const [rowFilter, setRowFilter] = useState<'all' | 'incomplete' | 'late'>('all');
   const [desktopTab, setDesktopTab] = useState<'attendance' | 'corrections'>('attendance');
+  const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
-  const shownRows = rowFilter === 'incomplete' ? rows.filter((row) => row.checkIn && !row.checkOut)
+  const statusFilteredRows = rowFilter === 'incomplete' ? rows.filter((row) => row.checkIn && !row.checkOut)
     : rowFilter === 'late' ? rows.filter((row) => assessArrival(row.checkIn, isExcused(row), row.workDate) === 'late') : rows;
+  const shownRows = useMemo(
+    () => statusFilteredRows.filter((row) =>
+      matchesSearchQuery(searchQuery, [
+        row.firstName,
+        row.lastName,
+        row.jobTitle,
+        row.team,
+        row.workDate,
+        row.checkIn,
+        row.checkOut,
+        activityLabel(row.activityStatus),
+        submissionLabel(row.submissionStatus),
+        absenceLabel(row.absenceStatuses),
+      ])
+    ),
+    [statusFilteredRows, searchQuery],
+  );
+  const visibleCorrections = useMemo(
+    () => corrections.filter((item) =>
+      matchesSearchQuery(searchQuery, [
+        item.firstName,
+        item.lastName,
+        item.workDate,
+        item.reason,
+        item.decisionNote,
+        item.status === 'pending' ? 'En attente' : item.status === 'approved' ? 'Approuvée' : 'Refusée',
+      ])
+    ),
+    [corrections, searchQuery],
+  );
   const totalPages = Math.max(1, Math.ceil(shownRows.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const pagedRows = shownRows.slice((safePage - 1) * pageSize, safePage * pageSize);
-  const pageButtons = Array.from(
-    { length: Math.min(5, totalPages) },
-    (_, index) => Math.max(1, Math.min(safePage - 2, totalPages - 4)) + index,
-  );
   const openDirect = () => { setDirectPersonId(personId); setDirectDate(today); setDirectIn(''); setDirectOut(''); setDirectReason(''); setError(''); setDirectOpen(true); };
   const kpi = (value: 'all' | 'incomplete' | 'late') => ({
     'aria-pressed': rowFilter === value,
@@ -191,18 +219,27 @@ export function AttendanceReview({ initialMonth, today }: { initialMonth: string
       </div>
     </div>
 
-    <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-[170px_minmax(0,1fr)_210px]">
+    <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-[150px_210px_minmax(0,1fr)_180px]">
       <label className="block text-xs font-semibold text-muted-foreground">Mois
-        <input type="month" value={month} onChange={(event) => { setMonth(event.target.value); setPage(1); }} className="mt-1 block min-h-9 w-full rounded-lg border border-border bg-background px-3 py-1.5 text-sm font-normal text-foreground" />
+        <input type="month" value={month} onChange={(event) => { setMonth(event.target.value); setPage(1); }} className="mt-1 block h-9 w-full rounded-lg border border-border bg-background px-2.5 text-xs font-normal text-foreground" />
       </label>
       <label className="block text-xs font-semibold text-muted-foreground">Collaborateur
-        <select value={personId} onChange={(event) => { setPersonId(event.target.value); setPage(1); }} className="mt-1 block min-h-9 w-full rounded-lg border border-border bg-background px-3 py-1.5 text-sm font-normal text-foreground">
+        <select value={personId} onChange={(event) => { setPersonId(event.target.value); setPage(1); }} className="mt-1 block h-9 w-full rounded-lg border border-border bg-background px-2.5 text-xs font-normal text-foreground">
           <option value="">Toute l’équipe</option>
           {people.map((person) => <option key={person.id} value={person.id}>{person.firstName} {person.lastName} · {person.team}</option>)}
         </select>
       </label>
+      <div className="block text-xs font-semibold text-muted-foreground">Recherche
+        <RhTableSearch
+          value={searchQuery}
+          onChange={(val) => { setSearchQuery(val); setPage(1); }}
+          placeholder="Rechercher nom, équipe, date, arrivée, statut…"
+          ariaLabel="Rechercher dans les pointages et corrections"
+          className="mt-1"
+        />
+      </div>
       <label className="hidden text-xs font-semibold text-muted-foreground sm:block">Demandes de correction
-        <select value={correctionFilter} disabled={correctionsUnavailable} onChange={(event) => setCorrectionFilter(event.target.value as typeof correctionFilter)} className="mt-1 block min-h-9 w-full rounded-lg border border-border bg-background px-3 py-1.5 text-sm font-normal text-foreground">
+        <select value={correctionFilter} disabled={correctionsUnavailable} onChange={(event) => setCorrectionFilter(event.target.value as typeof correctionFilter)} className="mt-1 block h-9 w-full rounded-lg border border-border bg-background px-2.5 text-xs font-normal text-foreground">
           <option value="pending">En attente</option><option value="approved">Approuvées</option><option value="rejected">Refusées</option><option value="all">Toutes</option>
         </select>
       </label>
@@ -240,30 +277,23 @@ export function AttendanceReview({ initialMonth, today }: { initialMonth: string
           <thead className="bg-muted/70 text-[11px] uppercase tracking-wide text-muted-foreground"><tr><th className="px-3 py-2.5 font-semibold">Date</th><th className="px-3 py-2.5 font-semibold">Collaborateur</th><th className="px-3 py-2.5 font-semibold">Arrivée</th><th className="px-3 py-2.5 font-semibold">Sortie</th><th className="px-3 py-2.5 font-semibold">Suivi journée</th><th className="px-3 py-2.5 font-semibold">Absence</th><th className="px-3 py-2.5 font-semibold">Repère</th></tr></thead>
           <tbody className="divide-y divide-border">{pagedRows.map((row) => <tr key={row.id} className="hover:bg-muted/30"><td className="whitespace-nowrap px-3 py-2 tabular-nums">{row.workDate}</td><td className="px-3 py-2"><p className="font-semibold text-foreground">{row.firstName} {row.lastName}</p><p className="text-[11px] text-muted-foreground">{row.jobTitle} · {row.team}</p></td><td className="whitespace-nowrap px-3 py-2 font-medium tabular-nums">{row.checkIn ?? '—'}</td><td className="whitespace-nowrap px-3 py-2 font-medium tabular-nums">{row.checkOut ?? '—'}</td><td className="px-3 py-2 text-[11px] text-muted-foreground"><p>{activityLabel(row.activityStatus)}</p><p>{submissionLabel(row.submissionStatus)}</p></td><td className="px-3 py-2 text-[11px]">{absenceLabel(row.absenceStatuses)}</td><td className="whitespace-nowrap px-3 py-2">{assessArrival(row.checkIn, isExcused(row), row.workDate) === 'late' ? <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">Après 07:00</span> : row.checkIn && !row.checkOut ? <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">Sortie manquante</span> : assessArrival(row.checkIn, isExcused(row), row.workDate) === 'not_scheduled' ? <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">Dimanche</span> : row.checkIn ? <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">Pointé</span> : '—'}</td></tr>)}</tbody>
         </table>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-3 py-2 text-xs">
-          <div className="flex items-center gap-3 text-muted-foreground">
-            <span>{(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, shownRows.length)} sur {shownRows.length}</span>
-            <label className="inline-flex items-center gap-1.5">Lignes
-              <select aria-label="Lignes par page" value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="rounded-md border border-border bg-background px-1.5 py-0.5 text-xs text-foreground">
-                <option value={15}>15</option><option value={25}>25</option><option value={50}>50</option>
-              </select>
-            </label>
-          </div>
-          {totalPages > 1 && <nav aria-label="Pagination des pointages" className="flex items-center gap-1">
-            <button type="button" disabled={safePage <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))} aria-label="Page précédente" className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 font-medium disabled:opacity-40"><ChevronLeft className="h-3.5 w-3.5" /> Précédent</button>
-            {pageButtons.map((number) => <button key={number} type="button" aria-current={safePage === number ? 'page' : undefined} onClick={() => setPage(number)} className={`rounded-md border px-2.5 py-1 font-semibold tabular-nums ${safePage === number ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background hover:bg-muted'}`}>{number}</button>)}
-            <button type="button" disabled={safePage >= totalPages} onClick={() => setPage((value) => Math.min(totalPages, value + 1))} aria-label="Page suivante" className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 font-medium disabled:opacity-40">Suivant <ChevronRight className="h-3.5 w-3.5" /></button>
-          </nav>}
-        </div>
+        <RhTablePagination
+          totalItems={shownRows.length}
+          page={safePage}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+          ariaLabel="Pagination des pointages"
+        />
       </div>
       {truncated && <p className="text-xs text-muted-foreground">Affichage limité aux 2 000 pointages les plus récents. Réduisez la période ou filtrez par collaborateur.</p>}
     </>}
     </div>
     <section className={`space-y-3 rounded-xl border border-border bg-background p-3 sm:p-3.5 ${desktopTab === 'corrections' ? '' : 'lg:hidden'}`}>
       <div><h3 className="text-sm font-semibold">Corrections · {correctionFilter === 'pending' ? 'en attente' : correctionFilter === 'all' ? 'tous les statuts' : correctionFilter === 'approved' ? 'approuvées' : 'refusées'}</h3></div>
-      {!correctionsUnavailable && corrections.length === 0 && <p className="text-sm text-muted-foreground">Aucune demande pour ce mois et ce filtre.</p>}
+      {!correctionsUnavailable && visibleCorrections.length === 0 && <p className="text-sm text-muted-foreground">Aucune demande pour ces critères.</p>}
       <div className="grid gap-2.5 lg:grid-cols-2">
-      {corrections.map((item) => <article key={item.id} className="rounded-xl border border-border p-3 text-sm"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold">{item.firstName} {item.lastName} · {item.workDate}</p><p className="mt-0.5 text-xs text-muted-foreground">{item.source === 'employee' ? 'Demande collaborateur' : 'Correction directe admin'} · {item.checkIn ? `Arrivée ${item.checkIn}` : ''}{item.checkIn && item.checkOut ? ' · ' : ''}{item.checkOut ? `Sortie ${item.checkOut}` : ''}</p></div><span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${item.status === 'pending' ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300' : item.status === 'approved' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-red-500/10 text-red-700 dark:text-red-300'}`}>{item.status === 'pending' ? 'En attente' : item.status === 'approved' ? 'Approuvée' : 'Refusée'}</span></div><p className="mt-1.5 text-xs">Motif : {item.reason}</p>{item.decisionNote && <p className="mt-1 text-xs text-muted-foreground">Décision : {item.decisionNote}</p>}{item.history && <p className="mt-1 text-xs text-muted-foreground">Historique : {historyLabel(item.history)}</p>}{item.status === 'pending' && <button type="button" onClick={() => { setReviewing(item); setReviewNote(''); setError(''); }} className="mt-2.5 min-h-9 w-full rounded-lg border border-primary/25 bg-primary/[0.06] px-3 text-xs font-semibold text-primary">Examiner et décider</button>}</article>)}
+      {visibleCorrections.map((item) => <article key={item.id} className="rounded-xl border border-border p-3 text-sm"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold">{item.firstName} {item.lastName} · {item.workDate}</p><p className="mt-0.5 text-xs text-muted-foreground">{item.source === 'employee' ? 'Demande collaborateur' : 'Correction directe admin'} · {item.checkIn ? `Arrivée ${item.checkIn}` : ''}{item.checkIn && item.checkOut ? ' · ' : ''}{item.checkOut ? `Sortie ${item.checkOut}` : ''}</p></div><span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${item.status === 'pending' ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300' : item.status === 'approved' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-red-500/10 text-red-700 dark:text-red-300'}`}>{item.status === 'pending' ? 'En attente' : item.status === 'approved' ? 'Approuvée' : 'Refusée'}</span></div><p className="mt-1.5 text-xs">Motif : {item.reason}</p>{item.decisionNote && <p className="mt-1 text-xs text-muted-foreground">Décision : {item.decisionNote}</p>}{item.history && <p className="mt-1 text-xs text-muted-foreground">Historique : {historyLabel(item.history)}</p>}{item.status === 'pending' && <button type="button" onClick={() => { setReviewing(item); setReviewNote(''); setError(''); }} className="mt-2.5 min-h-9 w-full rounded-lg border border-primary/25 bg-primary/[0.06] px-3 text-xs font-semibold text-primary">Examiner et décider</button>}</article>)}
       </div>
     </section>
     <RhStickySpacer />

@@ -1,8 +1,9 @@
 'use client';
-import { CalendarX } from 'lucide-react';
+import { CalendarX, ChevronDown, ChevronUp, Plus } from 'lucide-react';
+import { RhTablePagination, RhTableSearch, matchesSearchQuery } from './rh-table-controls';
 import { useRhNotice } from './use-rh-notice';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useState, type FormEvent } from 'react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { RhDecisionSheet, RhDetailRow, RhFormSheet, RhQueueCard, RhQueueState, RhSegmentedTabs, RhStickyAction, RhStickySpacer } from './rh-mobile-kit';
 import { daysInclusive, formatDays, QUEUE_LIMIT, queueUrl, shortDate, type QueueAbsence } from '@/lib/redaction/rh/queues';
@@ -34,6 +35,12 @@ export function Absences() {
   const [sheetNote, setSheetNote] = useState('');
   const [sheetError, setSheetError] = useState('');
   const [formOpen, setFormOpen] = useState(false);
+  const [desktopScope, setDesktopScope] = useState<'queue' | 'person'>('queue');
+  const [desktopFormOpen, setDesktopFormOpen] = useState(false);
+  const [openRowId, setOpenRowId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
 
   useEffect(() => {
     const refresh = () => setReload((n) => n + 1);
@@ -104,7 +111,7 @@ export function Absences() {
     if (!input) { setError('Vérifiez le type et les dates (durée maximale : 366 jours).'); return; }
     void send('POST', input).then((ok) => { if (ok) setFormOpen(false); });
   }
-  function decide(item: Absence, decision: AbsenceDecision) {
+  function decide(item: Pick<Absence, 'id' | 'version'>, decision: AbsenceDecision) {
     const payload = validateDecision({ decision, note: notes[item.id] ?? '' });
     if (!payload) { setError('Le motif est obligatoire pour un refus ; limitez la note à 500 caractères.'); return; }
     if (decision === 'cancel' && !window.confirm('Annuler cette absence ?')) return;
@@ -141,7 +148,201 @@ export function Absences() {
         {queue.length >= QUEUE_LIMIT && <p className="mt-2 text-xs text-muted-foreground">Les {QUEUE_LIMIT} demandes les plus anciennes sont affichées.</p>}
       </RhQueueState>
     </div>
+
+    {/* Desktop (>= lg) : tableau compact paginé + recherche instantanée + actions en toggle */}
+    {(() => {
+      const selectedPerson = people.find((p) => p.id === personId);
+      const desktopUsingQueue = desktopScope === 'queue' || !personId;
+      const desktopRows = (desktopUsingQueue
+        ? queue.map((item) => ({
+            id: item.id,
+            version: item.version,
+            collaboratorName: `${item.firstName} ${item.lastName}`,
+            team: item.team,
+            category: item.category,
+            startDate: item.startDate,
+            endDate: item.endDate,
+            status: item.status,
+            decisionNote: null as string | null,
+          }))
+        : items.map((item) => ({
+            id: item.id,
+            version: item.version,
+            collaboratorName: selectedPerson ? `${selectedPerson.firstName} ${selectedPerson.lastName}` : '',
+            team: selectedPerson?.team ?? '',
+            category: item.category,
+            startDate: item.startDate,
+            endDate: item.endDate,
+            status: item.status,
+            decisionNote: item.decisionNote,
+          }))
+      ).filter((row) =>
+        matchesSearchQuery(searchQuery, [
+          row.collaboratorName,
+          row.team,
+          row.category,
+          row.startDate,
+          row.endDate,
+          labels[row.status],
+          row.decisionNote,
+        ])
+      );
+      const totalPages = Math.max(1, Math.ceil(desktopRows.length / pageSize));
+      const safePage = Math.min(page, totalPages);
+      const pagedRows = desktopRows.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+      return (
+        <div className="hidden space-y-3 lg:block">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div role="tablist" aria-label="Vue des congés" className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs">
+              <button type="button" role="tab" aria-selected={desktopUsingQueue} onClick={() => { setDesktopScope('queue'); setPage(1); setOpenRowId(null); }}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 font-semibold transition-colors ${desktopUsingQueue ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'}`}>
+                À traiter · équipe
+                <span className="rounded-full bg-primary/10 px-1.5 py-0.2 text-[10px] font-bold text-primary tabular-nums">{queueLoading || queueFailed ? '—' : queue.length}</span>
+              </button>
+              <button type="button" role="tab" aria-selected={!desktopUsingQueue} onClick={() => { setDesktopScope('person'); setPage(1); setOpenRowId(null); }}
+                className={`rounded-md px-3 py-1 font-semibold transition-colors ${!desktopUsingQueue ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'}`}>
+                Par collaborateur
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select aria-label="Collaborateur" disabled={busy} value={personId}
+                onChange={(event) => { const next = event.target.value; setPersonId(next); setDesktopScope(next ? 'person' : 'queue'); setPage(1); setOpenRowId(null); setMessage(''); }}
+                className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs">
+                <option value="">Toute l’équipe (à traiter)</option>
+                {people.map((p) => <option key={p.id} value={p.id}>{p.firstName} {p.lastName} — {p.team}</option>)}
+              </select>
+              <RhTableSearch
+                value={searchQuery}
+                onChange={(val) => { setSearchQuery(val); setPage(1); }}
+                placeholder="Rechercher nom, type, dates, statut…"
+                ariaLabel="Rechercher dans les congés et absences"
+                className="w-64"
+              />
+              <button type="button" onClick={() => setDesktopFormOpen((open) => !open)} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary/90">
+                <Plus className="h-3.5 w-3.5" /> {desktopFormOpen ? 'Fermer' : 'Nouvelle demande'}
+              </button>
+            </div>
+          </div>
+
+          {desktopFormOpen && (
+            <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-3">
+              {!personId && (
+                <label className="block max-w-md text-xs font-semibold text-muted-foreground">Collaborateur concerné
+                  <select required disabled={busy} value={personId} onChange={(event) => setPersonId(event.target.value)} className="mt-1 block h-9 w-full rounded-lg border border-border bg-background px-2.5 text-xs font-normal text-foreground">
+                    <option value="">Sélectionner…</option>
+                    {people.map((p) => <option key={p.id} value={p.id}>{p.firstName} {p.lastName} — {p.team}</option>)}
+                  </select>
+                </label>
+              )}
+              {requestForm}
+            </div>
+          )}
+
+          {(desktopUsingQueue ? queueLoading : loading) ? (
+            <p className="rounded-xl bg-muted/40 p-4 text-sm text-muted-foreground">Chargement…</p>
+          ) : (desktopUsingQueue ? queueFailed : failed) ? null : desktopRows.length === 0 ? (
+            <p className="rounded-xl bg-muted/40 p-4 text-sm text-muted-foreground">Aucune demande dans cette vue.</p>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-border">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-muted/60 text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-2.5 font-semibold">Collaborateur</th>
+                    <th className="px-3 py-2.5 font-semibold">Type</th>
+                    <th className="px-3 py-2.5 font-semibold">Période</th>
+                    <th className="px-3 py-2.5 font-semibold">Durée</th>
+                    <th className="px-3 py-2.5 font-semibold">Statut</th>
+                    <th className="px-3 py-2.5 text-right font-semibold">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {pagedRows.map((item) => {
+                    const isOpen = openRowId === item.id;
+                    const canAct = item.status === 'pending' || item.status === 'approved';
+                    return (
+                      <Fragment key={item.id}>
+                        <tr className={`transition-colors ${isOpen ? 'bg-primary/[0.04]' : 'hover:bg-muted/30'}`}>
+                          <td className="px-3 py-2">
+                            <p className="font-semibold text-foreground">{item.collaboratorName || '—'}</p>
+                            {item.team && <p className="text-[11px] text-muted-foreground">{item.team}</p>}
+                          </td>
+                          <td className="px-3 py-2 font-medium text-foreground">{item.category}</td>
+                          <td className="whitespace-nowrap px-3 py-2 tabular-nums text-muted-foreground">{shortDate(item.startDate)} → {shortDate(item.endDate)}</td>
+                          <td className="whitespace-nowrap px-3 py-2 tabular-nums">{formatDays(daysInclusive(item.startDate, item.endDate))}</td>
+                          <td className="whitespace-nowrap px-3 py-2">
+                            <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              item.status === 'approved'
+                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                : item.status === 'rejected'
+                                  ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                                  : item.status === 'cancelled'
+                                    ? 'bg-muted text-muted-foreground'
+                                    : 'bg-amber-500/10 text-amber-800 dark:text-amber-300'
+                            }`}>
+                              {labels[item.status]}
+                            </span>
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2 text-right">
+                            <button
+                              type="button"
+                              aria-expanded={isOpen}
+                              onClick={() => setOpenRowId(isOpen ? null : item.id)}
+                              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                                isOpen ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background hover:bg-muted'
+                              }`}
+                            >
+                              {isOpen ? <>Fermer <ChevronUp className="h-3 w-3" /></> : <>{canAct ? 'Gérer' : 'Détails'} <ChevronDown className="h-3 w-3" /></>}
+                            </button>
+                          </td>
+                        </tr>
+                        {isOpen && (
+                          <tr className="bg-muted/25">
+                            <td colSpan={6} className="space-y-2.5 px-4 py-3 text-xs">
+                              <p className="text-muted-foreground">Du {item.startDate} au {item.endDate} · {formatDays(daysInclusive(item.startDate, item.endDate))}</p>
+                              {item.decisionNote && <p className="text-foreground">Motif enregistré : {item.decisionNote}</p>}
+                              {canAct && (
+                                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                  <input
+                                    value={notes[item.id] ?? ''}
+                                    maxLength={500}
+                                    placeholder={item.status === 'pending' ? 'Motif (obligatoire si refus)…' : 'Note (optionnelle)…'}
+                                    onChange={(event) => setNotes({ ...notes, [item.id]: event.target.value })}
+                                    className="h-8 min-w-64 flex-1 rounded-lg border border-border bg-background px-2.5 text-xs"
+                                  />
+                                  {item.status === 'pending' && (
+                                    <>
+                                      <button type="button" disabled={busy} onClick={() => decide(item, 'approve')} className="h-8 rounded-lg bg-primary px-3 font-semibold text-primary-foreground disabled:opacity-50">Approuver</button>
+                                      <button type="button" disabled={busy} onClick={() => decide(item, 'reject')} className="h-8 rounded-lg border border-rose-500/40 px-3 font-semibold text-rose-700 dark:text-rose-300 disabled:opacity-50">Refuser</button>
+                                    </>
+                                  )}
+                                  <button type="button" disabled={busy} onClick={() => decide(item, 'cancel')} className="h-8 rounded-lg border border-border px-3 font-semibold hover:bg-muted disabled:opacity-50">Annuler la demande</button>
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <RhTablePagination
+                totalItems={desktopRows.length}
+                page={safePage}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+                ariaLabel="Pagination des congés et absences"
+              />
+            </div>
+          )}
+        </div>
+      );
+    })()}
+
     <div className={tab === 'person' ? 'space-y-4' : 'space-y-4 max-lg:hidden'}>
+      <div className="space-y-4 lg:hidden">
     <label className="block max-w-md text-sm font-medium">Collaborateur
       <select disabled={busy} value={personId} onChange={(event) => { setPersonId(event.target.value); setMessage(''); }} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2">
         <option value="">Sélectionner…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.firstName} {p.lastName} — {p.team}</option>)}
@@ -169,6 +370,7 @@ export function Absences() {
       </div>
       <div className="hidden rounded-xl border border-border bg-muted/20 p-4 lg:col-span-5 lg:block"><div className="hidden lg:block">{requestForm}</div></div>
     </div>)}
+      </div>
     </div>
     <RhStickyAction label="Enregistrer une demande" onClick={() => setFormOpen(true)} />
     <RhStickySpacer />

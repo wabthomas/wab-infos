@@ -39,7 +39,8 @@ test('Desktop RH pages use compact grids and concise copy without redundant hero
   assert.doesNotMatch(collaborators, /N’ajoutez pas ici de salaire/);
 
   const absences = readRh('absences.tsx');
-  assert.match(absences, /lg:grid lg:grid-cols-12 lg:items-start lg:gap-4/);
+  assert.match(absences, /overflow-x-auto rounded-xl border border-border/);
+  assert.match(absences, /ariaLabel="Pagination des congés et absences"/);
   assert.doesNotMatch(absences, /Ne renseignez pas de données médicales/);
 
   const withdrawals = readRh('withdrawal-review.tsx');
@@ -51,7 +52,8 @@ test('Desktop RH pages use compact grids and concise copy without redundant hero
   assert.doesNotMatch(attendance, /Le repère « après 07:00 » est indicatif/);
 
   const activities = readRh('activities.tsx');
-  assert.match(activities, /lg:grid lg:grid-cols-12 lg:items-start lg:gap-4/);
+  assert.match(activities, /hidden overflow-x-auto rounded-xl border border-border lg:block/);
+  assert.match(activities, /ariaLabel="Pagination des relevés journaliers"/);
   assert.doesNotMatch(activities, /Indicateur provisoire à partir de la date d’arrivée/);
 
   const prestationsTabs = readRh('rh-prestations-tabs.tsx');
@@ -61,8 +63,26 @@ test('Desktop RH pages use compact grids and concise copy without redundant hero
   const ytAdmin = readRh('youtube-performance-admin.tsx');
   assert.match(ytAdmin, /hidden overflow-x-auto rounded-xl border border-border lg:block/);
   assert.match(ytAdmin, /openActionId === item\.id/);
+  assert.match(ytAdmin, /RhTablePagination/);
+  assert.match(ytAdmin, /RhTableSearch/);
 
-  assert.match(attendance, /aria-label="Pagination des pointages"/);
-  assert.match(attendance, /aria-label="Lignes par page"/);
+  const controls = readRh('rh-table-controls.tsx');
+  assert.match(controls, /aria-label="Lignes par page"/);
+  assert.match(controls, /matchesSearchQuery/);
+
+  assert.match(attendance, /ariaLabel="Pagination des pointages"/);
   assert.match(attendance, /aria-label="Onglets de présence"/);
+  assert.match(attendance, /RhTableSearch/);
+
+  const submissions = readRh('submission-review.tsx');
+  assert.match(submissions, /RhTableSearch/);
+  assert.match(submissions, /RhTablePagination/);
+
+  const absencesSrc = readRh('absences.tsx');
+  assert.match(absencesSrc, /RhTableSearch/);
+  assert.match(absencesSrc, /RhTablePagination/);
+
+  const activitiesSrc = readRh('activities.tsx');
+  assert.match(activitiesSrc, /RhTableSearch/);
+  assert.match(activitiesSrc, /RhTablePagination/);
 });
