@@ -5,10 +5,20 @@ import { useRouter } from 'next/navigation';
 import { Loader2, Plus } from 'lucide-react';
 import type { ComptaCurrency } from '@/lib/redaction/compta/types';
 
-export function ComptaPayrollBatchForm({ defaultMonth, currencies }: { defaultMonth: string; currencies: ComptaCurrency[] }) {
+export function ComptaPayrollBatchForm({
+  defaultMonth,
+  currencies,
+  defaultCurrency,
+}: {
+  defaultMonth: string;
+  currencies: ComptaCurrency[];
+  defaultCurrency?: ComptaCurrency;
+}) {
   const router = useRouter();
   const [month, setMonth] = useState(defaultMonth);
-  const [currency, setCurrency] = useState<ComptaCurrency>(currencies[0] ?? 'CDF');
+  const [currency, setCurrency] = useState<ComptaCurrency>(
+    defaultCurrency && currencies.includes(defaultCurrency) ? defaultCurrency : currencies[0] ?? 'CDF',
+  );
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

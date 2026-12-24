@@ -6,9 +6,9 @@ import { ComptaBadge, ComptaCard, ComptaEmpty } from '@/components/redaction/com
 import { ComptaBatchValidateButton } from '@/components/redaction/compta/compta-rh-actions';
 import { ComptaPayrollBatchForm } from '@/components/redaction/compta/compta-payroll-batch-form';
 import { getComptaContext } from '@/lib/redaction/compta/settings';
-import { listPayrollBatches } from '@/lib/redaction/compta/rh';
+import { listPayrollBatches, listRhRemunerations } from '@/lib/redaction/compta/rh';
 import { formatMinorUnits, statusLabel, statusTone } from '@/lib/redaction/compta/display';
-import { kinshasaToday } from '@/lib/redaction/compta/validation';
+import { isComptaCurrency, kinshasaToday } from '@/lib/redaction/compta/validation';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,7 +17,15 @@ export default async function ComptaPayrollBatchesPage() {
   if (!capabilities.comptaPayroll) redirect('/compta');
   const batches = await listPayrollBatches(entity.id).catch(() => []);
   const today = kinshasaToday();
-  const currencies = flags.authorizedCurrencies;
+  const defaultMonth = today.slice(0, 7);
+  const currencies = flags.authorizedCurrencies.filter(isComptaCurrency);
+  const checks = await Promise.all(
+    currencies.map(async (currency) => ({
+      currency,
+      hasValidated: (await listRhRemunerations(defaultMonth, currency).catch(() => [])).some((row) => row.status === 'validated'),
+    })),
+  );
+  const defaultCurrency = checks.find((item) => item.hasValidated)?.currency ?? entity.functionalCurrency;
 
   return (
     <ComptaShell
@@ -28,7 +36,7 @@ export default async function ComptaPayrollBatchesPage() {
       actions={<Link href="/compta/rh" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-muted"><ArrowLeft className="h-3.5 w-3.5" /> Vue RH</Link>}
     >
       <ComptaCard title="Créer un lot" description="Seules les rémunérations validées et non encore loties sont reprises.">
-        <ComptaPayrollBatchForm defaultMonth={today.slice(0, 7)} currencies={currencies} />
+        <ComptaPayrollBatchForm defaultMonth={defaultMonth} currencies={currencies} defaultCurrency={defaultCurrency} />
       </ComptaCard>
 
       <ComptaCard title={`${batches.length} lot(s)`} description="Le lot est validé par un second profil habilité, sauf si la validation automatique est activée.">

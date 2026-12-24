@@ -268,15 +268,15 @@ export async function createPayrollBatch(entityId: string, month: string, curren
     [batchId, entityId, `${month}-01`, currency, actor.email],
   );
 
-  const entryLines: Array<{ accountId: string; label: string | null; debit: string; credit: string }> = [
-    { accountId: expenseAccount, label: `Paie ${month} — ${candidates.length} collaborateur(s)`, debit: total.toString(), credit: '0' },
+  const entryLines: Array<{ accountId: string; label: string | null; debitMinor: string; creditMinor: string }> = [
+    { accountId: expenseAccount, label: `Paie ${month} — ${candidates.length} collaborateur(s)`, debitMinor: total.toString(), creditMinor: '0' },
   ];
   if (candidates.length <= 199) {
     for (const item of candidates) {
-      entryLines.push({ accountId: payableAccount, label: `Rémunération ${item.collaboratorName}`, debit: '0', credit: item.amountMinor });
+      entryLines.push({ accountId: payableAccount, label: `Rémunération ${item.collaboratorName}`, debitMinor: '0', creditMinor: item.amountMinor });
     }
   } else {
-    entryLines.push({ accountId: payableAccount, label: `Rémunérations ${month} — ${candidates.length} collaborateur(s)`, debit: '0', credit: total.toString() });
+    entryLines.push({ accountId: payableAccount, label: `Rémunérations ${month} — ${candidates.length} collaborateur(s)`, debitMinor: '0', creditMinor: total.toString() });
   }
 
   let entryId: string;
@@ -411,8 +411,8 @@ export async function createWithdrawalProposal(entityId: string, withdrawalId: s
     description: label,
     reference: withdrawal.paymentReference || `RH-${withdrawal.id.slice(0, 8).toUpperCase()}`,
     lines: [
-      { accountId: payable, label: label, debit: withdrawal.amountMinor, credit: '0' },
-      { accountId: settlement, label: label, debit: '0', credit: withdrawal.amountMinor },
+      { accountId: payable, label: label, debitMinor: withdrawal.amountMinor, creditMinor: '0' },
+      { accountId: settlement, label: label, debitMinor: '0', creditMinor: withdrawal.amountMinor },
     ],
   }, actor, { type: 'rh_withdrawal', id: withdrawal.id, version: withdrawal.version });
 
@@ -461,12 +461,12 @@ export async function createAdjustmentProposal(entityId: string, adjustmentId: s
   const label = `Ajustement RH ${adjustment.direction} — ${collaboratorName(adjustment)} : ${adjustment.reason}`.slice(0, 500);
   const lines = adjustment.direction === 'credit'
     ? [
-        { accountId: charge, label, debit: adjustment.amountMinor, credit: '0' },
-        { accountId: payable, label, debit: '0', credit: adjustment.amountMinor },
+        { accountId: charge, label, debitMinor: adjustment.amountMinor, creditMinor: '0' },
+        { accountId: payable, label, debitMinor: '0', creditMinor: adjustment.amountMinor },
       ]
     : [
-        { accountId: payable, label, debit: adjustment.amountMinor, credit: '0' },
-        { accountId: charge, label, debit: '0', credit: adjustment.amountMinor },
+        { accountId: payable, label, debitMinor: adjustment.amountMinor, creditMinor: '0' },
+        { accountId: charge, label, debitMinor: '0', creditMinor: adjustment.amountMinor },
       ];
 
   const created = await createDraftEntry(entityId, {
@@ -520,8 +520,8 @@ export async function createOpeningProposal(entityId: string, openingId: string,
     description: label,
     reference: `REPRISE-${opening.id.slice(0, 8).toUpperCase()}`,
     lines: [
-      { accountId: openingAccount, label, debit: opening.amountMinor, credit: '0' },
-      { accountId: payable, label, debit: '0', credit: opening.amountMinor },
+      { accountId: openingAccount, label, debitMinor: opening.amountMinor, creditMinor: '0' },
+      { accountId: payable, label, debitMinor: '0', creditMinor: opening.amountMinor },
     ],
   }, actor, { type: 'rh_opening', id: opening.id, version: 1 });
 
@@ -556,7 +556,8 @@ export async function getRhReconciliation(entityId: string, month: string, curre
     `SELECT COALESCE(SUM(amount_minor),0)::text AS total, COUNT(*)::int AS count
        FROM redaction_rh.withdrawals
       WHERE status='paid' AND currency=$2
-        AND payment_date >= $1::date AND payment_date < ($3::date)`,
+        AND COALESCE(payment_date, created_at::date) >= $1::date
+        AND COALESCE(payment_date, created_at::date) < ($3::date)`,
     [start, currency, end],
   )).rows[0];
   const rhAdjustment = (await db().query(
@@ -619,7 +620,8 @@ export async function getRhReconciliation(entityId: string, month: string, curre
     `SELECT COUNT(*)::int AS count
        FROM redaction_rh.withdrawals w
       WHERE w.status='paid' AND w.currency=$2
-        AND w.payment_date >= $1::date AND w.payment_date < $3::date
+        AND COALESCE(w.payment_date, w.created_at::date) >= $1::date
+        AND COALESCE(w.payment_date, w.created_at::date) < $3::date
         AND NOT EXISTS (
           SELECT 1 FROM redaction_compta.journal_entries e
           WHERE e.entity_id=$4 AND e.source_type='rh_withdrawal' AND e.source_id=w.id::text

@@ -13,28 +13,61 @@ import {
   listRhWithdrawals,
 } from '@/lib/redaction/compta/rh';
 import { formatMinorUnits } from '@/lib/redaction/compta/display';
-import { kinshasaToday } from '@/lib/redaction/compta/validation';
+import { isComptaCurrency, isValidMonth, kinshasaToday } from '@/lib/redaction/compta/validation';
 
 export const dynamic = 'force-dynamic';
 
-export default async function ComptaRhPage() {
+type SearchParams = Promise<{ month?: string; currency?: string }>;
+
+function monthRange(month: string): { from: string; to: string } {
+  const [year, monthNumber] = month.split('-').map(Number);
+  const from = `${month}-01`;
+  const to = new Date(Date.UTC(year, monthNumber, 0)).toISOString().slice(0, 10);
+  return { from, to };
+}
+
+export default async function ComptaRhPage({ searchParams }: { searchParams: SearchParams }) {
+  const params = await searchParams;
   const { entity, flags, capabilities } = await getComptaContext();
   if (!capabilities.comptaPayroll) redirect('/compta');
 
   const today = kinshasaToday();
-  const month = today.slice(0, 7);
-  const currency = entity.functionalCurrency;
-  const from = `${month}-01`;
-  const to = today;
+  const month = isValidMonth(params.month) ? params.month : today.slice(0, 7);
+  const { from, to } = monthRange(month);
+  const currencies = flags.authorizedCurrencies.filter(isComptaCurrency);
+  const availableCurrencies = currencies.length > 0 ? currencies : [entity.functionalCurrency];
 
-  const [remunerations, withdrawals, adjustments, openings, batches, reconciliation] = await Promise.all([
-    listRhRemunerations(month, currency).catch(() => []),
-    listRhWithdrawals(from, to, currency, true).catch(() => []),
-    listRhAdjustments(from, to, currency, true).catch(() => []),
-    listRhOpeningBalances(currency).catch(() => []),
-    listPayrollBatches(entity.id).catch(() => []),
-    getRhReconciliation(entity.id, month, currency).catch(() => []),
-  ]);
+  const loadSnapshot = async (targetCurrency: typeof availableCurrencies[number]) => {
+    const [remunerations, withdrawals, adjustments, openings, reconciliation] = await Promise.all([
+      listRhRemunerations(month, targetCurrency).catch(() => []),
+      listRhWithdrawals(from, to, targetCurrency, true).catch(() => []),
+      listRhAdjustments(from, to, targetCurrency, true).catch(() => []),
+      listRhOpeningBalances(targetCurrency).catch(() => []),
+      getRhReconciliation(entity.id, month, targetCurrency).catch(() => []),
+    ]);
+    return { targetCurrency, remunerations, withdrawals, adjustments, openings, reconciliation };
+  };
+
+  let snapshot: Awaited<ReturnType<typeof loadSnapshot>>;
+  if (isComptaCurrency(params.currency) && availableCurrencies.includes(params.currency)) {
+    snapshot = await loadSnapshot(params.currency);
+  } else {
+    const snapshots = await Promise.all(availableCurrencies.map(loadSnapshot));
+    snapshot =
+      snapshots.find(
+        (item) =>
+          item.remunerations.length > 0 ||
+          item.withdrawals.length > 0 ||
+          item.adjustments.length > 0 ||
+          item.openings.length > 0,
+      ) ??
+      snapshots.find((item) => item.targetCurrency === entity.functionalCurrency) ??
+      snapshots[0];
+  }
+
+  const currency = snapshot.targetCurrency;
+  const { remunerations, withdrawals, adjustments, openings, reconciliation } = snapshot;
+  const batches = await listPayrollBatches(entity.id).catch(() => []);
 
   const sum = (rows: Array<{ amountMinor: string }>) => rows.reduce((total, row) => total + BigInt(row.amountMinor), BigInt(0));
   const payrollTotal = sum(remunerations.filter((row) => row.status === 'validated'));
@@ -45,10 +78,10 @@ export default async function ComptaRhPage() {
   const balanced = reconciliation.every((row) => row.balanced);
 
   const cards = [
-    { href: '/compta/rh/remunerations', title: 'Rémunérations', description: `${remunerations.filter((row) => row.status === 'validated').length} validée(s) en ${month}`, value: formatMinorUnits(payrollTotal, currency), icon: UsersRound },
-    { href: '/compta/rh/retraits', title: 'Retraits payés', description: `${withdrawals.length} retrait(s) sur la période`, value: formatMinorUnits(withdrawalTotal, currency), icon: WalletCards },
-    { href: '/compta/rh/ajustements', title: 'Ajustements', description: `${adjustments.length} ajustement(s) validé(s)`, value: formatMinorUnits(adjustmentTotal, currency), icon: FileSpreadsheet },
-    { href: '/compta/rh/soldes-initiaux', title: 'Soldes initiaux', description: `${openings.length} collaborateur(s)`, value: formatMinorUnits(openingTotal, currency), icon: CalendarDays },
+    { href: `/compta/rh/remunerations?month=${month}&currency=${currency}`, title: 'Rémunérations', description: `${remunerations.filter((row) => row.status === 'validated').length} validée(s) en ${month}`, value: formatMinorUnits(payrollTotal, currency), icon: UsersRound },
+    { href: `/compta/rh/retraits?from=${from}&to=${to}&currency=${currency}`, title: 'Retraits payés', description: `${withdrawals.length} retrait(s) sur la période`, value: formatMinorUnits(withdrawalTotal, currency), icon: WalletCards },
+    { href: `/compta/rh/ajustements?from=${from}&to=${to}&currency=${currency}`, title: 'Ajustements', description: `${adjustments.length} ajustement(s) validé(s)`, value: formatMinorUnits(adjustmentTotal, currency), icon: FileSpreadsheet },
+    { href: `/compta/rh/soldes-initiaux?currency=${currency}`, title: 'Soldes initiaux', description: `${openings.length} collaborateur(s)`, value: formatMinorUnits(openingTotal, currency), icon: CalendarDays },
   ];
 
   return (
@@ -56,7 +89,7 @@ export default async function ComptaRhPage() {
       capabilities={capabilities}
       title="RH & paie"
       eyebrow="Intégration comptable"
-      description={`Lecture seule des données RH · ${currency} · ${month}. Aucune écriture RH n'est déclenchée par la comptabilité.`}
+      description={`Lecture seule des données RH · ${currency} · ${month}. Créez un lot de paie ou proposez les retraits puis validez les écritures pour alimenter la comptabilité.`}
     >
       {!flags.payrollEnabled ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
@@ -64,6 +97,33 @@ export default async function ComptaRhPage() {
           correspondances comptables et du paramétrage RH.
         </div>
       ) : null}
+
+      <ComptaCard title="Périmètre affiché" description="Chaque devise (CDF / USD) est suivie séparément selon la norme OHADA.">
+        <form method="get" className="grid gap-3 sm:grid-cols-3">
+          <label className="text-xs font-semibold text-muted-foreground">Mois
+            <input type="month" name="month" defaultValue={month} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+          </label>
+          <label className="text-xs font-semibold text-muted-foreground">Devise
+            <select name="currency" defaultValue={currency} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm">
+              {availableCurrencies.map((value) => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </label>
+          <div className="flex items-end gap-2">
+            <button type="submit" className="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">Afficher</button>
+            <div className="flex gap-1">
+              {availableCurrencies.map((value) => (
+                <Link
+                  key={value}
+                  href={`/compta/rh?month=${month}&currency=${value}`}
+                  className={`rounded-lg border px-2.5 py-2 text-xs font-semibold transition-colors ${value === currency ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:bg-muted'}`}
+                >
+                  {value}
+                </Link>
+              ))}
+            </div>
+          </div>
+        </form>
+      </ComptaCard>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((card) => {
@@ -115,7 +175,7 @@ export default async function ComptaRhPage() {
             {reconciliation.length === 0 ? <p className="text-xs text-muted-foreground">Aucune donnée de rapprochement.</p> : null}
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Link href="/compta/rh/rapprochement" className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted"><Scale className="h-3.5 w-3.5" /> Détail du rapprochement</Link>
+            <Link href={`/compta/rh/rapprochement?month=${month}&currency=${currency}`} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted"><Scale className="h-3.5 w-3.5" /> Détail du rapprochement</Link>
             <span className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${balanced ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>{balanced ? 'Tout est rapproché' : 'Écarts à traiter'}</span>
           </div>
         </ComptaCard>

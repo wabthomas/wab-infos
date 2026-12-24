@@ -198,7 +198,7 @@ export async function createDraftEntry(entityId: string, input: unknown, actor: 
     await client.query(
       `INSERT INTO redaction_compta.journal_entries
          (id, entity_id, journal_id, entry_number, entry_date, period_id, description, reference, source_type, source_id, source_version, status, currency, total_debit_minor, total_credit_minor, created_by, created_by_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'draft',$12,0,0,$13,$14)`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'draft',$12,$13,$14,$15,$16)`,
       [
         id,
         entityId,
@@ -212,6 +212,8 @@ export async function createDraftEntry(entityId: string, input: unknown, actor: 
         source?.id ?? null,
         source?.version ?? 1,
         entry.currency,
+        entry.totalDebitMinor.toString(),
+        entry.totalCreditMinor.toString(),
         actor.email,
         actor.id,
       ],

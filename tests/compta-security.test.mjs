@@ -81,3 +81,14 @@ test('comptabilité : séparation Server/Client des composants UI et icônes', (
     );
   }
 });
+
+test('comptabilité RH : les montants en centimes utilisent debitMinor / creditMinor', () => {
+  const repoRoot = path.resolve(import.meta.dirname, '..');
+  const rhSource = fs.readFileSync(path.join(repoRoot, 'apps/redaction/src/lib/redaction/compta/rh.ts'), 'utf8');
+  assert.doesNotMatch(rhSource, /\b(?:debit|credit)\s*:\s*(?:total\.toString\(\)|[a-z]+\.amountMinor)\b/);
+  assert.match(rhSource, /\bdebitMinor\s*:/);
+  assert.match(rhSource, /\bcreditMinor\s*:/);
+
+  const entriesSource = fs.readFileSync(path.join(repoRoot, 'apps/redaction/src/lib/redaction/compta/entries.ts'), 'utf8');
+  assert.match(entriesSource, /entry\.totalDebitMinor\.toString\(\),\s*entry\.totalCreditMinor\.toString\(\)/);
+});
