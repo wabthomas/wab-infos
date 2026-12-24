@@ -53,4 +53,16 @@ test('Desktop RH pages use compact grids and concise copy without redundant hero
   const activities = readRh('activities.tsx');
   assert.match(activities, /lg:grid lg:grid-cols-12 lg:items-start lg:gap-4/);
   assert.doesNotMatch(activities, /Indicateur provisoire à partir de la date d’arrivée/);
+
+  const prestationsTabs = readRh('rh-prestations-tabs.tsx');
+  assert.match(prestationsTabs, /aria-label="Menu des prestations"/);
+  assert.match(prestationsTabs, /lg:grid lg:grid-cols-\[220px_minmax\(0,1fr\)\]/);
+
+  const ytAdmin = readRh('youtube-performance-admin.tsx');
+  assert.match(ytAdmin, /hidden overflow-x-auto rounded-xl border border-border lg:block/);
+  assert.match(ytAdmin, /openActionId === item\.id/);
+
+  assert.match(attendance, /aria-label="Pagination des pointages"/);
+  assert.match(attendance, /aria-label="Lignes par page"/);
+  assert.match(attendance, /aria-label="Onglets de présence"/);
 });
