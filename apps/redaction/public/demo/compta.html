@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Démo comptabilité — Wab-infos</title>
+<meta name="description" content="Démo interactive du module comptable : écritures, validation, contre-passation, paie, balance, audit.">
+<style>
+  :root {
+    --bg: #080a10;
+    --bg-2: #0e1119;
+    --bg-3: #131826;
+    --line: #1e2536;
+    --line-2: #2a3348;
+    --ink: #f1f4fb;
+    --ink-2: #c6cede;
+    --ink-3: #8e99b0;
+    --accent: #f5a524;
+    --accent-2: #ffcf70;
+    --ok: #34d399;
+    --ok-bg: rgba(52, 211, 153, .12);
+    --warn: #fbbf24;
+    --warn-bg: rgba(251, 191, 36, .12);
+    --bad: #f87171;
+    --bad-bg: rgba(248, 113, 113, .12);
+    --info: #60a5fa;
+    --info-bg: rgba(96, 165, 250, .12);
+    --radius: 14px;
+    --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background:
+      radial-gradient(1100px 600px at 12% -10%, rgba(245, 165, 36, .10), transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, rgba(96, 165, 250, .07), transparent 55%),
+      var(--bg);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 14px;
+    line-height: 1.5;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 22px 18px 64px; }
+
+  /* ---------- en-tête ---------- */
+  header.top { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; padding: 14px 0 18px; }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .logo { width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(145deg, var(--accent-2), var(--accent)); display: grid; place-items: center; color: #1a1205; font-weight: 800; font-size: 17px; flex: 0 0 auto; }
+  .brand h1 { font-size: 17px; margin: 0; letter-spacing: -.01em; }
+  .brand p { margin: 2px 0 0; color: var(--ink-3); font-size: 12px; }
+  .top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .btn {
+    appearance: none; border: 1px solid var(--line-2); background: var(--bg-3); color: var(--ink-2);
+    padding: 8px 13px; border-radius: 9px; font: inherit; font-size: 12.5px; font-weight: 600;
+    cursor: pointer; transition: .15s; white-space: nowrap;
+  }
+  .btn:hover { background: #182031; border-color: #38445e; color: var(--ink); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.primary { background: linear-gradient(180deg, var(--accent-2), var(--accent)); border-color: transparent; color: #1a1205; }
+  .btn.primary:hover { filter: brightness(1.07); }
+  .btn.ok { background: var(--ok-bg); border-color: rgba(52, 211, 153, .35); color: #6ee7b7; }
+  .btn.ok:hover { background: rgba(52, 211, 153, .2); color: #a7f3d0; }
+  .btn.danger { background: var(--bad-bg); border-color: rgba(248, 113, 113, .35); color: #fca5a5; }
+  .btn.danger:hover { background: rgba(248, 113, 113, .2); color: #fecaca; }
+  .btn.sm { padding: 5px 9px; font-size: 11.5px; border-radius: 7px; }
+
+  .notice {
+    display: flex; gap: 10px; align-items: flex-start;
+    border: 1px solid rgba(245, 165, 36, .3); background: rgba(245, 165, 36, .07);
+    color: #f3d9a8; border-radius: var(--radius); padding: 11px 14px; font-size: 12.5px; margin-bottom: 18px;
+  }
+  .notice b { color: var(--accent-2); }
+
+  /* ---------- onglets ---------- */
+  nav.tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+  nav.tabs button {
+    appearance: none; background: transparent; border: 0; border-bottom: 2px solid transparent;
+    color: var(--ink-3); font: inherit; font-size: 13px; font-weight: 600; padding: 10px 13px;
+    cursor: pointer; margin-bottom: -1px; transition: .15s; border-radius: 8px 8px 0 0;
+  }
+  nav.tabs button:hover { color: var(--ink-2); background: rgba(255,255,255,.03); }
+  nav.tabs button[aria-selected="true"] { color: var(--accent-2); border-bottom-color: var(--accent); }
+
+  section[hidden] { display: none; }
+
+  /* Fondu d’entrée à chaque changement d’onglet */
+  @keyframes wab-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  section:not([hidden]) {
+    animation: wab-fade-in 0.28s ease-out both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    section:not([hidden]) { animation: none; }
+  }
+  .section-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; margin-bottom: 14px; }
+  .section-head h2 { font-size: 16px; margin: 0 0 3px; letter-spacing: -.01em; }
+  .section-head p { margin: 0; color: var(--ink-3); font-size: 12.5px; }
+
+  /* ---------- cartes ---------- */
+  .card { border: 1px solid var(--line); background: linear-gradient(180deg, var(--bg-2), #0b0e15); border-radius: var(--radius); padding: 16px; }
+  .card + .card { margin-top: 14px; }
+  .grid { display: grid; gap: 12px; }
+  .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  @media (max-width: 900px) { .grid-4, .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 620px) { .grid-4, .grid-3, .grid-2 { grid-template-columns: minmax(0, 1fr); } }
+
+  .stat { border: 1px solid var(--line); background: linear-gradient(180deg, var(--bg-2), #0b0e15); border-radius: 12px; padding: 13px; }
+  .stat .k { font-size: 10.5px; text-transform: uppercase; letter-spacing: .09em; color: var(--ink-3); }
+  .stat .v { font-size: 19px; font-weight: 700; margin-top: 5px; letter-spacing: -.02em; }
+  .stat .s { font-size: 11.5px; color: var(--ink-3); margin-top: 3px; }
+
+  /* ---------- tableaux ---------- */
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-2); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 620px; }
+  th { text-align: left; padding: 9px 11px; color: var(--ink-3); font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.015); white-space: nowrap; }
+  td { padding: 9px 11px; border-bottom: 1px solid rgba(30, 37, 54, .65); vertical-align: middle; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:hover { background: rgba(255,255,255,.018); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .muted { color: var(--ink-3); }
+  .small { font-size: 11.5px; }
+  .mono { font-variant-numeric: tabular-nums; }
+  .empty { padding: 26px 14px; text-align: center; color: var(--ink-3); font-size: 12.5px; }
+
+  /* ---------- pastilles ---------- */
+  .pill { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 700; border: 1px solid transparent; white-space: nowrap; }
+  .pill.ok { background: var(--ok-bg); color: #6ee7b7; border-color: rgba(52, 211, 153, .3); }
+  .pill.warn { background: var(--warn-bg); color: #fcd34d; border-color: rgba(251, 191, 36, .3); }
+  .pill.bad { background: var(--bad-bg); color: #fca5a5; border-color: rgba(248, 113, 113, .3); }
+  .pill.info { background: var(--info-bg); color: #93c5fd; border-color: rgba(96, 165, 250, .3); }
+  .pill.neutral { background: rgba(255,255,255,.05); color: var(--ink-2); border-color: var(--line-2); }
+
+  /* ---------- formulaires ---------- */
+  label { display: block; font-size: 11.5px; font-weight: 600; color: var(--ink-2); margin-bottom: 5px; }
+  input, select {
+    width: 100%; background: #0a0d14; border: 1px solid var(--line-2); color: var(--ink);
+    border-radius: 9px; padding: 9px 11px; font: inherit; font-size: 12.5px; outline: none;
+  }
+  input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(245, 165, 36, .14); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
+  .row > * { flex: 1 1 130px; }
+  .row > .shrink { flex: 0 0 auto; }
+
+  /* ---------- détail d'écriture ---------- */
+  .detail { border: 1px dashed var(--line-2); border-radius: 10px; padding: 10px 12px; margin-top: 8px; background: rgba(255,255,255,.015); }
+  .detail table { min-width: 0; }
+  .detail td { padding: 4px 8px; border-bottom: 1px solid rgba(30, 37, 54, .5); font-size: 12px; }
+  .detail .totals { font-weight: 700; }
+  .detail .totals td { border-bottom: 0; border-top: 1px solid var(--line-2); }
+
+  /* ---------- étapes ---------- */
+  .steps { display: grid; gap: 8px; }
+  .step { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--bg-2); }
+  .step .n { width: 22px; height: 22px; border-radius: 999px; display: grid; place-items: center; font-size: 11px; font-weight: 800; flex: 0 0 auto; background: rgba(245,165,36,.16); color: var(--accent-2); border: 1px solid rgba(245,165,36,.3); }
+  .step .t { font-weight: 600; font-size: 12.5px; }
+  .step .d { color: var(--ink-3); font-size: 11.5px; }
+
+  /* ---------- audit ---------- */
+  .audit { list-style: none; margin: 0; padding: 0; }
+  .audit li { display: flex; gap: 10px; padding: 9px 0; border-bottom: 1px solid rgba(30, 37, 54, .6); font-size: 12.5px; }
+  .audit li:last-child { border-bottom: 0; }
+  .audit time { color: var(--ink-3); font-size: 11px; flex: 0 0 66px; font-variant-numeric: tabular-nums; }
+  .audit .who { color: var(--ink-3); font-size: 11.5px; }
+
+  /* ---------- écran d’accès de la démo ---------- */
+  .gate {
+    position: fixed; inset: 0; z-index: 100;
+    display: grid; place-items: center; padding: 20px;
+    background:
+      radial-gradient(700px 420px at 50% -10%, rgba(245, 165, 36, .14), transparent 65%),
+      rgba(6, 8, 13, .96);
+    backdrop-filter: blur(6px);
+  }
+  .gate[hidden] { display: none; }
+  .gate-card {
+    width: 100%; max-width: 400px;
+    border: 1px solid var(--line-2); border-radius: 18px;
+    background: linear-gradient(180deg, #12172400, #0d111a), var(--bg-2);
+    padding: 26px 24px; box-shadow: 0 30px 80px -30px rgba(0,0,0,.9);
+    animation: wab-fade-in .3s ease-out both;
+  }
+  .gate-card h2 { margin: 0 0 4px; font-size: 18px; letter-spacing: -.01em; }
+  .gate-card .sub { margin: 0 0 18px; color: var(--ink-3); font-size: 12.5px; }
+  .gate-card .field { margin-bottom: 12px; }
+  .gate-card .btn { width: 100%; margin-top: 6px; padding: 10px; }
+  .gate-err { color: #fca5a5; font-size: 12px; margin: 8px 0 0; min-height: 16px; }
+  .gate-creds {
+    margin-top: 16px; padding: 11px 12px; border-radius: 10px;
+    border: 1px dashed rgba(245, 165, 36, .35); background: rgba(245, 165, 36, .07);
+    font-size: 11.5px; color: #f3d9a8;
+  }
+  .gate-creds code {
+    display: inline-block; margin-top: 3px; padding: 2px 6px; border-radius: 5px;
+    background: rgba(0,0,0,.35); color: #fff; font-size: 11.5px;
+  }
+  .gate-warn { margin: 12px 0 0; font-size: 10.5px; color: var(--ink-3); text-align: center; }
+
+  footer.foot { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 11.5px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+  a { color: var(--accent-2); }
+</style>
+</head>
+<body>
+
+<!-- Écran d’accès de la démo : simple contrôle de présentation, aucune sécurité réelle. -->
+<div class="gate" id="gate">
+  <div class="gate-card">
+    <h2>Démo comptabilité</h2>
+    <p class="sub">Accès de démonstration — données fictives</p>
+    <form id="gate-form" autocomplete="off">
+      <div class="field">
+        <label for="gate-email">E-mail</label>
+        <input id="gate-email" type="email" value="demo@wab-infos.local" autocomplete="username">
+      </div>
+      <div class="field">
+        <label for="gate-password">Mot de passe</label>
+        <input id="gate-password" type="password" value="Compta2026" autocomplete="current-password">
+      </div>
+      <button class="btn primary" type="submit">Se connecter</button>
+      <p class="gate-err" id="gate-err"></p>
+    </form>
+    <div class="gate-creds">
+      <b>Identifiants de démonstration</b><br>
+      E-mail : <code>demo@wab-infos.local</code><br>
+      Mot de passe : <code>Compta2026</code>
+    </div>
+    <p class="gate-warn">Démo statique · aucune donnée réelle · non sécurisé</p>
+  </div>
+</div>
+
+<div class="wrap" id="app-wrap">
+
+  <header class="top">
+    <div class="brand">
+      <div class="logo">W</div>
+      <div>
+        <h1>Démo comptabilité <span class="pill neutral small">Socle + RH</span></h1>
+        <p>Données fictives · aucune écriture réelle · module complet sur <span class="mono">/compta</span> après authentification</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="btn" id="btn-logout" type="button">Se déconnecter</button>
+      <button class="btn" id="btn-reset" type="button">Réinitialiser</button>
+      <button class="btn primary" id="btn-tour" type="button">Parcours guidé</button>
+    </div>
+  </header>
+
+  <div class="notice">
+    <span>💡</span>
+    <div><b>Mode démo :</b> tout est simulé dans le navigateur. Cliquez sur <b>Écritures</b> pour créer une vente, la valider puis la contre-passer ; <b>Paie RH</b> pour valider un lot de paie ; <b>Balance</b> et <b>Audit</b> se mettent à jour automatiquement.</div>
+  </div>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="dashboard" aria-selected="true">Tableau de bord</button>
+    <button role="tab" data-tab="entries" aria-selected="false">Écritures</button>
+    <button role="tab" data-tab="payroll" aria-selected="false">Paie RH</button>
+    <button role="tab" data-tab="balance" aria-selected="false">Balance</button>
+    <button role="tab" data-tab="audit" aria-selected="false">Audit</button>
+  </nav>
+
+  <!-- ============ TABLEAU DE BORD ============ -->
+  <section id="tab-dashboard">
+    <div class="grid grid-4" id="kpis"></div>
+
+    <div class="grid grid-2" style="margin-top:14px">
+      <div class="card">
+        <h3 style="margin:0 0 10px;font-size:13px">Balance par devise</h3>
+        <div id="currency-balance"></div>
+      </div>
+      <div class="card">
+        <h3 style="margin:0 0 10px;font-size:13px">Parcours suggéré</h3>
+        <div class="steps">
+          <div class="step"><div class="n">1</div><div><div class="t">Créer une vente</div><div class="d">Onglet Écritures → « Créer une vente »</div></div></div>
+          <div class="step"><div class="n">2</div><div><div class="t">Valider l’écriture</div><div class="d">Contrôle de l’équilibre débit / crédit</div></div></div>
+          <div class="step"><div class="n">3</div><div><div class="t">Contre-passer si erreur</div><div class="d">Une écriture validée n’est jamais modifiée</div></div></div>
+          <div class="step"><div class="n">4</div><div><div class="t">Valider le lot de paie</div><div class="d">Onglet Paie RH → « Valider le lot »</div></div></div>
+          <div class="step"><div class="n">5</div><div><div class="t">Contrôler balance et rapprochement</div><div class="d">Onglets Balance et Paie RH</div></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 10px;font-size:13px">Écritures récentes</h3>
+      <div class="table-wrap"><table><thead><tr><th>N°</th><th>Date</th><th>Libellé</th><th class="num">Montant</th><th>Statut</th></tr></thead><tbody id="recent-rows"></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- ============ ÉCRITURES ============ -->
+  <section id="tab-entries" hidden>
+    <div class="section-head">
+      <div>
+        <h2>Écritures comptables</h2>
+        <p>Créez, validez ou contre-passez. Une écriture validée est immuable : toute correction passe par une écriture inverse.</p>
+      </div>
+      <div class="top-actions">
+        <button class="btn primary" id="btn-create-sale" type="button">+ Créer une vente</button>
+      </div>
+    </div>
+    <div class="card" id="create-form" hidden>
+      <div class="row">
+        <div><label for="f-label">Libellé</label><input id="f-label" value="Vente de services — client WAB Media"></div>
+        <div><label for="f-amount">Montant</label><input id="f-amount" inputmode="decimal" value="1000000"></div>
+        <div><label for="f-currency">Devise</label><select id="f-currency"><option>CDF</option><option>USD</option></select></div>
+        <div class="shrink"><button class="btn primary" id="btn-save-sale" type="button">Enregistrer le brouillon</button></div>
+      </div>
+      <p class="small muted" style="margin:9px 0 0">Écriture générée : <span class="mono">411 Clients</span> au débit / <span class="mono">701 Prestation de services</span> au crédit, dans une seule devise.</p>
+    </div>
+    <div class="table-wrap" style="margin-top:12px">
+      <table>
+        <thead><tr><th>N°</th><th>Date</th><th>Journal</th><th>Libellé</th><th class="num">Montant</th><th>Devise</th><th>Statut</th><th></th></tr></thead>
+        <tbody id="entry-rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ PAIE RH ============ -->
+  <section id="tab-payroll" hidden>
+    <div class="section-head">
+      <div>
+        <h2>Paie — lot de mars 2026</h2>
+        <p>Le lot regroupe les rémunérations validées. Sa validation génère une écriture équilibrée : 641 / 421.</p>
+      </div>
+      <button class="btn primary" id="btn-validate-batch" type="button">Valider le lot</button>
+    </div>
+    <div class="grid grid-2">
+      <div class="card">
+        <h3 style="margin:0 0 10px;font-size:13px">Rémunérations du lot</h3>
+        <div class="table-wrap"><table><thead><tr><th>Collaborateur</th><th class="num">Montant</th><th>Statut</th></tr></thead><tbody id="payroll-rows"></tbody></table></div>
+      </div>
+      <div class="card">
+        <h3 style="margin:0 0 10px;font-size:13px">Écriture générée</h3>
+        <div id="batch-entry"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin:0 0 10px;font-size:13px">Rapprochement RH → comptabilité</h3>
+      <div id="recon"></div>
+    </div>
+  </section>
+
+  <!-- ============ BALANCE ============ -->
+  <section id="tab-balance" hidden>
+    <div class="section-head">
+      <div>
+        <h2>Balance générale</h2>
+        <p>Une écriture n’est jamais présentée dans deux devises. CDF et USD restent séparés.</p>
+      </div>
+      <button class="btn primary" id="btn-export" type="button">Exporter CSV</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Compte</th><th>Intitulé</th><th>Devise</th><th class="num">Débit</th><th class="num">Crédit</th><th class="num">Solde</th><th>État</th></tr></thead>
+        <tbody id="balance-rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ AUDIT ============ -->
+  <section id="tab-audit" hidden>
+    <div class="section-head">
+      <div>
+        <h2>Journal d’audit</h2>
+        <p>Chaque action de la session est enregistrée avec l’utilisateur fictif et l’heure.</p>
+      </div>
+      <button class="btn danger" id="btn-reset-audit" type="button">Vider le journal</button>
+    </div>
+    <div class="card"><ul class="audit" id="audit-list"></ul></div>
+  </section>
+
+  <footer class="foot">
+    <span>Démo statique · sans base de données · sans authentification</span>
+    <span>Wab-infos · Comptabilité</span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------------------------------------------------------------- état
+  var ACTOR = 'demo@wab-infos.local';
+
+  function seed() {
+    return {
+      accounts: [
+        { code: '101', label: 'Capital social', nature: 'Capitaux propres' },
+        { code: '411', label: 'Clients — Éléments de règlement en instance', nature: 'Actif' },
+        { code: '512', label: 'Banque — compte courant', nature: 'Actif' },
+        { code: '421', label: 'Rémunérations — personnel', nature: 'Passif' },
+        { code: '641', label: 'Rémunérations de personnel', nature: 'Charge' },
+        { code: '701', label: 'Prestation de services', nature: 'Produit' }
+      ],
+      entries: [
+        {
+          id: 'e1', number: 'VE-2026-000001', date: '2026-03-02', journalCode: 'VE',
+          description: 'Vente de services — client WAB Media', reference: 'FAC-2026-014',
+          currency: 'CDF', status: 'posted', reversalOf: null,
+          lines: [
+            { accountCode: '411', label: 'Client WAB Media', debit: 100000000, credit: 0 },
+            { accountCode: '701', label: 'Prestation de services', debit: 0, credit: 100000000 }
+          ]
+        },
+        {
+          id: 'e2', number: 'BQ-2026-000001', date: '2026-03-05', journalCode: 'BQ',
+          description: 'Encaissement client WAB Media', reference: 'REL-0326',
+          currency: 'CDF', status: 'posted', reversalOf: null,
+          lines: [
+            { accountCode: '512', label: 'Banque — compte courant', debit: 100000000, credit: 0 },
+            { accountCode: '411', label: 'Client WAB Media', debit: 0, credit: 100000000 }
+          ]
+        },
+        {
+          id: 'e3', number: 'VE-2026-000002', date: '2026-03-08', journalCode: 'VE',
+          description: 'Vente de services — client international', reference: 'FAC-2026-017',
+          currency: 'USD', status: 'posted', reversalOf: null,
+          lines: [
+            { accountCode: '411', label: 'Client international', debit: 50000, credit: 0 },
+            { accountCode: '701', label: 'Prestation de services', debit: 0, credit: 50000 }
+          ]
+        },
+        {
+          id: 'payroll-batch', number: 'BROUILLON-PAIE', date: '2026-03-01', journalCode: 'PA',
+          description: 'Paie mars 2026 — 3 collaborateur(s)', reference: 'PAIE-2026-03',
+          currency: 'CDF', status: 'draft', reversalOf: null,
+          lines: [
+            { accountCode: '641', label: 'Paie mars 2026 — 3 collaborateur(s)', debit: 250000000, credit: 0 },
+            { accountCode: '421', label: 'Rémunération — Aïcha M.', debit: 0, credit: 90000000 },
+            { accountCode: '421', label: 'Rémunération — David K.', debit: 0, credit: 85000000 },
+            { accountCode: '421', label: 'Rémunération — Sarah N.', debit: 0, credit: 75000000 }
+          ]
+        }
+      ],
+      batch: { id: 'payroll-batch', period: '2026-03', currency: 'CDF', status: 'draft', entryId: null },
+      remunerations: [
+        { name: 'Aïcha M.', amount: 90000000, statut: 'payé' },
+        { name: 'David K.', amount: 85000000, statut: 'payé' },
+        { name: 'Sarah N.', amount: 75000000, statut: 'validé' }
+      ],
+      audit: [
+        { at: new Date(Date.now() - 3600000).toISOString(), actor: 'systeme', action: 'initialisation', detail: '3 écritures validées + 1 lot de paie en brouillon' }
+      ],
+      counters: { ve: 2, rev: 0 }
+    };
+  }
+
+  var state = seed();
+  var currentTab = 'dashboard';
+
+  // ---------------------------------------------------------------- utils
+  function fmt(cents, currency) {
+    var sign = cents < 0 ? '-' : '';
+    var abs = Math.abs(cents);
+    var whole = Math.floor(abs / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    var frac = (abs % 100).toString().padStart(2, '0');
+    return sign + whole + ',' + frac + ' ' + currency;
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function nowLabel(iso) {
+    var d = new Date(iso);
+    return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+  function todayISO() { return new Date().toISOString().slice(0, 10); }
+  function log(action, detail) {
+    state.audit.unshift({ at: new Date().toISOString(), actor: ACTOR, action: action, detail: detail });
+  }
+  function findEntry(id) {
+    for (var i = 0; i < state.entries.length; i++) if (state.entries[i].id === id) return state.entries[i];
+    return null;
+  }
+  function totals(entry) {
+    var d = 0, c = 0;
+    entry.lines.forEach(function (l) { d += l.debit; c += l.credit; });
+    return { debit: d, credit: c, balanced: d === c && d > 0 };
+  }
+  function isPosted(e) { return e.status === 'posted' || e.status === 'reversed'; }
+
+  // ---------------------------------------------------------------- calculs
+  function balanceByAccount() {
+    var map = {};
+    state.accounts.forEach(function (a) { map[a.code + '|CDF'] = 0; map[a.code + '|USD'] = 0; });
+    state.entries.forEach(function (e) {
+      if (!isPosted(e)) return;
+      e.lines.forEach(function (l) {
+        var key = l.accountCode + '|' + e.currency;
+        if (!(key in map)) map[key] = 0;
+        map[key] += l.debit - l.credit;
+      });
+    });
+    return map;
+  }
+  function balanceByCurrency() {
+    var out = { CDF: { debit: 0, credit: 0 }, USD: { debit: 0, credit: 0 } };
+    state.entries.forEach(function (e) {
+      if (!isPosted(e)) return;
+      var t = totals(e);
+      out[e.currency].debit += t.debit;
+      out[e.currency].credit += t.credit;
+    });
+    return out;
+  }
+  function reconciliation() {
+    var payrollTotal = state.remunerations.reduce(function (s, r) { return s + r.amount; }, 0);
+    var paidClient = state.entries.filter(function (e) {
+      return isPosted(e) && e.description.indexOf('Encaissement client') === 0;
+    }).reduce(function (s, e) { return s + e.lines[0].debit; }, 0);
+    var paidWithdrawals = state.entries.filter(function (e) {
+      return isPosted(e) && e.description.indexOf('Remboursement de retraits') === 0;
+    }).reduce(function (s, e) { return s + e.lines[0].debit; }, 0);
+    var withdrawn = state.remunerations.filter(function (r) { return r.statut === 'payé'; })
+      .reduce(function (s, r) { return s + r.amount; }, 0);
+    return {
+      payrollTotal: payrollTotal,
+      paidClient: paidClient,
+      paidWithdrawals: paidWithdrawals,
+      paidTotal: paidClient + paidWithdrawals,
+      withdrawn: withdrawn,
+      toAlign: payrollTotal - withdrawn,
+      gap: payrollTotal - paidClient - paidWithdrawals
+    };
+  }
+
+  // ---------------------------------------------------------------- rendu
+  function render() {
+    renderKpis();
+    renderRecent();
+    renderCurrencyBalance();
+    renderEntries();
+    renderPayroll();
+    renderRecon();
+    renderBalance();
+    renderAudit();
+  }
+
+  function renderKpis() {
+    var posted = state.entries.filter(isPosted);
+    var drafts = state.entries.filter(function (e) { return e.status === 'draft'; });
+    var bal = balanceByCurrency();
+    var items = [
+      { k: 'Écritures validées', v: String(posted.length), s: 'dont une écriture USD' },
+      { k: 'Brouillons', v: String(drafts.length), s: 'à contrôler puis valider' },
+      { k: 'Balance CDF', v: fmt(bal.CDF.debit - bal.CDF.credit, 'CDF'), s: 'solde débit − crédit' },
+      { k: 'Balance USD', v: fmt(bal.USD.debit - bal.USD.credit, 'USD'), s: 'jamais mélangée au CDF' }
+    ];
+    document.getElementById('kpis').innerHTML = items.map(function (i) {
+      return '<div class="stat"><div class="k">' + i.k + '</div><div class="v">' + i.v + '</div><div class="s">' + i.s + '</div></div>';
+    }).join('');
+  }
+
+  function renderRecent() {
+    var rows = state.entries.slice(0, 6).map(function (e) {
+      var t = totals(e);
+      return '<tr><td class="mono">' + esc(e.number) + '</td><td class="muted small">' + e.date + '</td><td>' + esc(e.description) + '</td>' +
+        '<td class="num mono">' + fmt(t.debit, e.currency) + '</td><td>' + statusPill(e.status) + '</td></tr>';
+    }).join('');
+    document.getElementById('recent-rows').innerHTML = rows || '<tr><td colspan="5" class="empty">Aucune écriture.</td></tr>';
+  }
+
+  function renderCurrencyBalance() {
+    var bal = balanceByCurrency();
+    document.getElementById('currency-balance').innerHTML = ['CDF', 'USD'].map(function (cur) {
+      var ok = bal[cur].debit === bal[cur].credit && bal[cur].debit > 0;
+      return '<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid rgba(30,37,54,.7)">' +
+        '<span class="mono" style="font-weight:700">' + cur + '</span>' +
+        '<span class="muted small">Débit ' + fmt(bal[cur].debit, cur) + ' · Crédit ' + fmt(bal[cur].credit, cur) + '</span>' +
+        '<span class="pill ' + (ok ? 'ok' : 'neutral') + '">' + (ok ? 'Équilibrée' : 'Vide') + '</span></div>';
+    }).join('');
+  }
+
+  function statusPill(status) {
+    var map = {
+      draft: ['neutral', 'Brouillon'],
+      posted: ['ok', 'Validée'],
+      reversed: ['bad', 'Contre-passée'],
+      validated: ['ok', 'Validé'],
+      paid: ['info', 'Payé']
+    };
+    var v = map[status] || ['neutral', status];
+    return '<span class="pill ' + v[0] + '">' + v[1] + '</span>';
+  }
+
+  function renderEntries() {
+    var body = document.getElementById('entry-rows');
+    if (!state.entries.length) {
+      body.innerHTML = '<tr><td colspan="8" class="empty">Aucune écriture.</td></tr>';
+      return;
+    }
+    body.innerHTML = state.entries.map(function (e) {
+      var t = totals(e);
+      var actions = '';
+      if (e.status === 'draft') actions += '<button class="btn ok sm" data-validate="' + e.id + '">Valider</button> ';
+      if (e.status === 'posted') actions += '<button class="btn danger sm" data-reverse="' + e.id + '">Contre-passer</button>';
+      return '<tr><td class="mono">' + esc(e.number) + '</td><td class="muted small">' + e.date + '</td>' +
+        '<td class="mono">' + e.journalCode + '</td><td>' + esc(e.description) + '</td>' +
+        '<td class="num mono">' + fmt(t.debit, e.currency) + '</td><td>' + e.currency + '</td>' +
+        '<td>' + statusPill(e.status) + '</td><td style="white-space:nowrap">' + actions + '</td></tr>';
+    }).join('');
+  }
+
+  function renderPayroll() {
+    document.getElementById('payroll-rows').innerHTML = state.remunerations.map(function (r) {
+      return '<tr><td>' + esc(r.name) + '</td><td class="num mono">' + fmt(r.amount, 'CDF') + '</td><td>' + statusPill(r.statut) + '</td></tr>';
+    }).join('');
+
+    var entry = findEntry(state.batch.entryId);
+    var box = document.getElementById('batch-entry');
+    if (!entry) {
+      box.innerHTML = '<p class="muted small" style="margin:0">Lot en brouillon : aucune écriture générée. Cliquez sur <b>Valider le lot</b>.</p>';
+    } else {
+      box.innerHTML = entryLinesTable(entry);
+    }
+    document.getElementById('btn-validate-batch').disabled = state.batch.status !== 'draft';
+    document.getElementById('btn-validate-batch').textContent = state.batch.status === 'draft' ? 'Valider le lot' : 'Lot validé';
+  }
+
+  function entryLinesTable(entry) {
+    var t = totals(entry);
+    return '<div class="detail"><table><tbody>' + entry.lines.map(function (l) {
+      return '<tr><td class="mono" style="width:52px">' + l.accountCode + '</td><td>' + esc(l.label) + '</td>' +
+        '<td class="num mono">' + (l.debit ? fmt(l.debit, entry.currency) : '') + '</td>' +
+        '<td class="num mono">' + (l.credit ? fmt(l.credit, entry.currency) : '') + '</td></tr>';
+    }).join('') +
+      '<tr class="totals"><td colspan="2">Totaux</td><td class="num mono">' + fmt(t.debit, entry.currency) + '</td><td class="num mono">' + fmt(t.credit, entry.currency) + '</td></tr>' +
+      '</tbody></table><div style="margin-top:7px">' + (t.balanced ? '<span class="pill ok">Équilibrée</span>' : '<span class="pill bad">Déséquilibrée</span>') + '</div></div>';
+  }
+
+  function renderRecon() {
+    var r = reconciliation();
+    var rows = [
+      ['Paie totale du lot', fmt(r.payrollTotal, 'CDF')],
+      ['Payé — paiements clients', fmt(r.paidClient, 'CDF')],
+      ['Payé — remboursements de retraits', fmt(r.paidWithdrawals, 'CDF')],
+      ['Total payé', fmt(r.paidTotal, 'CDF')],
+      ['Retraits payés (solde rémunérations)', fmt(r.withdrawn, 'CDF')],
+      ['Retraits restant à aligner', fmt(r.toAlign, 'CDF')],
+      ['Écart de rapprochement', fmt(r.gap, 'CDF')]
+    ];
+    document.getElementById('recon').innerHTML =
+      '<div class="table-wrap"><table><tbody>' + rows.map(function (row) {
+        var strong = row[0].indexOf('Écart') === 0 || row[0].indexOf('Total payé') === 0;
+        return '<tr><td' + (strong ? ' style="font-weight:700"' : '') + '>' + row[0] + '</td><td class="num mono' + (strong ? '' : ' muted') + '">' + row[1] + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="small muted" style="margin:9px 0 0">La paie comptabilisée dépasse le réellement payé : c’est l’écart à expliquer avant clôture.</p>';
+  }
+
+  function renderBalance() {
+    var map = balanceByAccount();
+    var rows = [];
+    ['CDF', 'USD'].forEach(function (cur) {
+      state.accounts.forEach(function (a) {
+        var bal = map[a.code + '|' + cur] || 0;
+        if (!bal) return;
+        rows.push('<tr><td class="mono">' + a.code + '</td><td>' + esc(a.label) + '</td><td>' + cur + '</td>' +
+          '<td class="num mono">' + (bal > 0 ? fmt(bal, cur) : '') + '</td>' +
+          '<td class="num mono">' + (bal < 0 ? fmt(-bal, cur) : '') + '</td>' +
+          '<td class="num mono">' + fmt(Math.abs(bal), cur) + '</td>' +
+          '<td><span class="pill ' + (bal > 0 ? 'info' : 'warn') + '">' + (bal > 0 ? 'Débitrice' : 'Créditrice') + '</span></td></tr>');
+      });
+    });
+    document.getElementById('balance-rows').innerHTML = rows.join('') || '<tr><td colspan="7" class="empty">Aucun mouvement.</td></tr>';
+  }
+
+  function renderAudit() {
+    document.getElementById('audit-list').innerHTML = state.audit.map(function (a) {
+      return '<li><time>' + nowLabel(a.at) + '</time><div><div>' + esc(a.detail) + '</div><div class="who">' + esc(a.actor) + ' · ' + esc(a.action) + '</div></div></li>';
+    }).join('') || '<li class="empty">Journal vide.</li>';
+  }
+
+  // ---------------------------------------------------------------- actions
+  function createSale(label, amountStr, currency) {
+    var amount = Math.round(parseFloat(String(amountStr).replace(/\s/g, '').replace(',', '.')) * 100);
+    if (!isFinite(amount) || amount <= 0) { alert('Montant invalide.'); return; }
+    var id = 'draft-' + Date.now();
+    state.entries.push({
+      id: id, number: 'BROUILLON-' + Date.now(), date: todayISO(), journalCode: 'VE',
+      description: label, reference: 'FAC-DEMO', currency: currency, status: 'draft', reversalOf: null,
+      lines: [
+        { accountCode: '411', label: 'Client démo', debit: amount, credit: 0 },
+        { accountCode: '701', label: 'Prestation de services', debit: 0, credit: amount }
+      ]
+    });
+    log('création', 'Brouillon créé : ' + label + ' — ' + fmt(amount, currency));
+    render();
+  }
+
+  function validate(id) {
+    var e = findEntry(id);
+    if (!e || e.status !== 'draft') return;
+    var t = totals(e);
+    if (!t.balanced) { alert('Écriture déséquilibrée : validation refusée.'); return; }
+    e.status = 'posted';
+    e.postedAt = new Date().toISOString();
+    log('validation', e.number + ' validée par ' + ACTOR);
+    render();
+  }
+
+  function reverse(id) {
+    var e = findEntry(id);
+    if (!e || e.status !== 'posted') return;
+    state.counters.rev += 1;
+    var revId = 'rev-' + Date.now();
+    state.entries.push({
+      id: revId,
+      number: 'OD-2026-' + String(state.counters.rev).padStart(6, '0'),
+      date: todayISO(), journalCode: 'OD',
+      description: 'Contre-passation : ' + e.description,
+      reference: 'AUTO-REVERSAL', currency: e.currency, status: 'posted', reversalOf: e.id,
+      lines: e.lines.map(function (l) {
+        return { accountCode: l.accountCode, label: l.label, debit: l.credit, credit: l.debit };
+      })
+    });
+    e.status = 'reversed';
+    log('contre-passation', e.number + ' contre-passée par ' + revId);
+    render();
+  }
+
+  function validateBatch() {
+    if (state.batch.status !== 'draft') return;
+    state.batch.status = 'validated';
+    state.batch.entryId = 'payroll-batch';
+    state.entries.forEach(function (e) { if (e.id === 'payroll-batch') e.status = 'posted'; });
+    log('paie', 'Lot PAIE-2026-03 validé : écriture 641 / 421 générée');
+    render();
+  }
+
+  function exportCsv() {
+    var map = balanceByAccount();
+    var lines = ['compte,intitule,devise,debit,credit,solde'];
+    ['CDF', 'USD'].forEach(function (cur) {
+      state.accounts.forEach(function (a) {
+        var bal = map[a.code + '|' + cur] || 0;
+        if (!bal) return;
+        var debit = bal > 0 ? (bal / 100).toFixed(2) : '0.00';
+        var credit = bal < 0 ? ((-bal) / 100).toFixed(2) : '0.00';
+        lines.push([a.code, '"' + a.label + '"', cur, debit, credit, (bal / 100).toFixed(2)].join(','));
+      });
+    });
+    var blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'balance-demo-compta.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    log('export', 'Balance exportée en CSV');
+    renderAudit();
+  }
+
+  // ---------------------------------------------------------------- navigation
+  function switchTab(name) {
+    currentTab = name;
+    var tabs = document.querySelectorAll('nav.tabs button');
+    for (var i = 0; i < tabs.length; i++) {
+      tabs[i].setAttribute('aria-selected', tabs[i].getAttribute('data-tab') === name ? 'true' : 'false');
+    }
+    ['dashboard', 'entries', 'payroll', 'balance', 'audit'].forEach(function (n) {
+      document.getElementById('tab-' + n).hidden = (n !== name);
+    });
+    render();
+  }
+
+  // ---------------------------------------------------------------- branchements
+  document.querySelectorAll('nav.tabs button').forEach(function (b) {
+    b.addEventListener('click', function () { switchTab(b.getAttribute('data-tab')); });
+  });
+
+  document.getElementById('btn-create-sale').addEventListener('click', function () {
+    var f = document.getElementById('create-form');
+    f.hidden = !f.hidden;
+  });
+  document.getElementById('btn-save-sale').addEventListener('click', function () {
+    createSale(
+      document.getElementById('f-label').value.trim() || 'Vente de services',
+      document.getElementById('f-amount').value,
+      document.getElementById('f-currency').value
+    );
+    document.getElementById('create-form').hidden = true;
+  });
+  document.getElementById('btn-validate-batch').addEventListener('click', validateBatch);
+  document.getElementById('btn-export').addEventListener('click', exportCsv);
+  document.getElementById('btn-reset-audit').addEventListener('click', function () {
+    state.audit = [];
+    renderAudit();
+  });
+  document.getElementById('btn-reset').addEventListener('click', function () {
+    state = seed();
+    switchTab('dashboard');
+  });
+  document.getElementById('btn-tour').addEventListener('click', function () {
+    switchTab('entries');
+  });
+
+  document.body.addEventListener('click', function (ev) {
+    var t = ev.target;
+    if (!t || !t.getAttribute) return;
+    var v = t.getAttribute('data-validate');
+    var r = t.getAttribute('data-reverse');
+    if (v) validate(v);
+    if (r) reverse(r);
+  });
+
+  // ---------------------------------------------------------------- accès démo
+  // Rappel : c’est un contrôle de PRÉSENTATION, pas une sécurité. Le fichier
+  // est statique et public ; n’importe qui peut lire ce code et contourner
+  // l’écran. Ne jamais l’utiliser pour protéger de vraies données.
+  var DEMO_USER = 'demo@wab-infos.local';
+  var DEMO_PASS = 'Compta2026';
+  var SESSION_KEY = 'wab-demo-compta-auth';
+
+  function sessionOk() {
+    try { return sessionStorage.getItem(SESSION_KEY) === '1'; } catch (e) { return true; }
+  }
+  function setLocked(locked) {
+    document.getElementById('gate').hidden = !locked;
+    document.getElementById('app-wrap').hidden = locked;
+  }
+
+  document.getElementById('gate-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var email = document.getElementById('gate-email').value.trim().toLowerCase();
+    var pass = document.getElementById('gate-password').value;
+    if (email === DEMO_USER && pass === DEMO_PASS) {
+      try { sessionStorage.setItem(SESSION_KEY, '1'); } catch (e) { /* stockage indisponible */ }
+      document.getElementById('gate-err').textContent = '';
+      setLocked(false);
+      return;
+    }
+    document.getElementById('gate-err').textContent =
+      'Identifiants incorrects. Utilisez les identifiants de démonstration indiqués ci-dessous.';
+  });
+
+  document.getElementById('btn-logout').addEventListener('click', function () {
+    try { sessionStorage.removeItem(SESSION_KEY); } catch (e) { /* stockage indisponible */ }
+    setLocked(true);
+  });
+
+  // ---------------------------------------------------------------- démarrage
+  setLocked(!sessionOk());
+  render();
+})();
+</script>
+</body>
+</html>

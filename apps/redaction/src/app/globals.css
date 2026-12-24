@@ -60,6 +60,33 @@ html.dark body {
     radial-gradient(ellipse 60% 40% at 100% 0%, rgb(69 123 157 / 0.06), transparent);
 }
 
+/* ------------------------------------------------------------------ */
+/* Fondu d’entrée des pages d’affichage                                */
+/*                                                                     */
+/* Uniquement de l’opacité : aucune transform/translate sur le         */
+/* conteneur, sinon il deviendrait le référentiel des éléments         */
+/* `position: fixed` (modales, barre d’outils, FAB) qu’il contient.    */
+/* ------------------------------------------------------------------ */
+
+@keyframes wab-page-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.wab-page-fade-in {
+  animation: wab-page-fade-in 0.3s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wab-page-fade-in {
+    animation: none;
+  }
+}
+
 .font-display {
   font-family: var(--font-playfair), Georgia, 'Times New Roman', serif;
 }

@@ -12,6 +12,9 @@ const basePath = redactionBasePathFromPublicUrl(redactionPublicUrl);
 const nextConfig: NextConfig = {
   // Pas de output: 'standalone' — incompatible avec server.js (PlanetHoster / Passenger)
   ...(basePath ? { basePath } : {}),
+  // Prévisualisation Arena : le domaine de preview est dynamique (*.e2b.app).
+  // Sans cela, Next.js bloque les ressources de dev (HMR, chunks client) → page blanche.
+  allowedDevOrigins: ['*.e2b.app'],
   serverExternalPackages: ['sharp', 'pg', 'firebase-admin'],
   poweredByHeader: false,
   images: {

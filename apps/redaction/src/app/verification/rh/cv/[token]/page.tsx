@@ -28,7 +28,7 @@ export default async function VerifyRhCv({ params }: { params: Promise<{ token: 
     } catch { /* Nom par défaut. */ }
   }
   const statusLabel = record?.status === 'validee' ? 'Valide' : record?.status === 'remplacee' ? 'Remplacé par une version plus récente' : record?.status === 'retiree' ? 'Retiré' : null;
-  return <main className="mx-auto min-h-screen max-w-2xl px-5 py-12 text-foreground sm:py-20">
+  return <main className="wab-page-fade-in mx-auto min-h-screen max-w-2xl px-5 py-12 text-foreground sm:py-20">
     <div className="rounded-[1.75rem] border border-border bg-card p-6 shadow-lg sm:p-10">
       <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">RH · vérification d’un CV</p>
       <h1 className="mt-3 text-2xl font-bold sm:text-3xl">{statusLabel ? (record?.status === 'validee' ? 'CV validé' : 'CV verifiable, version remplacée') : 'Document non vérifiable'}</h1>

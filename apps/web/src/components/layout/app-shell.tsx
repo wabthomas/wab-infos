@@ -19,7 +19,7 @@ import { getWhatsAppChannelHref } from '@wab-infos/shared';
 
 const AUTH_ONLY_PREFIXES: string[] = [];
 
-export function SiteLayout({ children }: { children: React.ReactNode }) {
+export function SiteLayout({ children, pathname }: { children: React.ReactNode; pathname: string }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const { client } = useAdsenseConfig();
   const { chrome } = useSiteChrome();
@@ -43,7 +43,10 @@ export function SiteLayout({ children }: { children: React.ReactNode }) {
         />
       ) : null}
       <Header menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} />
-      <main className="flex-1 pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:pb-0">
+      <main
+        key={pathname}
+        className="wab-page-fade-in flex-1 pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:pb-0"
+      >
         {children}
       </main>
       <Footer />
@@ -74,9 +77,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ) : null}
       <PlayStoreBanner />
       {isAuthPage ? (
-        <main className="min-h-screen">{children}</main>
+        <main key={pathname} className="wab-page-fade-in min-h-screen">
+          {children}
+        </main>
       ) : (
-        <SiteLayout>{children}</SiteLayout>
+        <SiteLayout pathname={pathname}>{children}</SiteLayout>
       )}
       {showWhatsAppPopup ? (
         <WhatsAppChannelPopup
