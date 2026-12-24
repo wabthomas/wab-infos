@@ -247,19 +247,16 @@ export function OfficialDocuments() {
   const canSign = Boolean(settings.directorName.trim() && assets['company-seal'] && (signatureMode === 'texte' || assets['director-signature']));
   const input = 'w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary';
   const button = 'rounded-xl border border-border px-4 py-2 text-sm font-semibold hover:bg-muted disabled:opacity-50';
-  return <div className="space-y-5">
-    <section className="no-print overflow-hidden rounded-[1.75rem] border border-border bg-card shadow-sm" aria-labelledby="official-template-title">
-      <div className="relative overflow-hidden bg-[#191923] px-5 py-6 text-white sm:px-7 sm:py-7">
-        <div aria-hidden className="pointer-events-none absolute -right-12 -top-16 h-52 w-52 rounded-full bg-rose-500/15 blur-3xl" />
-        <div className="relative flex flex-wrap items-start justify-between gap-4">
-          <div className="max-w-xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-rose-200"><FilePenLine className="h-3.5 w-3.5" /> Atelier de correspondance</span>
-            <h2 id="official-template-title" className="mt-3 font-display text-xl font-bold tracking-tight sm:text-2xl">Vos modèles officiels<span className="text-rose-400">.</span></h2>
-          </div>
-          <button type="button" onClick={() => switchTemplate(null)} disabled={!!busy} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-zinc-950 transition hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-60"><Plus className="h-4 w-4" /> Nouveau modèle</button>
+  return <div className="space-y-4">
+    <section className="no-print overflow-hidden rounded-xl border border-border bg-card shadow-sm" aria-labelledby="official-template-title">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/30 px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary"><FilePenLine className="h-4 w-4" /></span>
+          <h2 id="official-template-title" className="font-display text-base font-bold tracking-tight">Vos modèles officiels</h2>
         </div>
+        <button type="button" onClick={() => switchTemplate(null)} disabled={!!busy} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60"><Plus className="h-3.5 w-3.5" /> Nouveau modèle</button>
       </div>
-      <div className="space-y-5 p-4 sm:p-6">
+      <div className="space-y-4 p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div><h3 className="text-sm font-bold">Bibliothèque des modèles</h3><p className="mt-0.5 text-sm text-muted-foreground">{ADMINISTRATIVE_PRESETS.length} trames prêtes à personnaliser · {templates.length} modèle{templates.length > 1 ? 's' : ''} enregistré{templates.length > 1 ? 's' : ''}</p></div>
           <label className="relative block w-full sm:max-w-64"><span className="sr-only">Rechercher un modèle</span><Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><input className={input + ' pl-9'} type="search" value={templateSearch} onChange={event => setTemplateSearch(event.target.value)} placeholder="Rechercher un modèle…" /></label>
@@ -268,13 +265,13 @@ export function OfficialDocuments() {
           {([['tous', 'Tous'], ['lettre', 'Lettres'], ['communique', 'Communiqués']] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={templateFilter === value} onClick={() => setTemplateFilter(value)} className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary ${templateFilter === value ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground'}`}>{label}</button>)}
           <label className="ml-auto flex items-center gap-2 text-sm font-semibold">Catégorie <select aria-label="Catégorie des trames administratives" value={categoryFilter} onChange={event => setCategoryFilter(event.target.value as typeof categoryFilter)} className="rounded-xl border border-border bg-background px-3 py-1.5 text-sm"><option value="toutes">Toutes</option>{administrativeCategories.map(category => <option key={category} value={category}>{category}</option>)}</select></label>
         </div>
-        {loadingTemplates ? <div role="status" className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">{[0, 1, 2].map(i => <div key={i} className="h-32 animate-pulse rounded-2xl border border-border bg-muted/50" />)}</div> : <>{loadError && <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><p className="font-semibold">Modèles enregistrés ou identité visuelle indisponibles</p><p className="mt-1 text-muted-foreground">{loadError}</p><button type="button" className={button + ' mt-3'} onClick={() => setRefreshKey(value => value + 1)}>Réessayer</button></div>}{filteredTemplates.length ? <div className="grid max-h-[22rem] grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2 xl:grid-cols-3" role="group" aria-label="Modèles disponibles">
+        {loadingTemplates ? <div role="status" className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">{[0, 1, 2, 3].map(i => <div key={i} className="h-24 animate-pulse rounded-xl border border-border bg-muted/50" />)}</div> : <>{loadError && <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><p className="font-semibold">Modèles enregistrés ou identité visuelle indisponibles</p><p className="mt-1 text-muted-foreground">{loadError}</p><button type="button" className={button + ' mt-3'} onClick={() => setRefreshKey(value => value + 1)}>Réessayer</button></div>}{filteredTemplates.length ? <div className="grid max-h-[20rem] grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2 xl:grid-cols-4" role="group" aria-label="Modèles disponibles">
           {filteredTemplates.map(item => {
             const active = selected?.id === item.id || selectedPreset?.id === item.id;
             const Icon = item.kind === 'lettre' ? FileText : Megaphone;
-            return <button type="button" key={item.id} aria-pressed={active} disabled={!!busy} onClick={() => switchTemplate(item)} className={`group flex min-h-32 flex-col rounded-2xl border p-4 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60 ${active ? 'border-primary/60 bg-primary/[0.08] ring-2 ring-primary/15' : 'border-border bg-background hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md'}`}>
-              <span className="flex w-full items-start justify-between gap-3"><span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${active ? 'bg-primary text-primary-foreground' : 'bg-primary/[0.08] text-primary'}`}><Icon className="h-4 w-4" /></span>{active && <span className="inline-flex items-center gap-1 text-[11px] font-bold text-primary"><Check className="h-3.5 w-3.5" /> Sélectionné</span>}</span>
-              <span className="mt-3 line-clamp-2 text-base font-bold leading-snug">{item.title}</span><span className="mt-auto pt-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">{'category' in item ? `${item.category} · Trame à compléter` : `${OFFICIAL_KINDS[item.kind]} · v${item.version}`}</span>
+            return <button type="button" key={item.id} aria-pressed={active} disabled={!!busy} onClick={() => switchTemplate(item)} className={`group flex min-h-24 flex-col rounded-xl border p-3 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60 ${active ? 'border-primary/60 bg-primary/[0.08] ring-2 ring-primary/15' : 'border-border bg-background hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-sm'}`}>
+              <span className="flex w-full items-start justify-between gap-2"><span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${active ? 'bg-primary text-primary-foreground' : 'bg-primary/[0.08] text-primary'}`}><Icon className="h-4 w-4" /></span>{active && <span className="inline-flex items-center gap-1 text-[11px] font-bold text-primary"><Check className="h-3.5 w-3.5" /> Actif</span>}</span>
+              <span className="mt-2 line-clamp-2 text-sm font-bold leading-snug">{item.title}</span><span className="mt-auto pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{'category' in item ? `${item.category}` : `${OFFICIAL_KINDS[item.kind]} · v${item.version}`}</span>
             </button>;
           })}
         </div> : <div className="rounded-2xl border border-dashed border-border bg-muted/30 px-5 py-8 text-center"><FileText className="mx-auto h-7 w-7 text-muted-foreground" /><p className="mt-2 text-sm font-semibold">Aucun modèle ne correspond à votre recherche.</p></div>}</>}
@@ -289,13 +286,13 @@ export function OfficialDocuments() {
       </div>
     </section>
 
-    <div className="no-print rounded-2xl border border-border bg-card p-5 shadow-sm">
-      <h2 className="flex items-center gap-2 text-lg font-bold"><Sparkles className="h-5 w-5 text-primary" /> Assistant RH IA</h2>
-      <label className="text-sm font-medium">Consignes de rédaction<textarea className={input + ' mt-1 min-h-28'} value={instructions} maxLength={2000} onChange={event => setInstructions(event.target.value)} placeholder="Rédigez une lettre formelle annonçant…" /></label>
+    <div className="no-print rounded-xl border border-border bg-card p-4 shadow-sm">
+      <h2 className="flex items-center gap-2 text-base font-bold"><Sparkles className="h-4 w-4 text-primary" /> Assistant RH IA</h2>
+      <label className="text-sm font-medium">Consignes de rédaction<textarea className={input + ' mt-1 min-h-24'} value={instructions} maxLength={2000} onChange={event => setInstructions(event.target.value)} placeholder="Rédigez une lettre formelle annonçant…" /></label>
       <button type="button" className={button + ' mt-3'} disabled={!!busy || !instructions.trim()} onClick={() => void generate()}>{busy === 'ai' ? 'Rédaction en cours…' : 'Rédiger avec l’Assistant RH IA'}</button>
     </div>
 
-    <div className="no-print rounded-2xl border border-border bg-card p-5 shadow-sm">
+    <div className="no-print rounded-xl border border-border bg-card p-4 shadow-sm">
       <h2 className="mb-4 text-lg font-bold">Rédaction et validation</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-sm font-medium">Date et lieu<input className={input + ' mt-1'} value={date} maxLength={150} onChange={event => edit('date', event.target.value)} /></label>

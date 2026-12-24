@@ -129,7 +129,7 @@ export function SubmissionReview({ today = '', youtubeEnabled = false }: { today
     window.dispatchEvent(new CustomEvent('rh-queue-count', { detail: { key: 'declarations', count: queueLoading || queueFailed ? null : queue.length } }));
   }, [queue, queueLoading, queueFailed]);
   const selectedVideo = selected ? videos.find(video => video.submissionId === selected.id) : undefined;
-  return <section className="space-y-4 rounded-2xl border border-border bg-card p-3.5 shadow-sm sm:p-5">
+  return <section className="space-y-3.5 rounded-xl border border-border bg-card p-3.5 shadow-sm sm:p-4">
     <div><h2 className="font-display text-lg font-bold">Déclarations des collaborateurs</h2></div>
     {error && <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
     {message && <p role="status" className="text-sm text-primary">{message}</p>}
@@ -150,8 +150,8 @@ export function SubmissionReview({ today = '', youtubeEnabled = false }: { today
         {queue.length >= QUEUE_LIMIT && <p className="mt-2 text-xs text-muted-foreground">Les {QUEUE_LIMIT} déclarations les plus anciennes sont affichées.</p>}
       </RhQueueState>
     </div>
-    <div className={view === 'person' ? 'space-y-4' : 'space-y-4 max-lg:hidden'}>
-    <label className="block text-sm font-medium">Collaborateur<select disabled={busy || videoBusy} value={personId} onChange={(e) => { setPersonId(e.target.value); setMessage(''); }} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2"><option value="">Sélectionner…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.firstName} {p.lastName} — {p.team}</option>)}</select></label>
+    <div className={view === 'person' ? 'space-y-3.5' : 'space-y-3.5 max-lg:hidden'}>
+    <label className="block max-w-md text-sm font-medium">Collaborateur<select disabled={busy || videoBusy} value={personId} onChange={(e) => { setPersonId(e.target.value); setMessage(''); }} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2"><option value="">Sélectionner…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.firstName} {p.lastName} — {p.team}</option>)}</select></label>
     {personId && <div className="hidden rounded-lg border border-dashed border-primary/40 bg-primary/[0.03] p-3 lg:block">
       <button type="button" onClick={() => setAdminOpen(open => !open)} aria-expanded={adminOpen} className="text-sm font-semibold text-primary">+ Déclarer une prestation pour ce collaborateur (oubli)</button>
       {adminOpen && <form onSubmit={declareForCollaborator} className="mt-3 grid gap-2 sm:grid-cols-[150px_180px_1fr_auto]">
@@ -160,13 +160,12 @@ export function SubmissionReview({ today = '', youtubeEnabled = false }: { today
         <label className="block text-sm font-medium">Activités réalisées<input required maxLength={500} value={adminDescription} onChange={event => setAdminDescription(event.target.value)} placeholder="Décrivez la prestation constatée" className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2" /></label>
         <button type="submit" disabled={adminBusy} className="self-end rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">{adminBusy ? 'Enregistrement…' : 'Déclarer et valider'}</button>
       </form>}
-      {adminOpen && <p className="mt-2 text-xs text-muted-foreground">La déclaration portera la mention « Saisie par l’administration » et sera validée d’office dans l’historique du collaborateur.</p>}
     </div>}
-    {personId && (loading ? <p className="text-sm">Chargement…</p> : failed ? null : <div className="space-y-2">
+    {personId && (loading ? <p className="text-sm">Chargement…</p> : failed ? null : <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">
       {items.length === 0 && <p className="text-sm text-muted-foreground">Aucune déclaration.</p>}
       {items.map((item) => {
         const linked = videos.find(video => video.submissionId === item.id);
-        return <article key={item.id} className="rounded-lg border border-border p-3 text-sm">
+        return <article key={item.id} className="rounded-xl border border-border p-3 text-sm">
         <p className="flex flex-wrap items-center gap-2 font-semibold">{item.date} · {labels[item.status]}{item.typeEmission && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">{emissionTypeLabel(item.typeEmission) || item.typeEmission}</span>}{item.source === 'admin' && <span className="rounded-full bg-slate-500/10 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:text-slate-300">Saisie administration</span>}</p><p className="mt-1 text-muted-foreground">{item.description}</p>
         {item.decisionNote && <p className="mt-1">Motif : {item.decisionNote}</p>}
         {!youtubeEnabled && (item.status === 'pending' || item.status === 'approved') && <button type="button" disabled title="Activer d’abord le module YouTube RH" className="mt-3 rounded-lg border border-border px-3 py-2 font-semibold opacity-50">+ Ajouter le lien vidéo manquant · Non activé</button>}

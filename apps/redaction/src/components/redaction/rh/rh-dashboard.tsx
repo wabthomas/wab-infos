@@ -291,30 +291,30 @@ export function RhDashboard(props: RhDashboardProps) {
         </section>
       </div>
 
-      {/* Vue Desktop (>= lg) : cockpit exécutif sobre, multi-colonnes et sans encombrement */}
-      <div className="hidden space-y-6 lg:block">
-        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/80 bg-card px-6 py-5 shadow-sm">
-          <div className="min-w-0 space-y-1.5">
+      {/* Vue Desktop (>= lg) : cockpit exécutif compact, multi-colonnes */}
+      <div className="hidden space-y-6 lg:block lg:!space-y-4">
+        <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card px-5 py-3.5 shadow-sm">
+          <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2.5">
-              <RhGreeting firstName={firstName} className="font-display text-2xl font-bold tracking-tight text-foreground" />
+              <RhGreeting firstName={firstName} className="font-display text-xl font-bold tracking-tight text-foreground" />
               <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 {roleBadge}
               </span>
             </div>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {totalActionable > 0
-                ? `${totalActionable} élément${totalActionable > 1 ? 's' : ''} en attente de validation · ${collaborators} collaborateur${collaborators > 1 ? 's' : ''} actif${collaborators > 1 ? 's' : ''}`
-                : `Aucune validation urgente en attente · ${collaborators} collaborateur${collaborators > 1 ? 's' : ''} actif${collaborators > 1 ? 's' : ''}`}
+                ? `${totalActionable} en attente de validation · ${collaborators} collaborateur${collaborators > 1 ? 's' : ''} actif${collaborators > 1 ? 's' : ''}`
+                : `${collaborators} collaborateur${collaborators > 1 ? 's' : ''} actif${collaborators > 1 ? 's' : ''}`}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setShowBalances((value) => !value)}
               aria-pressed={!showBalances}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border bg-background px-3.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground"
             >
               {showBalances ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
               {showBalances ? 'Masquer les soldes' : 'Afficher les soldes'}
@@ -326,11 +326,11 @@ export function RhDashboard(props: RhDashboardProps) {
                 href={href}
                 className={
                   index === primary.length - 1
-                    ? 'inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90'
-                    : 'inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-background px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted'
+                    ? 'inline-flex h-9 items-center gap-2 rounded-xl bg-primary px-3.5 text-xs font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90'
+                    : 'inline-flex h-9 items-center gap-2 rounded-xl border border-border bg-background px-3.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted'
                 }
               >
-                <Icon className="h-4 w-4" />
+                <Icon className="h-3.5 w-3.5" />
                 {label}
               </Link>
             ))}
@@ -339,7 +339,7 @@ export function RhDashboard(props: RhDashboardProps) {
 
         <section
           aria-label="Indicateurs RH"
-          className="grid gap-4 lg:grid-cols-3 xl:grid-cols-5"
+          className="grid gap-3 lg:grid-cols-3 xl:grid-cols-5"
         >
           {desktopKpis.map((item) => {
             const Icon = item.icon;
@@ -348,46 +348,46 @@ export function RhDashboard(props: RhDashboardProps) {
               <Link
                 key={item.href}
                 href={item.href}
-                className="group rounded-2xl border border-border/80 bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-md"
+                className="group rounded-xl border border-border/80 bg-card p-3.5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-md"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span
                     className={
                       hasAlert
-                        ? 'grid h-9 w-9 place-items-center rounded-xl bg-primary/10 text-primary'
-                        : 'grid h-9 w-9 place-items-center rounded-xl bg-muted text-muted-foreground group-hover:text-foreground'
+                        ? 'grid h-8 w-8 place-items-center rounded-lg bg-primary/10 text-primary'
+                        : 'grid h-8 w-8 place-items-center rounded-lg bg-muted text-muted-foreground group-hover:text-foreground'
                     }
                   >
                     <Icon className="h-4 w-4" />
                   </span>
-                  <ArrowUpRight className="h-4 w-4 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary" />
+                  <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary" />
                 </div>
                 <p
-                  className={`mt-3 font-display text-3xl font-bold tabular-nums tracking-tight ${
+                  className={`mt-2 font-display text-2xl font-bold tabular-nums tracking-tight ${
                     hasAlert ? 'text-primary' : 'text-foreground'
                   }`}
                 >
                   {item.value ?? '—'}
                 </p>
-                <p className="mt-1 text-sm font-semibold text-foreground">{item.label}</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">{item.sublabel}</p>
+                <p className="mt-0.5 text-xs font-semibold text-foreground">{item.label}</p>
+                <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{item.sublabel}</p>
               </Link>
             );
           })}
         </section>
 
-        <div className="grid grid-cols-12 items-start gap-5">
+        <div className="grid grid-cols-12 items-start gap-5 lg:gap-4">
           {/* Colonne principale : retraits + file des validations */}
-          <div className="col-span-7 space-y-5 xl:col-span-8">
-            <section className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm">
-              <div className="flex items-center justify-between border-b border-border/70 px-5 py-4">
-                <div className="flex items-center gap-2.5">
-                  <h2 className="text-base font-bold text-foreground">Retraits à traiter</h2>
+          <div className="col-span-7 space-y-4 xl:col-span-8">
+            <section className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-sm">
+              <div className="flex items-center justify-between border-b border-border/70 px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-bold text-foreground">Retraits à traiter</h2>
                   <span
                     className={
                       (withdrawalsPending ?? 0) > 0
-                        ? 'rounded-full bg-rose-500/10 px-2.5 py-0.5 text-xs font-bold text-rose-700 dark:text-rose-400'
-                        : 'rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground'
+                        ? 'rounded-full bg-rose-500/10 px-2 py-0.5 text-[11px] font-bold text-rose-700 dark:text-rose-400'
+                        : 'rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground'
                     }
                   >
                     {withdrawalsPending ?? '—'}
@@ -402,18 +402,13 @@ export function RhDashboard(props: RhDashboardProps) {
               </div>
 
               {pendingWithdrawals.length === 0 ? (
-                <div className="flex items-center justify-between gap-4 px-5 py-8">
-                  <div>
-                    <p className="text-sm font-medium text-foreground">Aucune demande en attente</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      Les nouveaux retraits Mobile Money apparaîtront ici dès soumission.
-                    </p>
-                  </div>
+                <div className="flex items-center justify-between gap-4 px-4 py-5">
+                  <p className="text-sm font-medium text-muted-foreground">Aucune demande en attente</p>
                   <Link
                     href="/rh/mouvements"
-                    className="shrink-0 rounded-xl border border-border px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-muted"
+                    className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
                   >
-                    Voir les mouvements
+                    Mouvements
                   </Link>
                 </div>
               ) : (
@@ -422,27 +417,27 @@ export function RhDashboard(props: RhDashboardProps) {
                     <Link
                       key={withdrawal.id}
                       href="/rh/retraits"
-                      className="flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-muted/40"
+                      className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
                     >
-                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary/10 text-[11px] font-bold text-primary">
                         {initials(withdrawal.collaborator)}
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold text-foreground">
                           {withdrawal.collaborator}
                         </p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                          Demande {shortRef(withdrawal.id)}
+                        <p className="text-[11px] text-muted-foreground">
+                          {shortRef(withdrawal.id)}
                         </p>
                       </div>
                       <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                           STATUS_BADGE_CLASSES[withdrawal.status] ?? 'bg-muted text-muted-foreground'
                         }`}
                       >
                         {STATUS_LABELS[withdrawal.status] ?? withdrawal.status}
                       </span>
-                      <span className="min-w-[110px] text-right text-sm font-bold tabular-nums text-foreground">
+                      <span className="min-w-[100px] text-right text-sm font-bold tabular-nums text-foreground">
                         {showBalances
                           ? formatMinorUnits(BigInt(withdrawal.amountMinor), withdrawal.currency)
                           : '••••••'}
@@ -454,17 +449,17 @@ export function RhDashboard(props: RhDashboardProps) {
               )}
             </section>
 
-            <section className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm">
-              <div className="border-b border-border/70 px-5 py-3.5">
+            <section className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-sm">
+              <div className="border-b border-border/70 px-4 py-2.5">
                 <h2 className="text-sm font-bold text-foreground">Pôle validations &amp; suivi équipe</h2>
               </div>
               <div className="grid divide-y divide-border/60 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
                 <Link
                   href="/rh/presence"
-                  className="flex items-center justify-between gap-3 px-5 py-4 transition-colors hover:bg-muted/40"
+                  className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted/40"
                 >
-                  <div className="flex items-center gap-3">
-                    <span className="grid h-9 w-9 place-items-center rounded-xl bg-muted text-foreground">
+                  <div className="flex items-center gap-2.5">
+                    <span className="grid h-8 w-8 place-items-center rounded-lg bg-muted text-foreground">
                       <UserCheck className="h-4 w-4" />
                     </span>
                     <div>
@@ -477,10 +472,10 @@ export function RhDashboard(props: RhDashboardProps) {
 
                 <Link
                   href="/rh/equipe"
-                  className="flex items-center justify-between gap-3 px-5 py-4 transition-colors hover:bg-muted/40"
+                  className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted/40"
                 >
-                  <div className="flex items-center gap-3">
-                    <span className="grid h-9 w-9 place-items-center rounded-xl bg-muted text-foreground">
+                  <div className="flex items-center gap-2.5">
+                    <span className="grid h-8 w-8 place-items-center rounded-lg bg-muted text-foreground">
                       <UsersRound className="h-4 w-4" />
                     </span>
                     <div>
@@ -499,8 +494,8 @@ export function RhDashboard(props: RhDashboardProps) {
           </div>
 
           {/* Colonne latérale : trésorerie + raccourcis administration */}
-          <div className="col-span-5 space-y-5 xl:col-span-4">
-            <section className={`overflow-hidden rounded-2xl ${RH_GRADIENT_HERO} p-5 text-white shadow-md`}>
+          <div className="col-span-5 space-y-4 xl:col-span-4">
+            <section className={`overflow-hidden rounded-xl ${RH_GRADIENT_HERO} p-4 text-white shadow-md`}>
               <div className="flex items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-sm font-semibold text-white/90">
                   <WalletCards className="h-4 w-4" /> Soldes disponibles
@@ -510,21 +505,21 @@ export function RhDashboard(props: RhDashboardProps) {
                 </span>
               </div>
 
-              <div className="mt-4 space-y-2.5">
+              <div className="mt-3 space-y-2">
                 {balances.length === 0 ? (
-                  <p className="rounded-xl bg-white/10 p-3 text-sm text-white/80">
-                    Aucun solde initial établi.
+                  <p className="rounded-lg bg-white/10 p-2.5 text-sm text-white/80">
+                    Aucun solde établi.
                   </p>
                 ) : (
                   balances.map((balance) => (
                     <div
                       key={balance.currency}
-                      className="flex items-baseline justify-between rounded-xl bg-white/10 px-4 py-3 backdrop-blur-sm"
+                      className="flex items-baseline justify-between rounded-lg bg-white/10 px-3.5 py-2.5 backdrop-blur-sm"
                     >
                       <span className="text-xs font-bold tracking-wider text-white/80">
                         {balance.currency}
                       </span>
-                      <span className="font-display text-xl font-bold tabular-nums text-white">
+                      <span className="font-display text-lg font-bold tabular-nums text-white">
                         {formatBalanceValue(balance.available, balance.currency, showBalances)}
                       </span>
                     </div>
@@ -533,11 +528,11 @@ export function RhDashboard(props: RhDashboardProps) {
               </div>
 
               {(capabilities.financeManage || capabilities.financeRead) && (
-                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/15 pt-3.5 text-xs font-semibold">
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/15 pt-3 text-xs font-semibold">
                   {capabilities.financeManage && (
                     <Link
                       href="/rh/retraits"
-                      className="inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-[#1d3557] transition hover:bg-white/90"
+                      className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-[#1d3557] transition hover:bg-white/90"
                     >
                       Gérer les retraits <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
@@ -545,7 +540,7 @@ export function RhDashboard(props: RhDashboardProps) {
                   {capabilities.financeRead && (
                     <Link
                       href="/rh/mouvements"
-                      className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-3 py-1.5 text-white transition hover:bg-white/25"
+                      className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1.5 text-white transition hover:bg-white/25"
                     >
                       Mouvements
                     </Link>
@@ -555,8 +550,8 @@ export function RhDashboard(props: RhDashboardProps) {
             </section>
 
             {desktopShortcuts.length > 0 && (
-              <section className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm">
-                <div className="border-b border-border/70 px-5 py-3.5">
+              <section className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-sm">
+                <div className="border-b border-border/70 px-4 py-2.5">
                   <h2 className="text-sm font-bold text-foreground">Gestion &amp; administration</h2>
                 </div>
                 <div className="divide-y divide-border/60">
@@ -564,16 +559,16 @@ export function RhDashboard(props: RhDashboardProps) {
                     <Link
                       key={href}
                       href={href}
-                      className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-muted/40"
+                      className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
                     >
-                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
-                        <Icon className="h-4 w-4" />
+                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+                        <Icon className="h-3.5 w-3.5" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-foreground">{label}</p>
-                        <p className="truncate text-xs text-muted-foreground">{note}</p>
+                        <p className="truncate text-xs font-semibold text-foreground">{label}</p>
+                        <p className="truncate text-[11px] text-muted-foreground">{note}</p>
                       </div>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                     </Link>
                   ))}
                 </div>

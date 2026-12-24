@@ -187,13 +187,11 @@ export function Remunerations({
 
   return (
     <div className="space-y-4">
-      <section className="rounded-2xl border border-border bg-card p-5">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+      <section className="rounded-xl border border-border bg-card p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-lg font-bold">Rémunérations mensuelles</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Montants saisis et validés manuellement. Aucun calcul de paie ni paiement automatique.
-            </p>
+            <p className="text-xs text-muted-foreground">Montants mensuels par collaborateur.</p>
           </div>
           <label className="w-full text-sm font-medium sm:w-80">
             Collaborateur
@@ -279,7 +277,7 @@ export function Remunerations({
           ) : null}
 
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-            <section className="rounded-2xl border border-border bg-card p-5">
+            <section className="rounded-xl border border-border bg-card p-4">
               <h3 className="text-sm font-bold">Historique des montants</h3>
               <div className="mt-3 space-y-2">
                 {loading ? (
@@ -346,12 +344,9 @@ export function Remunerations({
               </div>
             </section>
 
-            {!readOnly && <form onSubmit={submit} className="space-y-3 rounded-2xl border border-border bg-card p-5">
+            {!readOnly && <form onSubmit={submit} className="space-y-3 rounded-xl border border-border bg-card p-4">
               <div>
                 <h3 className="text-sm font-bold">Ajouter un montant à vérifier</h3>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  Le brouillon devient définitif après validation. Aucune conversion entre devises.
-                </p>
               </div>
               <label className="block text-sm font-medium">
                 Mois

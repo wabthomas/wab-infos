@@ -100,7 +100,7 @@ export function Activities({ initialMonth, today }: { initialMonth: string; toda
     </div>
     {error && <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
     {message && <p role="status" className="text-sm text-primary">{message}</p>}
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
       <label className="text-sm font-medium">Collaborateur
         <select disabled={busy} value={personId} onChange={(event) => { setPersonId(event.target.value); setMessage(''); }} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2">
           <option value="">Sélectionner…</option>
@@ -113,14 +113,14 @@ export function Activities({ initialMonth, today }: { initialMonth: string; toda
     </div>
     {person && <>
       {loading ? <p className="text-sm">Chargement…</p> : loadFailed ? null : <>
-        <div className="rounded-lg bg-muted p-3 text-sm">
-          {!person.startDate ? <p>Renseignez la date d’arrivée dans le dossier pour repérer les journées à vérifier.</p> : <>
+        <div className="rounded-lg bg-muted/60 px-3.5 py-2.5 text-xs">
+          {!person.startDate ? <p>Date d’arrivée non renseignée.</p> : <>
             <p className="flex items-center gap-1.5 font-semibold"><CircleX aria-hidden className="h-4 w-4 text-amber-600" />Journées sans relevé validé : {missing.length}</p>
             <p className="mt-1 text-muted-foreground">{missing.length ? missing.join(' · ') : 'Aucune journée sans relevé validé sur la période écoulée.'}</p>
           </>}
-          <p className="mt-2 text-xs text-muted-foreground">Indicateur provisoire à partir de la date d’arrivée : dimanches exclus, jours fériés inclus. Les absences approuvées sont exclues ; les fins de contrat et autres exceptions ne sont pas encore gérées. Une journée signalée n’est pas nécessairement une absence injustifiée.</p>
+
         </div>
-        <div className="space-y-2">
+        <div className="space-y-4 lg:grid lg:grid-cols-12 lg:items-start lg:gap-4 lg:space-y-0"><div className="space-y-2 lg:col-span-7">
           <h3 className="font-semibold">Relevés enregistrés</h3>
           {activities.length === 0 && <p className="text-sm text-muted-foreground">Aucun relevé pour ce mois.</p>}
           {activities.map((item) => <article key={item.id} className="rounded-lg border border-border p-3 text-sm">
@@ -129,10 +129,10 @@ export function Activities({ initialMonth, today }: { initialMonth: string; toda
             <button disabled={busy} type="button" className="mt-2 font-semibold text-primary hover:underline" onClick={() => { setEditing(item); setDate(item.date); setStatus(item.status); setDescription(item.description); setError(''); setMessage(''); }}>Modifier</button>
           </article>)}
         </div>
-        <form onSubmit={submit} className="space-y-3 border-t border-border pt-4">
-          <h3 className="font-semibold">{editing ? 'Modifier le relevé' : 'Enregistrer un relevé journalier'}</h3>
-          <p className="text-xs text-muted-foreground">Un relevé par jour : réunissez les activités du jour dans la description. N’y saisissez pas de données médicales ou sensibles.</p>
-          <div className="grid gap-3 sm:grid-cols-2">
+        <form onSubmit={submit} className="space-y-3 rounded-xl border border-border bg-muted/20 p-3.5 lg:col-span-5">
+          <h3 className="text-sm font-semibold">{editing ? 'Modifier le relevé' : 'Enregistrer un relevé journalier'}</h3>
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
             <label className="text-sm font-medium">Date
               <input type="date" required disabled={!!editing} min={`${month}-01`} max={today} value={date} onChange={(event) => setDate(event.target.value)} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2" />
             </label>
@@ -149,7 +149,7 @@ export function Activities({ initialMonth, today }: { initialMonth: string; toda
             <button disabled={busy} type="submit" className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">{busy ? 'Enregistrement…' : 'Enregistrer'}</button>
             {editing && <button type="button" onClick={() => { setEditing(null); setDate(''); setDescription(''); setStatus('effectuee'); }} className="text-sm underline">Annuler</button>}
           </div>
-        </form>
+        </form></div>
       </>}
     </>}
   </section>;

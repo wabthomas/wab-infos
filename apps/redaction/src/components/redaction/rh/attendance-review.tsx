@@ -154,21 +154,21 @@ export function AttendanceReview({ initialMonth, today }: { initialMonth: string
   const kpi = (value: 'all' | 'incomplete' | 'late') => ({
     'aria-pressed': rowFilter === value,
     onClick: () => setRowFilter((current) => (current === value && value !== 'all' ? 'all' : value)),
-    className: `rounded-xl p-3 text-left transition-colors ${rowFilter === value ? 'bg-primary/10 ring-1 ring-primary/40' : 'bg-muted/70 hover:bg-muted'}`,
+    className: `rounded-xl p-2.5 text-left transition-colors ${rowFilter === value ? 'bg-primary/10 ring-1 ring-primary/40' : 'bg-muted/70 hover:bg-muted'}`,
   });
 
-  return <section className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6">
-    <div>
+  return <section className="space-y-3.5 rounded-xl border border-border bg-card p-3.5 shadow-sm sm:p-4">
+    <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h2 className="font-display text-lg font-bold">Pointages de présence</h2>
-      <p className="mt-1 text-sm leading-6 text-muted-foreground">Horaire de référence du lundi au samedi, y compris les jours fériés : arrivée à {ATTENDANCE_START_TIME}, fin indicative à {endTime} (heure de Kinshasa). Le dimanche est hors horaire régulier. Une arrivée après 07:00 est signalée comme tardive, sauf absence approuvée ; la sortie peut être signée dès la fin des prestations, sans attendre {endTime}.</p>
+      <p className="text-xs text-muted-foreground">Lun–sam · {ATTENDANCE_START_TIME} – {endTime} (Kinshasa)</p>
     </div>
 
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
       <label className="block text-sm font-semibold">Mois
-        <input type="month" value={month} onChange={(event) => setMonth(event.target.value)} className="mt-1.5 block min-h-11 w-full rounded-xl border border-border bg-background px-3 py-2.5 font-normal" />
+        <input type="month" value={month} onChange={(event) => setMonth(event.target.value)} className="mt-1 block min-h-10 w-full rounded-xl border border-border bg-background px-3 py-2 font-normal" />
       </label>
       <label className="block text-sm font-semibold">Collaborateur
-        <select value={personId} onChange={(event) => setPersonId(event.target.value)} className="mt-1.5 block min-h-11 w-full rounded-xl border border-border bg-background px-3 py-2.5 font-normal">
+        <select value={personId} onChange={(event) => setPersonId(event.target.value)} className="mt-1 block min-h-10 w-full rounded-xl border border-border bg-background px-3 py-2 font-normal">
           <option value="">Toute l’équipe</option>
           {people.map((person) => <option key={person.id} value={person.id}>{person.firstName} {person.lastName} · {person.team}</option>)}
         </select>
@@ -213,18 +213,19 @@ export function AttendanceReview({ initialMonth, today }: { initialMonth: string
       </div>
       {truncated && <p className="text-xs text-muted-foreground">Affichage limité aux 2 000 pointages les plus récents. Réduisez la période ou filtrez par collaborateur.</p>}
     </>}
-    <section className="space-y-3 rounded-xl border border-border bg-background p-3 sm:p-4">
-      <div><h3 className="font-semibold">Corrections · {correctionFilter === 'pending' ? 'en attente' : correctionFilter === 'all' ? 'tous les statuts' : correctionFilter === 'approved' ? 'approuvées' : 'refusées'}</h3><p className="mt-1 text-xs text-muted-foreground">Toute correction approuvée conserve les heures précédentes, les nouvelles heures, le motif et l’identité de l’auteur dans l’historique RH.</p></div>
+    <section className="space-y-3 rounded-xl border border-border bg-background p-3 sm:p-3.5">
+      <div><h3 className="text-sm font-semibold">Corrections · {correctionFilter === 'pending' ? 'en attente' : correctionFilter === 'all' ? 'tous les statuts' : correctionFilter === 'approved' ? 'approuvées' : 'refusées'}</h3></div>
       {!correctionsUnavailable && corrections.length === 0 && <p className="text-sm text-muted-foreground">Aucune demande pour ce mois et ce filtre.</p>}
-      {corrections.map((item) => <article key={item.id} className="rounded-xl border border-border p-3 text-sm"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold">{item.firstName} {item.lastName} · {item.workDate}</p><p className="mt-0.5 text-xs text-muted-foreground">{item.source === 'employee' ? 'Demande collaborateur' : 'Correction directe admin'} · {item.checkIn ? `Arrivée ${item.checkIn}` : ''}{item.checkIn && item.checkOut ? ' · ' : ''}{item.checkOut ? `Sortie ${item.checkOut}` : ''}</p></div><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${item.status === 'pending' ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300' : item.status === 'approved' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-red-500/10 text-red-700 dark:text-red-300'}`}>{item.status === 'pending' ? 'En attente' : item.status === 'approved' ? 'Approuvée' : 'Refusée'}</span></div><p className="mt-2">Motif : {item.reason}</p>{item.decisionNote && <p className="mt-1 text-xs text-muted-foreground">Décision : {item.decisionNote}</p>}{item.history && <p className="mt-1 text-xs text-muted-foreground">Historique : {historyLabel(item.history)}</p>}{item.status === 'pending' && <button type="button" onClick={() => { setReviewing(item); setReviewNote(''); setError(''); }} className="mt-3 min-h-11 w-full rounded-xl border border-primary/25 bg-primary/[0.06] px-4 font-semibold text-primary">Examiner et décider</button>}</article>)}
+      <div className="grid gap-2.5 lg:grid-cols-2">
+      {corrections.map((item) => <article key={item.id} className="rounded-xl border border-border p-3 text-sm"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold">{item.firstName} {item.lastName} · {item.workDate}</p><p className="mt-0.5 text-xs text-muted-foreground">{item.source === 'employee' ? 'Demande collaborateur' : 'Correction directe admin'} · {item.checkIn ? `Arrivée ${item.checkIn}` : ''}{item.checkIn && item.checkOut ? ' · ' : ''}{item.checkOut ? `Sortie ${item.checkOut}` : ''}</p></div><span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${item.status === 'pending' ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300' : item.status === 'approved' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-red-500/10 text-red-700 dark:text-red-300'}`}>{item.status === 'pending' ? 'En attente' : item.status === 'approved' ? 'Approuvée' : 'Refusée'}</span></div><p className="mt-1.5 text-xs">Motif : {item.reason}</p>{item.decisionNote && <p className="mt-1 text-xs text-muted-foreground">Décision : {item.decisionNote}</p>}{item.history && <p className="mt-1 text-xs text-muted-foreground">Historique : {historyLabel(item.history)}</p>}{item.status === 'pending' && <button type="button" onClick={() => { setReviewing(item); setReviewNote(''); setError(''); }} className="mt-2.5 min-h-9 w-full rounded-lg border border-primary/25 bg-primary/[0.06] px-3 text-xs font-semibold text-primary">Examiner et décider</button>}</article>)}
+      </div>
     </section>
-    <p className="rounded-xl border border-amber-500/20 bg-amber-500/[0.06] p-3 text-xs leading-5 text-amber-900 dark:text-amber-200">Un jour sans pointage n’est pas automatiquement une absence. Le repère « après 07:00 » est indicatif et ne déclenche aucune sanction automatique. Les pauses ne sont pas suivies. Les demandes de correction sont tracées ; aucune sortie n’est exigée à 15:00 si les prestations sont terminées.</p>
     <RhStickySpacer />
     {!directOpen && <RhStickyAction label="Correction directe" onClick={openDirect} disabled={correctionsUnavailable} />}
     <RhFormModal open={directOpen} busy={directBusy} onClose={() => setDirectOpen(false)} width="max-w-xl">
       <form onSubmit={submitDirectCorrection} className="min-h-0 w-full space-y-4 overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <div className="flex items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wide text-primary">Écriture administrative</p><h3 className="mt-1 font-display text-lg font-bold">Ajouter / corriger un pointage</h3></div><button type="button" disabled={directBusy} aria-label="Fermer" onClick={() => setDirectOpen(false)} className="flex h-10 w-10 items-center justify-center rounded-full bg-muted text-lg">×</button></div>
-        <p className="text-xs leading-5 text-muted-foreground">L’ancienne valeur, la nouvelle valeur, le motif et l’auteur sont conservés. Les heures saisies sont interprétées en heure de Kinshasa. Pour préserver une heure, laissez son champ vide.</p>
+        <p className="text-xs text-muted-foreground">Heures en heure de Kinshasa. Laissez un champ vide pour conserver l’heure existante.</p>
         {error && <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
         <label className="block text-sm font-semibold">Collaborateur<select required value={directPersonId} onChange={(event) => setDirectPersonId(event.target.value)} className="mt-1.5 block min-h-11 w-full rounded-xl border border-border bg-background px-3 py-2.5 font-normal"><option value="">Sélectionner…</option>{people.map((person) => <option key={person.id} value={person.id}>{person.firstName} {person.lastName} · {person.team}</option>)}</select></label>
         <label className="block text-sm font-semibold">Date<input required type="date" min={minCorrectionDate} max={today} value={directDate} onChange={(event) => setDirectDate(event.target.value)} className="mt-1.5 block min-h-11 w-full rounded-xl border border-border bg-background px-3 py-2.5 font-normal" /></label>

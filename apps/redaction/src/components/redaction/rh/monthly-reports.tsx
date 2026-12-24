@@ -253,15 +253,12 @@ export function MonthlyReports({ today }: { today: string }) {
   const facts = analysis?.faits;
   const alerts = analysis ? [...analysis.cadrage.motifs] : [];
 
-  return <section className="space-y-5 rounded-2xl border border-border bg-card p-4 sm:p-5">
-    <div className={`relative overflow-hidden rounded-xl ${RH_GRADIENT_HERO} p-4 text-white sm:p-5`}>
-      <div aria-hidden className="pointer-events-none absolute -right-8 -top-16 h-40 w-40 rounded-full border border-white/10 bg-white/5" />
-      <div className="relative flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/[0.14] text-white"><Sparkles className="h-5 w-5" /></span>
-        <div>
-          <h3 className="font-display text-lg font-bold">Rapport mensuel et rémunération</h3>
-          <p className="mt-1 text-xs leading-5 text-white/75">Analysez le mois, saisissez les notes, validez, puis envoyez le rapport au collaborateur.</p>
-        </div>
+  return <section className="space-y-4 rounded-xl border border-border bg-card p-4">
+    <div className="flex items-center gap-2.5">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/[0.08] text-primary"><Sparkles className="h-4 w-4" /></span>
+      <div>
+        <h3 className="text-sm font-bold">Rapport mensuel et rémunération</h3>
+        <p className="text-xs text-muted-foreground">Évaluation mensuelle et validation avant envoi au collaborateur.</p>
       </div>
     </div>
     <BrowserDocumentLink url={browserLink} />
@@ -328,15 +325,15 @@ export function MonthlyReports({ today }: { today: string }) {
           <ul className="mt-2 space-y-1 text-xs leading-5 text-muted-foreground">{(list as string[]).map((item, index) => <li key={index}>• {item}</li>)}</ul>
         </details>)}
 
-      {!grid && <div className="space-y-3 rounded-xl border border-border p-4">
-        <h4 className="text-sm font-semibold">Rapport sans grille d’évaluation</h4>
-        <p className="text-sm leading-6 text-muted-foreground">Aucune grille approuvée ne couvre la fonction « {report.collaborator.jobTitle} ». Le rapport est un compte rendu qualitatif : ni note, ni total, ni montant. Le cas échéant, la Direction arrête la rémunération séparément, et le paiement reste traité par Finance.</p>
-        <p className="text-xs leading-5 text-muted-foreground">{analysis.remuneration.detailCalcul}</p>
+      {!grid && <div className="space-y-1.5 rounded-xl border border-border p-3 text-xs text-muted-foreground">
+        <h4 className="text-sm font-semibold text-foreground">Rapport sans grille d’évaluation</h4>
+        <p>{analysis.remuneration.detailCalcul}</p>
       </div>}
 
       {grid && <div className="space-y-3">
-        <h4 className="text-sm font-semibold">Évaluation selon la grille du contrat <span className="font-normal text-muted-foreground">— {grid.label}</span></h4>
-        {analysis.evaluation.composantes.map((component) => <div key={component.cle} className="rounded-xl border border-border p-4">
+        <h4 className="text-sm font-semibold">Évaluation · {grid.label}</h4>
+        <div className="grid gap-3 lg:grid-cols-2">
+        {analysis.evaluation.composantes.map((component) => <div key={component.cle} className="rounded-xl border border-border p-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <p className="font-semibold">{component.libelle} <span className="font-normal text-muted-foreground">/ {component.pointsMax}</span></p>
             <p className="text-xs text-muted-foreground">IA : {component.points !== null ? `${component.points}/${component.pointsMax}` : component.fourchette ? `${component.fourchette[0]}–${component.fourchette[1]}` : '—'} · {COMPONENT_STATUS_LABELS[component.statut]}</p>
@@ -361,9 +358,10 @@ export function MonthlyReports({ today }: { today: string }) {
           </div>
           {editable && component.points !== null && <button type="button" disabled={!!busy} className="mt-2 text-xs text-primary underline-offset-2 hover:underline"
             onClick={() => { setScores((prev) => ({ ...prev, [component.cle]: String(component.points) })); setNotes((prev) => ({ ...prev, [component.cle]: prev[component.cle] || component.justification })); }}>
-            Reprendre la proposition IA comme point de départ</button>}
+            Reprendre la proposition IA</button>}
         </div>)}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/60 p-4 text-sm">
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/60 p-3 text-sm">
           <span>Total : <strong>{(report.status === 'draft' ? liveTotal : report.total) ?? '—'} / {analysis.evaluation.totalMax}</strong></span>
           <span>{grid.rate.kind === 'cap' ? 'Montant selon le plafond' : 'Montant selon le barème'} : <strong>{report.status === 'draft' ? (liveAmount ? amountText(liveAmount, 'USD') : analysis.cadrage.baremeApplicable ? 'notes incomplètes' : 'non applicable') : amountText(report.amountMinor, report.currency)}</strong></span>
           {analysis.remuneration.montantPropose && <span className="text-xs text-muted-foreground">Estimation IA : {amountText(analysis.remuneration.montantPropose, 'USD')}</span>}
@@ -401,13 +399,9 @@ export function MonthlyReports({ today }: { today: string }) {
         <button type="button" onClick={() => void act('cancel')} disabled={!!busy} className={`${button} text-red-700 dark:text-red-300`}><XCircle className="h-4 w-4" />Annuler le rapport</button>
       </div>
 
-      <div className="space-y-3 rounded-xl border border-border p-4">
-        <p className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4 text-primary" />Contrôle du document envoyé</p>
-        <p className="text-xs leading-5 text-muted-foreground">Le PDF envoyé correspond exactement au texte et aux notes enregistrés. S’il est retouché après validation, l’envoi est refusé.</p>
-        <ul className="space-y-1 text-xs leading-5 text-muted-foreground">
-          <li>• Empreinte de cette version : <span className="font-mono">{report.version}</span> — {report.documentProof ? <>scellée le {new Date(report.documentProof.verifiedAt).toLocaleString('fr-FR')} par {report.documentProof.verifiedBy}</> : 'pas encore scellée (scellement au premier envoi accepté).'}</li>
-          <li>• Générations de PDF enregistrées : {deliveries.filter((item) => item.channel !== 'email').length}</li>
-        </ul>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border px-3.5 py-2.5 text-xs text-muted-foreground">
+        <span className="flex items-center gap-2 font-semibold text-foreground"><ShieldCheck className="h-4 w-4 text-primary" />Contrôle v{report.version}</span>
+        <span>{report.documentProof ? <>Scellé le {new Date(report.documentProof.verifiedAt).toLocaleString('fr-FR')} par {report.documentProof.verifiedBy}</> : 'Non encore scellé'} · {deliveries.filter((item) => item.channel !== 'email').length} PDF</span>
       </div>
 
       <DeliveryHistory deliveries={deliveries} />

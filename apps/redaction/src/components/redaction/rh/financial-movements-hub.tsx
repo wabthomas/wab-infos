@@ -262,35 +262,30 @@ export function FinancialMovementsHub({
   const currenciesToShow: RhCurrency[] = currency === 'all' ? ['USD', 'CDF'] : [currency];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* En-tête & Actions export */}
       {!compactHeader && (
-        <section className="rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.08] via-card to-card p-5">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-                <WalletCards className="h-5 w-5" />
+        <section className="rounded-xl border border-border bg-card p-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <WalletCards className="h-4 w-4" />
               </span>
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-primary">
-                  Trésorerie & Comptabilité RH
-                </p>
-                <h2 className="mt-0.5 font-display text-xl font-bold">Mouvements financiers & Relevés</h2>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Historique unifié des dépôts (`/soutenir` & Admin RH), retraits collaborateurs (pawaPay, MaishaPay, SasPay, manuel), rémunérations et ajustements.
-                </p>
+                <h2 className="font-display text-base font-bold">Mouvements financiers &amp; Relevés</h2>
+                <p className="text-xs text-muted-foreground">Dépôts, retraits, rémunérations et ajustements.</p>
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
               <Link
                 href="/rh/releves"
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-semibold hover:bg-muted"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-semibold hover:bg-muted"
               >
                 <FileText className="h-3.5 w-3.5" /> Relevés individuels
               </Link>
               <Link
                 href="/rh/retraits"
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-semibold hover:bg-muted"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-semibold hover:bg-muted"
               >
                 <Coins className="h-3.5 w-3.5" /> File des retraits
               </Link>
@@ -300,18 +295,18 @@ export function FinancialMovementsHub({
       )}
 
       {notice && (
-        <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-medium text-emerald-900 dark:text-emerald-200">
+        <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-xs font-medium text-emerald-900 dark:text-emerald-200">
           {notice}
         </div>
       )}
       {error && (
-        <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs font-medium text-red-900 dark:text-red-200">
+        <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs font-medium text-red-900 dark:text-red-200">
           {error}
         </div>
       )}
 
       {/* Filtres & Exports */}
-      <section className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-4 shadow-sm">
+      <section className="space-y-3 rounded-xl border border-border bg-card p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-1.5">
             {(

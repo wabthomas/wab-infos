@@ -90,10 +90,9 @@ export function Reports({ today }: { today: string }) {
     } catch (err) { setError(err instanceof Error ? err.message : 'Export impossible.'); }
     finally { setBusy(false); }
   }
-  return <section className="space-y-5 rounded-2xl border border-border bg-card p-5 sm:p-6">
-    <div className="flex items-start gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/[0.07] text-primary"><FileSpreadsheet className="h-5 w-5" /></span>
-      <div><h3 className="font-semibold">Exporter un rapport</h3><p className="mt-1 text-sm leading-6 text-muted-foreground">Export CSV ou PDF des données RH, sur une période donnée.</p></div></div>
-    <div className="flex gap-3 rounded-xl bg-amber-500/[0.08] p-4"><LockKeyhole className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" /><p className="text-xs leading-5 text-muted-foreground">Fichiers nominatifs, journalisés. Rémunérations, références de paiement et descriptions d’activité sont exclus.</p></div>
+  return <section className="space-y-4 rounded-xl border border-border bg-card p-4">
+    <div className="flex items-center gap-2.5"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/[0.08] text-primary"><FileSpreadsheet className="h-4 w-4" /></span>
+      <div><h3 className="text-sm font-bold">Exporter un rapport</h3><p className="text-xs text-muted-foreground">Export CSV ou PDF nominatif journalisé (hors rémunérations).</p></div></div>
     <BrowserDocumentLink url={browserLink}/>
     {error && <p role="alert" className="rounded-xl bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}{message && <p role="status" className="text-sm text-primary">{message}</p>}
     <form onSubmit={submit} className="space-y-4">

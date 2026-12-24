@@ -379,7 +379,7 @@ export function WithdrawalReview({
         </RhQueueState>
       </section>
       <div className={tab === 'person' ? 'space-y-4' : 'space-y-4 max-lg:hidden'}>
-      <section className="rounded-2xl border border-border bg-card p-5">
+      <section className="rounded-xl border border-border bg-card p-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="font-display text-lg font-bold">Demandes de retrait</h2>
@@ -469,14 +469,12 @@ export function WithdrawalReview({
           {allowOpening && (
             <form
               onSubmit={openBalance}
-              className="space-y-3 rounded-2xl border border-amber-500/20 bg-amber-500/[0.06] p-5"
+              className="space-y-3 rounded-xl border border-amber-500/20 bg-amber-500/[0.06] p-4"
             >
               <div>
                 <h3 className="text-sm font-bold">Établir un solde initial</h3>
-                <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                  Après rapprochement des paiements historiques, saisissez le montant encore dû à la fin du mois choisi.
-                  Les rémunérations jusqu’à ce mois ne seront pas additionnées. Cette opération est définitive ; une
-                  correction passe par un ajustement distinct.
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Montant encore dû jusqu’au mois choisi (définitif ; ajustement requis si correction).
                 </p>
               </div>
               <div className="grid gap-3 sm:grid-cols-3">
@@ -539,15 +537,12 @@ export function WithdrawalReview({
             </form>
           )}
 
-          <section className="rounded-2xl border border-border bg-card p-5">
+          <section className="rounded-xl border border-border bg-card p-4">
             <div className="flex items-center justify-between gap-3">
               <h3 className="text-sm font-bold">Demandes</h3>
-              <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                <WalletCards className="h-3.5 w-3.5" /> Numéro de suivi affiché pour chaque demande
-              </span>
             </div>
             {!readOnly && payoutMethods.length > 0 && (
-              <div className="mt-3 rounded-xl border border-border/70 bg-muted/20 p-3 text-xs">
+              <div className="mt-2.5 rounded-xl border border-border/70 bg-muted/20 p-3 text-xs">
                 <p className="font-semibold text-foreground">Moyens de paiement enregistrés sur le profil</p>
                 <div className="mt-1.5 flex flex-wrap gap-2">
                   {payoutMethods.map((pm) => (
@@ -568,16 +563,16 @@ export function WithdrawalReview({
                 </div>
               </div>
             )}
-            <div className="mt-3 space-y-2">
+            <div className="mt-3 space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">
               {loading ? (
                 <p className="text-sm text-muted-foreground">Chargement…</p>
               ) : failed ? null : visibleItems.length === 0 ? (
-                <p className="rounded-xl bg-muted/50 p-3 text-sm text-muted-foreground">
+                <p className="rounded-xl bg-muted/50 p-3 text-sm text-muted-foreground lg:col-span-2">
                   Aucune demande dans cette vue.
                 </p>
               ) : (
                 visibleItems.map((item) => (
-                  <article key={item.id} id={withdrawalAnchor(item.id)} className="scroll-mt-24 space-y-2 rounded-xl border border-border p-3.5 text-sm transition-shadow">
+                  <article key={item.id} id={withdrawalAnchor(item.id)} className="scroll-mt-24 space-y-2 rounded-xl border border-border p-3 text-sm transition-shadow">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="font-semibold">
@@ -608,11 +603,10 @@ export function WithdrawalReview({
                     {!readOnly && (item.method === 'mobile_money' || item.method === 'virement') && (() => {
                       if (item.payoutDestination) {
                         return (
-                          <div className="rounded-xl border border-primary/20 bg-primary/[0.05] p-3 text-xs">
-                            <p className="font-bold">Destination choisie par le collaborateur · {methods[item.method]}</p>
-                            <p className="mt-1">{providerLabel(item.payoutDestination.kind, item.payoutDestination.provider)} · {repairLegacyMojibake(item.payoutDestination.accountName)}</p>
-                            <p className="mt-1 break-all font-mono text-sm font-bold tabular-nums">{item.payoutDestination.accountNumber} · {item.payoutDestination.currency}</p>
-                            <p className="mt-1 text-muted-foreground">Vérifiez le destinataire avant tout versement.</p>
+                          <div className="rounded-lg border border-primary/20 bg-primary/[0.05] p-2.5 text-xs">
+                            <p className="font-bold">Destination · {methods[item.method]}</p>
+                            <p className="mt-0.5">{providerLabel(item.payoutDestination.kind, item.payoutDestination.provider)} · {repairLegacyMojibake(item.payoutDestination.accountName)}</p>
+                            <p className="mt-0.5 break-all font-mono text-sm font-bold tabular-nums">{item.payoutDestination.accountNumber} · {item.payoutDestination.currency}</p>
                           </div>
                         );
                       }

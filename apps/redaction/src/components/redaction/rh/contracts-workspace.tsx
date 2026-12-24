@@ -357,7 +357,6 @@ export function ContractsWorkspace() {
             <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={approved} onChange={e => { setApproved(e.target.checked); setSign(false); }} className="mt-1" /> Clauses, dates et montants validés pour ce contrat soumis au droit de la RDC.</label>
             <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={authorized} onChange={e => { setAuthorized(e.target.checked); setSign(false); }} className="mt-1" /> J’ai vérifié l’habilitation du Directeur Général à représenter l’entreprise. La mention « dûment habilité à cet effet » sera alors imprimée sur le contrat.</label>
             <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={sign} disabled={!approved || !authorized || !signature || !seal || !settings.directorName} onChange={e => setSign(e.target.checked)} className="mt-1" /> Après accord réel du DG, afficher son image de signature et le sceau.</label>
-            <p className="text-xs text-muted-foreground">La signature image est uniquement visuelle. L’accord du collaborateur est recueilli par lui-même ; aucune signature électronique qualifiée n’est créée.</p>
           </section>
         </fieldset>
         <div className="flex flex-wrap items-center gap-2 border-t pt-5">
@@ -447,9 +446,8 @@ export function ContractsWorkspace() {
             <label className="text-sm font-medium">Lieu de signature · « Fait à »<input className={input} value={signaturePlace} maxLength={120} disabled={locked||busy} placeholder="Goma" onChange={e=>{setSignaturePlace(e.target.value);setApproved(false);setSign(false);}} /></label>
             <label className="text-sm font-medium">Date à imprimer · « le »<input className={input} type="date" value={signatureDate} disabled={locked||busy} onChange={e=>{setSignatureDate(e.target.value);setApproved(false);setSign(false);}} /></label>
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">Ces valeurs sont copiées du modèle vers le dossier et figées à la transmission. Vérifiez la date réelle avant envoi.</p>
           <input className={input} aria-label="Nom du modèle contractuel" placeholder="Nom de la trame" maxLength={120} value={templateTitle} disabled={locked||busy} onChange={e=>setTemplateTitle(e.target.value)} />
-          <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={locked||busy||!templateTitle.trim()||!clauses.trim()} onClick={()=>void saveTemplate()} className="rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50">{selectedTemplate?'Mettre à jour':'Enregistrer la trame'}</button>{selectedTemplate&&<button type="button" disabled={locked||busy} onClick={()=>void archiveTemplate()} className="rounded-lg border px-3 py-2 text-sm text-red-600 disabled:opacity-50">Archiver</button>}</div>
+          <div className="mt-2.5 flex flex-wrap gap-2"><button type="button" disabled={locked||busy||!templateTitle.trim()||!clauses.trim()} onClick={()=>void saveTemplate()} className="rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-50">{selectedTemplate?'Mettre à jour':'Enregistrer la trame'}</button>{selectedTemplate&&<button type="button" disabled={locked||busy} onClick={()=>void archiveTemplate()} className="rounded-lg border px-3 py-1.5 text-xs text-red-600 disabled:opacity-50">Archiver</button>}</div>
         </section>}
       </aside>
     </div>

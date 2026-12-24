@@ -67,21 +67,21 @@ export function Collaborators({ allowAccountLinks = true, canManage = true }: { 
   const filteredRows = rows.filter((row) => [row.firstName, row.lastName, row.jobTitle, row.team, row.contractStatus].join(' ').toLocaleLowerCase('fr').includes(query.trim().toLocaleLowerCase('fr')));
 
   return (
-    <section className="space-y-4 rounded-2xl border border-border bg-card p-3.5 shadow-sm sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <section className="space-y-3.5 rounded-xl border border-border bg-card p-3.5 shadow-sm sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h2 className="font-display text-lg font-bold">Annuaire de l’équipe</h2>
-          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">Dossiers professionnels accessibles aux administrateurs. N’ajoutez pas ici de salaire, document ou donnée personnelle sensible.</p></div>
-        {!loading && !error && <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/[0.07] px-3 py-1.5 text-xs font-bold text-primary"><UsersRound className="h-3.5 w-3.5" /> {rows.length}{rows.length === 500 ? '+' : ''} dossier{rows.length !== 1 ? 's' : ''}</span>}
+          <p className="text-xs text-muted-foreground">Dossiers professionnels, postes et comptes liés.</p></div>
+        {!loading && !error && <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/[0.07] px-3 py-1 text-xs font-bold text-primary"><UsersRound className="h-3.5 w-3.5" /> {rows.length}{rows.length === 500 ? '+' : ''} dossier{rows.length !== 1 ? 's' : ''}</span>}
       </div>
-      <label className="sticky top-0 z-10 -mx-1 block bg-card px-1 py-1 lg:static"><span className="sr-only">Rechercher dans les collaborateurs affichés</span><Search className="pointer-events-none absolute left-4.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher un nom, une fonction, une équipe…" className="w-full rounded-xl border border-border bg-background py-3 pl-10 pr-4 text-sm outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/10" /></label>
+      <label className="sticky top-0 z-10 -mx-1 block max-w-md bg-card px-1 py-1 lg:static"><span className="sr-only">Rechercher dans les collaborateurs affichés</span><Search className="pointer-events-none absolute left-4.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher un nom, une fonction, une équipe…" className="w-full rounded-xl border border-border bg-background py-2.5 pl-10 pr-4 text-sm outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/10" /></label>
       {error && <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
       {message && <p role="status" className="text-sm text-primary">{message}</p>}
       {loading ? <p className="text-sm">Chargement…</p> : (
-        <div className="space-y-2">
+        <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">
           {rows.length === 0 && !error && <p className="text-sm text-muted-foreground">Aucun dossier pour le moment.</p>}
-          {rows.length > 0 && filteredRows.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground">Aucun collaborateur ne correspond à cette recherche.</p>}
+          {rows.length > 0 && filteredRows.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground lg:col-span-2">Aucun collaborateur ne correspond à cette recherche.</p>}
           {filteredRows.map((row) => (
-            <article key={row.id} className="rounded-2xl border border-border p-3 transition-colors hover:border-primary/20 sm:p-4">
+            <article key={row.id} className="rounded-xl border border-border p-3 transition-colors hover:border-primary/25">
               <div className="flex items-start gap-3">{row.hasPhoto ? <img src={redactionPublicPath(`/api/redaction/rh/collaborateurs/${row.id}/photo`)} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover lg:h-10 lg:w-10 lg:rounded-xl" /> : <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/[0.08] text-sm font-bold uppercase text-primary lg:h-10 lg:w-10 lg:rounded-xl lg:text-xs">{row.firstName.slice(0, 1)}{row.lastName.slice(0, 1)}</span>}<div className="min-w-0 flex-1"><p className="truncate font-semibold">{row.firstName} {row.lastName} {row.archived && <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">Archivé</span>}</p>
               <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">{row.jobTitle} · {row.team} · {row.contractStatus}</p>
               {row.startDate && <p className="mt-1 text-xs text-muted-foreground">Arrivée : {row.startDate}</p>}</div>

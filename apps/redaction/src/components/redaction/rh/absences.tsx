@@ -112,9 +112,8 @@ export function Absences() {
   }
   // Formulaire unique : en ligne sur ordinateur, dans un panneau bas sur mobile.
   const requestForm = (
-      <form onSubmit={submit} className="space-y-3 lg:border-t lg:border-border lg:pt-4">
+      <form onSubmit={submit} className="space-y-3">
         <h3 className="hidden font-semibold lg:block">Enregistrer une demande</h3>
-        <p className="text-xs text-muted-foreground">Ne renseignez pas de données médicales ou sensibles dans le type ou les motifs.</p>
         <label className="block text-sm font-medium">Type (ex. congé annuel)
           <input required maxLength={100} value={category} onChange={(e) => setCategory(e.target.value)} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2" />
         </label>
@@ -125,9 +124,9 @@ export function Absences() {
         <button type="submit" disabled={busy} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">{busy ? 'Enregistrement…' : 'Enregistrer en attente'}</button>
       </form>
   );
-  return <section className="space-y-4 rounded-2xl border border-border bg-card p-3.5 shadow-sm sm:p-5">
+  return <section className="space-y-3.5 rounded-xl border border-border bg-card p-3.5 shadow-sm sm:p-4">
     <div><h2 className="font-display text-lg font-bold">Congés et absences</h2>
-      <p className="mt-1 text-sm text-muted-foreground">L’admin enregistre et traite les demandes. Aucun solde de congés n’est calculé.</p></div>
+      <p className="text-xs text-muted-foreground">Suivi et validation des demandes.</p></div>
     {error && <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
     {message && <p role="status" className="text-sm text-primary">{message}</p>}
     <RhSegmentedTabs label="Affichage des congés" className="lg:hidden" value={tab} onChange={setTab}
@@ -143,23 +142,23 @@ export function Absences() {
       </RhQueueState>
     </div>
     <div className={tab === 'person' ? 'space-y-4' : 'space-y-4 max-lg:hidden'}>
-    <label className="block text-sm font-medium">Collaborateur
+    <label className="block max-w-md text-sm font-medium">Collaborateur
       <select disabled={busy} value={personId} onChange={(event) => { setPersonId(event.target.value); setMessage(''); }} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2">
         <option value="">Sélectionner…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.firstName} {p.lastName} — {p.team}</option>)}
       </select>
     </label>
-    {personId && (loading ? <p className="text-sm">Chargement…</p> : failed ? null : <>
-      <div className="space-y-2">
+    {personId && (loading ? <p className="text-sm">Chargement…</p> : failed ? null : <div className="space-y-4 lg:grid lg:grid-cols-12 lg:items-start lg:gap-4 lg:space-y-0">
+      <div className="space-y-2 lg:col-span-7">
         {items.length === 0 && <p className="text-sm text-muted-foreground">Aucune demande enregistrée.</p>}
-        {items.map((item) => <article key={item.id} className="rounded-lg border border-border p-3 text-sm">
+        {items.map((item) => <article key={item.id} className="rounded-xl border border-border p-3 text-sm">
           <p className="flex items-center gap-2 font-semibold"><CalendarX aria-hidden className="h-4 w-4 text-rose-600" />{item.category} · {labels[item.status]}</p>
           <p className="text-muted-foreground">Du {item.startDate} au {item.endDate}</p>
           {item.decisionNote && <p className="mt-1">Motif de la dernière décision : {item.decisionNote}</p>}
-          {(item.status === 'pending' || item.status === 'approved') && <div className="mt-3 space-y-2">
-            <label className="block text-sm">Motif de décision {item.status === 'pending' && '(obligatoire en cas de refus)'}
-              <input value={notes[item.id] ?? ''} maxLength={500} onChange={(event) => setNotes({ ...notes, [item.id]: event.target.value })} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2" />
+          {(item.status === 'pending' || item.status === 'approved') && <div className="mt-2.5 space-y-2">
+            <label className="block text-xs font-medium">Motif {item.status === 'pending' && '(obligatoire si refus)'}
+              <input value={notes[item.id] ?? ''} maxLength={500} onChange={(event) => setNotes({ ...notes, [item.id]: event.target.value })} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-1.5 text-sm" />
             </label>
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-3 text-xs">
               {item.status === 'pending' && <><button type="button" disabled={busy} onClick={() => decide(item, 'approve')} className="font-semibold text-primary hover:underline">Approuver</button>
                 <button type="button" disabled={busy} onClick={() => decide(item, 'reject')} className="text-red-700 hover:underline dark:text-red-300">Refuser</button></>}
               <button type="button" disabled={busy} onClick={() => decide(item, 'cancel')} className="hover:underline">Annuler la demande</button>
@@ -168,8 +167,8 @@ export function Absences() {
         </article>)}
         {items.length === 500 && <p className="text-xs text-muted-foreground">Les 500 demandes les plus récentes sont affichées.</p>}
       </div>
-      <div className="hidden lg:block">{requestForm}</div>
-    </>)}
+      <div className="hidden rounded-xl border border-border bg-muted/20 p-4 lg:col-span-5 lg:block"><div className="hidden lg:block">{requestForm}</div></div>
+    </div>)}
     </div>
     <RhStickyAction label="Enregistrer une demande" onClick={() => setFormOpen(true)} />
     <RhStickySpacer />

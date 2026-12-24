@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const src = fs.readFileSync(
-  path.join(process.cwd(), 'apps/redaction/src/components/redaction/rh/rh-dashboard.tsx'),
-  'utf8'
-);
+const readRh = (file) =>
+  fs.readFileSync(path.join(process.cwd(), 'apps/redaction/src/components/redaction/rh', file), 'utf8');
+
+const src = readRh('rh-dashboard.tsx');
 
 test('RhDashboard separates mobile layout from desktop cockpit cleanly', () => {
   assert.match(src, /lg:hidden/);
@@ -27,4 +27,30 @@ test('RhDashboard desktop exposes prestations, absences, withdrawals, disputes a
   ]) {
     assert.match(src, new RegExp(label));
   }
+});
+
+test('Desktop RH pages use compact grids and concise copy without redundant hero banners', () => {
+  const sectionShell = readRh('rh-section-shell.tsx');
+  assert.match(sectionShell, /mode === 'admin' && pathname !== '\/rh'/);
+  assert.doesNotMatch(sectionShell, /rounded-\[1\.75rem\]/);
+
+  const collaborators = readRh('collaborators.tsx');
+  assert.match(collaborators, /lg:grid lg:grid-cols-2 lg:gap-3/);
+  assert.doesNotMatch(collaborators, /N’ajoutez pas ici de salaire/);
+
+  const absences = readRh('absences.tsx');
+  assert.match(absences, /lg:grid lg:grid-cols-12 lg:items-start lg:gap-4/);
+  assert.doesNotMatch(absences, /Ne renseignez pas de données médicales/);
+
+  const withdrawals = readRh('withdrawal-review.tsx');
+  assert.match(withdrawals, /lg:grid lg:grid-cols-2 lg:gap-3/);
+  assert.doesNotMatch(withdrawals, /Vérifiez le destinataire avant tout versement/);
+
+  const attendance = readRh('attendance-review.tsx');
+  assert.match(attendance, /grid gap-2\.5 lg:grid-cols-2/);
+  assert.doesNotMatch(attendance, /Le repère « après 07:00 » est indicatif/);
+
+  const activities = readRh('activities.tsx');
+  assert.match(activities, /lg:grid lg:grid-cols-12 lg:items-start lg:gap-4/);
+  assert.doesNotMatch(activities, /Indicateur provisoire à partir de la date d’arrivée/);
 });
