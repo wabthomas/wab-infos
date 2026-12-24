@@ -12,9 +12,23 @@ test('RhDashboard separates mobile layout from desktop cockpit cleanly', () => {
   assert.match(src, /lg:hidden/);
   assert.match(src, /hidden space-y-6 lg:block/);
   assert.match(src, /aria-label="Indicateurs RH"/);
+  assert.match(src, /aria-label="Statistiques RH"/);
+  assert.match(src, /aria-label="Actions rapides RH"/);
+  assert.match(src, /DashboardActivityChart/);
+  assert.match(src, /DashboardDonutChart/);
+  assert.match(src, /DashboardFinanceChart/);
+  assert.match(src, /Activités récentes/);
   assert.match(src, /grid-cols-12 items-start gap-5/);
   assert.match(src, /Ouvrir la file complète/);
   assert.match(src, /Gestion &amp; administration/);
+});
+
+test('AuditJournal exposes smart search, domain filters, CSV export and pagination', () => {
+  const audit = readRh('audit-journal.tsx');
+  assert.match(audit, /RhTableSearch/);
+  assert.match(audit, /RhTablePagination/);
+  assert.match(audit, /describeAuditAction/);
+  assert.match(audit, /Exporter CSV/);
 });
 
 test('RhDashboard desktop exposes prestations, absences, withdrawals, disputes and collaborators', () => {

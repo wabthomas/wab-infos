@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { RhDashboard } from '@/components/redaction/rh/rh-dashboard';
 import { getRhCapabilities } from '@/lib/redaction/rh/authorization';
 import { adminRoleBadge } from '@/lib/redaction/rh/account-menu';
+import { getRhDashboardAnalytics } from '@/lib/redaction/rh/dashboard-stats';
 import { getMyCollaborator } from '@/lib/redaction/rh/database';
 import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
 import { requireRedactionUser } from '@/lib/redaction/strapi-editor';
@@ -37,7 +38,7 @@ export default async function RhPage() {
   // Révision 5b : compteurs et retraits à traiter lus par les requêtes « file » de toute l’équipe
   // (une requête chacune) ; les soldes restent calculés par dossier. Une erreur de lecture donne
   // « null » (non disponible), jamais un zéro inventé.
-  const [queueCounts, queuedWithdrawals, withdrawalViews, openDisputes] = await Promise.all([
+  const [queueCounts, queuedWithdrawals, withdrawalViews, openDisputes, analytics] = await Promise.all([
     countRhQueues(flags.withdrawalsEnabled).catch(() => null),
     flags.withdrawalsEnabled ? listWithdrawalsToProcess().catch(() => []) : Promise.resolve([]),
     flags.withdrawalsEnabled
@@ -48,6 +49,13 @@ export default async function RhPage() {
         )
       : Promise.resolve([]),
     flags.disputesEnabled ? listOpenDisputes().catch(() => []) : Promise.resolve([]),
+    getRhDashboardAnalytics(capabilities).catch(() => ({
+      dailyActivity: [],
+      teamDistribution: [],
+      monthlyFinance: [],
+      recentActivities: [],
+      todayAttendanceCount: 0,
+    })),
   ]);
 
   const totals = new Map<RhCurrency, bigint>();
@@ -100,6 +108,7 @@ export default async function RhPage() {
         available: available.toString(),
       }))}
       pendingWithdrawals={pendingWithdrawals.slice(0, 8)}
+      analytics={analytics}
     />
   );
 }

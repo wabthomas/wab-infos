@@ -9,14 +9,20 @@
 import Link from 'next/link';
 import { useContext, useState } from 'react';
 import {
-  ArrowDownUp, ArrowRight, ArrowUpRight, CalendarDays, ChevronRight, ClipboardList, Eye, EyeOff, FileLock2, FileSpreadsheet,
-  MessageSquare, Settings, ShieldCheck, TrendingUp, UserCheck, UsersRound, WalletCards,
+  Activity, ArrowDownUp, ArrowRight, ArrowUpRight, BarChart3, CalendarDays, ChevronRight, ClipboardList, Eye, EyeOff, FileLock2, FileSpreadsheet,
+  History, MessageSquare, PieChart as PieChartIcon, Settings, ShieldCheck, TrendingUp, UserCheck, UsersRound, WalletCards,
 } from 'lucide-react';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { RhGreeting } from '@/components/redaction/rh/rh-greeting';
 import { ManagementNotificationsContext, SharedManagementBell } from '@/components/redaction/rh/management-bell';
 import { RhQuickActionTile } from '@/components/redaction/rh/rh-quick-action-tile';
+import {
+  DashboardActivityChart,
+  DashboardDonutChart,
+  DashboardFinanceChart,
+} from '@/components/redaction/rh/stats-charts';
 import { RH_GRADIENT_HERO } from '@/lib/redaction/rh/brand';
+import type { DashboardAnalytics } from '@/lib/redaction/rh/dashboard-stats';
 import { formatMinorUnits, type RhCurrency } from '@/lib/redaction/rh/money';
 import type { RhCapabilities } from '@/lib/redaction/rh/permissions';
 
@@ -67,6 +73,19 @@ export interface RhDashboardProps {
   pendingWithdrawals: Array<{ id: string; collaborator: string; amountMinor: string; currency: RhCurrency; status: string }>;
   capabilities: RhCapabilities;
   youtubeEnabled: boolean;
+  analytics?: DashboardAnalytics;
+}
+
+function formatRecentTimestamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString('fr-FR', {
+    timeZone: 'Africa/Kinshasa',
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 /**
@@ -84,6 +103,14 @@ export function adminCounters(props: Pick<RhDashboardProps, 'collaborators' | 'a
 export function RhDashboard(props: RhDashboardProps) {
   const { firstName, roleBadge, balances, pendingWithdrawals, withdrawalsPending, absencesPending, submissionsPending, disputesOpen, collaborators, capabilities, youtubeEnabled } = props;
   const [showBalances, setShowBalances] = useState(true);
+  const [financeCurrency, setFinanceCurrency] = useState<'USD' | 'CDF'>('USD');
+  const analytics: DashboardAnalytics = props.analytics ?? {
+    dailyActivity: [],
+    teamDistribution: [],
+    monthlyFinance: [],
+    recentActivities: [],
+    todayAttendanceCount: 0,
+  };
   const counters = adminCounters(props);
   const managementState = useContext(ManagementNotificationsContext);
   const unreadMgmt = {
@@ -291,7 +318,7 @@ export function RhDashboard(props: RhDashboardProps) {
         </section>
       </div>
 
-      {/* Vue Desktop (>= lg) : cockpit exécutif compact, multi-colonnes */}
+      {/* Vue Desktop (>= lg) : cockpit exécutif complet, graphiques, actions rapides & activités récentes */}
       <div className="hidden space-y-6 lg:block lg:!space-y-4">
         <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card px-5 py-3.5 shadow-sm">
           <div className="min-w-0 space-y-1">
@@ -301,11 +328,17 @@ export function RhDashboard(props: RhDashboardProps) {
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 {roleBadge}
               </span>
+              {totalActionable > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                  {totalActionable} dossier{totalActionable > 1 ? 's' : ''} à traiter
+                </span>
+              )}
             </div>
             <p className="text-xs text-muted-foreground">
-              {totalActionable > 0
-                ? `${totalActionable} en attente de validation · ${collaborators} collaborateur${collaborators > 1 ? 's' : ''} actif${collaborators > 1 ? 's' : ''}`
-                : `${collaborators} collaborateur${collaborators > 1 ? 's' : ''} actif${collaborators > 1 ? 's' : ''}`}
+              {collaborators} collaborateur{collaborators > 1 ? 's' : ''} actif{collaborators > 1 ? 's' : ''}
+              {analytics.todayAttendanceCount > 0
+                ? ` · ${analytics.todayAttendanceCount} pointage${analytics.todayAttendanceCount > 1 ? 's' : ''} enregistré${analytics.todayAttendanceCount > 1 ? 's' : ''} aujourd’hui`
+                : ' · Vue d’ensemble RH en temps réel'}
             </p>
           </div>
 
@@ -319,6 +352,16 @@ export function RhDashboard(props: RhDashboardProps) {
               {showBalances ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
               {showBalances ? 'Masquer les soldes' : 'Afficher les soldes'}
             </button>
+
+            {(capabilities.hrManage || capabilities.accessManage) && (
+              <Link
+                href="/rh/audit"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
+              >
+                <History className="h-3.5 w-3.5 text-muted-foreground" />
+                Journal d’audit
+              </Link>
+            )}
 
             {primary.map(({ href, label, icon: Icon }, index) => (
               <Link
@@ -360,7 +403,20 @@ export function RhDashboard(props: RhDashboardProps) {
                   >
                     <Icon className="h-4 w-4" />
                   </span>
-                  <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary" />
+                  <div className="flex items-center gap-1.5">
+                    {item.alert && item.value !== null && (
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                          hasAlert
+                            ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                            : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        }`}
+                      >
+                        {hasAlert ? 'À traiter' : 'À jour'}
+                      </span>
+                    )}
+                    <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary" />
+                  </div>
                 </div>
                 <p
                   className={`mt-2 font-display text-2xl font-bold tabular-nums tracking-tight ${
@@ -376,8 +432,147 @@ export function RhDashboard(props: RhDashboardProps) {
           })}
         </section>
 
+        {/* Statistiques, graphiques & trésorerie */}
+        <section aria-label="Statistiques RH" className="grid grid-cols-12 items-stretch gap-4">
+          <div className="col-span-7 flex flex-col justify-between rounded-xl border border-border/80 bg-card p-4 shadow-sm xl:col-span-8">
+            <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
+                  <Activity className="h-4 w-4 text-primary" />
+                  Activité RH · 14 derniers jours
+                </h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Évolution quotidienne des pointages, déclarations et relevés enregistrés.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-[#1d3557]" />
+                  Pointages ({analytics.dailyActivity.reduce((acc, d) => acc + d.pointages, 0)})
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-[#c41e3a]" />
+                  Déclarations ({analytics.dailyActivity.reduce((acc, d) => acc + d.declarations, 0)})
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-[#0e7490]" />
+                  Relevés ({analytics.dailyActivity.reduce((acc, d) => acc + d.releves, 0)})
+                </span>
+              </div>
+            </div>
+            <DashboardActivityChart data={analytics.dailyActivity} height={230} />
+          </div>
+
+          <div className="col-span-5 flex flex-col gap-4 xl:col-span-4">
+            <section className={`overflow-hidden rounded-xl ${RH_GRADIENT_HERO} p-4 text-white shadow-md`}>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-white/90">
+                  <WalletCards className="h-4 w-4" /> Soldes disponibles
+                </h2>
+                <span className="rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-medium text-white/90">
+                  Équipe active
+                </span>
+              </div>
+
+              <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+                {balances.length === 0 ? (
+                  <p className="col-span-2 rounded-lg bg-white/10 p-2.5 text-sm text-white/80">
+                    Aucun solde établi.
+                  </p>
+                ) : (
+                  balances.map((balance) => (
+                    <div
+                      key={balance.currency}
+                      className="rounded-lg bg-white/10 px-3 py-2 backdrop-blur-sm"
+                    >
+                      <span className="block text-[10px] font-bold tracking-wider text-white/75">
+                        {balance.currency}
+                      </span>
+                      <span className="mt-0.5 block font-display text-base font-bold tabular-nums text-white">
+                        {formatBalanceValue(balance.available, balance.currency, showBalances)}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {(capabilities.financeManage || capabilities.financeRead) && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/15 pt-2.5 text-xs font-semibold">
+                  {capabilities.financeManage && (
+                    <Link
+                      href="/rh/retraits"
+                      className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-[#1d3557] transition hover:bg-white/90"
+                    >
+                      Gérer les retraits <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  )}
+                  {capabilities.financeRead && (
+                    <Link
+                      href="/rh/mouvements"
+                      className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1.5 text-white transition hover:bg-white/25"
+                    >
+                      Mouvements
+                    </Link>
+                  )}
+                </div>
+              )}
+            </section>
+
+            <section className="flex-1 rounded-xl border border-border/80 bg-card p-3.5 shadow-sm">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+                  <PieChartIcon className="h-3.5 w-3.5 text-primary" />
+                  Répartition par pôle
+                </h2>
+                <Link href="/rh/equipe" className="text-[11px] font-semibold text-primary hover:underline">
+                  Équipe
+                </Link>
+              </div>
+              <DashboardDonutChart data={analytics.teamDistribution} height={145} />
+            </section>
+          </div>
+        </section>
+
+        {/* Actions rapides desktop */}
+        {quickLinks.length > 0 && (
+          <section aria-label="Actions rapides RH" className="rounded-xl border border-border/80 bg-card p-3.5 shadow-sm">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                Actions rapides
+              </h2>
+              <span className="text-[11px] text-muted-foreground">
+                Accès direct aux modules RH
+              </span>
+            </div>
+            <div className="grid grid-cols-4 gap-2 xl:grid-cols-6">
+              {quickLinks.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className="group relative flex items-center gap-2.5 rounded-xl border border-border/70 bg-muted/20 px-3 py-2.5 transition-all hover:border-primary/40 hover:bg-primary/5"
+                  >
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-background text-primary shadow-sm ring-1 ring-border/70 transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
+                      {item.label}
+                    </span>
+                    {item.badge !== undefined && item.badge > 0 && (
+                      <span className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-primary-foreground">
+                        {item.badge}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         <div className="grid grid-cols-12 items-start gap-5 lg:gap-4">
-          {/* Colonne principale : retraits + file des validations */}
+          {/* Colonne principale : retraits + flux financiers + pôle validations */}
           <div className="col-span-7 space-y-4 xl:col-span-8">
             <section className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-sm">
               <div className="flex items-center justify-between border-b border-border/70 px-4 py-3">
@@ -449,6 +644,43 @@ export function RhDashboard(props: RhDashboardProps) {
               )}
             </section>
 
+            {capabilities.financeRead && (
+              <section className="rounded-xl border border-border/80 bg-card p-4 shadow-sm">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
+                      <BarChart3 className="h-4 w-4 text-primary" />
+                      Flux financiers mensuels (6 mois)
+                    </h2>
+                    <p className="text-xs text-muted-foreground">
+                      Comparatif rémunérations validées vs retraits payés.
+                    </p>
+                  </div>
+                  <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs font-semibold">
+                    {(['USD', 'CDF'] as const).map((curr) => (
+                      <button
+                        key={curr}
+                        type="button"
+                        onClick={() => setFinanceCurrency(curr)}
+                        className={`rounded-md px-2.5 py-1 transition ${
+                          financeCurrency === curr
+                            ? 'bg-background text-foreground shadow-sm'
+                            : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        {curr}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <DashboardFinanceChart
+                  data={analytics.monthlyFinance}
+                  currency={financeCurrency}
+                  height={185}
+                />
+              </section>
+            )}
+
             <section className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-sm">
               <div className="border-b border-border/70 px-4 py-2.5">
                 <h2 className="text-sm font-bold text-foreground">Pôle validations &amp; suivi équipe</h2>
@@ -493,58 +725,52 @@ export function RhDashboard(props: RhDashboardProps) {
             </section>
           </div>
 
-          {/* Colonne latérale : trésorerie + raccourcis administration */}
+          {/* Colonne latérale : activités récentes + raccourcis administration */}
           <div className="col-span-5 space-y-4 xl:col-span-4">
-            <section className={`overflow-hidden rounded-xl ${RH_GRADIENT_HERO} p-4 text-white shadow-md`}>
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="flex items-center gap-2 text-sm font-semibold text-white/90">
-                  <WalletCards className="h-4 w-4" /> Soldes disponibles
+            <section className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-sm">
+              <div className="flex items-center justify-between border-b border-border/70 px-4 py-2.5">
+                <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
+                  <History className="h-4 w-4 text-primary" />
+                  Activités récentes
                 </h2>
-                <span className="rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-medium text-white/90">
-                  Équipe active
-                </span>
-              </div>
-
-              <div className="mt-3 space-y-2">
-                {balances.length === 0 ? (
-                  <p className="rounded-lg bg-white/10 p-2.5 text-sm text-white/80">
-                    Aucun solde établi.
-                  </p>
-                ) : (
-                  balances.map((balance) => (
-                    <div
-                      key={balance.currency}
-                      className="flex items-baseline justify-between rounded-lg bg-white/10 px-3.5 py-2.5 backdrop-blur-sm"
-                    >
-                      <span className="text-xs font-bold tracking-wider text-white/80">
-                        {balance.currency}
-                      </span>
-                      <span className="font-display text-lg font-bold tabular-nums text-white">
-                        {formatBalanceValue(balance.available, balance.currency, showBalances)}
-                      </span>
-                    </div>
-                  ))
+                {(capabilities.hrManage || capabilities.accessManage) && (
+                  <Link href="/rh/audit" className="text-xs font-semibold text-primary hover:underline">
+                    Journal complet
+                  </Link>
                 )}
               </div>
-
-              {(capabilities.financeManage || capabilities.financeRead) && (
-                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/15 pt-3 text-xs font-semibold">
-                  {capabilities.financeManage && (
-                    <Link
-                      href="/rh/retraits"
-                      className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-[#1d3557] transition hover:bg-white/90"
-                    >
-                      Gérer les retraits <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                  )}
-                  {capabilities.financeRead && (
-                    <Link
-                      href="/rh/mouvements"
-                      className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1.5 text-white transition hover:bg-white/25"
-                    >
-                      Mouvements
-                    </Link>
-                  )}
+              {analytics.recentActivities.length === 0 ? (
+                <p className="px-4 py-4 text-xs text-muted-foreground">
+                  Aucune activité récente disponible pour ce profil.
+                </p>
+              ) : (
+                <div className="divide-y divide-border/60">
+                  {analytics.recentActivities.map((event) => (
+                    <div key={event.id} className="flex items-start gap-2.5 px-4 py-2.5">
+                      <span
+                        className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${event.dotClass}`}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="truncate text-xs font-semibold text-foreground">
+                            {event.label}
+                          </p>
+                          <span
+                            className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${event.badgeClass}`}
+                          >
+                            {event.categoryLabel}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                          {event.collaboratorName} · par {event.actorEmail}
+                        </p>
+                        <p className="mt-0.5 text-[10px] text-muted-foreground/80">
+                          {formatRecentTimestamp(event.createdAt)}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </section>

@@ -2,15 +2,17 @@ import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-import { AUDIT_PAGE_SIZE, parseAuditPage } from '../apps/redaction/src/lib/redaction/rh/audit-pagination.ts';
-import { auditCountSql, auditPageSql } from '../apps/redaction/src/lib/redaction/rh/audit-query.ts';
+import { AUDIT_PAGE_SIZE, parseAuditFilters, parseAuditPage } from '../apps/redaction/src/lib/redaction/rh/audit-pagination.ts';
+import { auditCountSql, auditPageSql, buildAuditFilteredQueries } from '../apps/redaction/src/lib/redaction/rh/audit-query.ts';
+import { describeAuditAction } from '../apps/redaction/src/lib/redaction/rh/audit-labels.ts';
 
 test('journal RH : lecture réservée au super-administrateur côté API et interface', async () => {
   const route = await readFile(new URL('../apps/redaction/src/app/api/redaction/rh/audit/route.ts', import.meta.url), 'utf8');
-  const page = await readFile(new URL('../apps/redaction/src/app/(editor)/rh/rapports/page.tsx', import.meta.url), 'utf8');
+  const page = await readFile(new URL('../apps/redaction/src/app/(editor)/rh/audit/page.tsx', import.meta.url), 'utf8');
   assert.match(route, /requireRhPermission\('hr_manage'\)/);
   assert.ok(route.indexOf("requireRhPermission('hr_manage')") < route.indexOf('db().connect()'));
-  assert.match(page, /\(capabilities\.hrManage \|\| capabilities\.accessManage\) && <AuditJournal/);
+  assert.match(page, /!capabilities\.hrManage && !capabilities\.accessManage/);
+  assert.match(page, /<AuditJournal/);
 });
 
 test('journal RH : pages et références invalides rejetées avant requête SQL', () => {
@@ -20,6 +22,13 @@ test('journal RH : pages et références invalides rejetées avant requête SQL'
     'page=1&snapshot=abc', 'page=1&snapshot=9223372036854775808']) {
     assert.equal(parseAuditPage(new URLSearchParams(input)), null, input);
   }
+  assert.equal(parseAuditFilters(new URLSearchParams('category=invalide')), null);
+  assert.equal(parseAuditFilters(new URLSearchParams('collaboratorId=not-a-uuid')), null);
+  assert.equal(parseAuditFilters(new URLSearchParams('from=2026-99')), null);
+  const validFilters = parseAuditFilters(new URLSearchParams('q=retrait&category=finance&from=2026-11-01&pageSize=50'));
+  assert.equal(validFilters?.category, 'finance');
+  assert.equal(validFilters?.pageSize, 50);
+  assert.equal(describeAuditAction('withdrawal_payout_success').category, 'finance');
 });
 
 test('journal RH : pagination SQL stable, sans doublons et avec borne de chargement', async () => {
@@ -50,5 +59,14 @@ test('journal RH : pagination SQL stable, sans doublons et avec borne de chargem
     assert.equal(rows.at(-1).action, 'action_1');
     assert.equal(rows[0].firstName, 'Alice');
     assert.ok(!rows.some((row) => row.action === 'later'));
+
+    const filtered = buildAuditFilteredQueries(
+      snapshot,
+      { q: 'action_4', category: null, actor: null, collaboratorId: null, from: null, to: null, pageSize: 20 },
+      20,
+      0,
+    );
+    const filteredSummary = await db.query(filtered.summarySql, filtered.summaryParams);
+    assert.equal(Number(filteredSummary.rows[0].total), 4);
   } finally { await db.close(); }
 });
