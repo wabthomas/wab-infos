@@ -31,6 +31,103 @@
   --card-foreground: #f4f4f5;
 }
 
+/* Thèmes applicatifs WAB-INFOS (sélection utilisateur via data-wab-theme) */
+html[data-wab-theme="navy-command"] {
+  --background: #f4f7fb;
+  --foreground: #0f172a;
+  --primary: #1d3557;
+  --primary-foreground: #ffffff;
+  --muted: #e6edf6;
+  --muted-foreground: #475569;
+  --border: #d5e0ec;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+}
+
+html.dark[data-wab-theme="navy-command"] {
+  --background: #070d19;
+  --foreground: #f1f5f9;
+  --primary: #3b82f6;
+  --primary-foreground: #ffffff;
+  --muted: #162238;
+  --muted-foreground: #94a3b8;
+  --border: #1e293b;
+  --card: #0f172a;
+  --card-foreground: #f1f5f9;
+}
+
+html[data-wab-theme="crimson-carbon"] {
+  --background: #f3f4f6;
+  --foreground: #09090b;
+  --primary: #9e172e;
+  --primary-foreground: #ffffff;
+  --muted: #e5e7eb;
+  --muted-foreground: #52525b;
+  --border: #d1d5db;
+  --card: #ffffff;
+  --card-foreground: #09090b;
+}
+
+html.dark[data-wab-theme="crimson-carbon"] {
+  --background: #030305;
+  --foreground: #fafafa;
+  --primary: #f43f5e;
+  --primary-foreground: #ffffff;
+  --muted: #14141b;
+  --muted-foreground: #a1a1aa;
+  --border: #22222c;
+  --card: #0c0c10;
+  --card-foreground: #fafafa;
+}
+
+html[data-wab-theme="emerald-fintech"] {
+  --background: #f3f8f6;
+  --foreground: #0f1f1c;
+  --primary: #0f766e;
+  --primary-foreground: #ffffff;
+  --muted: #e3efeb;
+  --muted-foreground: #4b655f;
+  --border: #cfe0da;
+  --card: #ffffff;
+  --card-foreground: #0f1f1c;
+}
+
+html.dark[data-wab-theme="emerald-fintech"] {
+  --background: #06110e;
+  --foreground: #ecfdf5;
+  --primary: #10b981;
+  --primary-foreground: #022c22;
+  --muted: #132822;
+  --muted-foreground: #86b3a5;
+  --border: #1c3a32;
+  --card: #0c1b17;
+  --card-foreground: #ecfdf5;
+}
+
+html[data-wab-theme="editorial-paper"] {
+  --background: #f8f5ef;
+  --foreground: #1c1917;
+  --primary: #b91c1c;
+  --primary-foreground: #ffffff;
+  --muted: #efe9de;
+  --muted-foreground: #6b6257;
+  --border: #e2dacd;
+  --card: #fffdf9;
+  --card-foreground: #1c1917;
+}
+
+html.dark[data-wab-theme="editorial-paper"] {
+  --background: #110f0d;
+  --foreground: #f5f5f4;
+  --primary: #ef4444;
+  --primary-foreground: #ffffff;
+  --muted: #26211d;
+  --muted-foreground: #a8a29e;
+  --border: #332d27;
+  --card: #1b1815;
+  --card-foreground: #f5f5f4;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -58,6 +155,48 @@ html.dark body {
   background-image:
     radial-gradient(ellipse 80% 50% at 50% -20%, rgb(230 57 70 / 0.08), transparent),
     radial-gradient(ellipse 60% 40% at 100% 0%, rgb(69 123 157 / 0.06), transparent);
+}
+
+html[data-wab-theme="navy-command"] body {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgb(29 53 87 / 0.07), transparent),
+    radial-gradient(ellipse 60% 40% at 100% 0%, rgb(59 130 246 / 0.05), transparent);
+}
+
+html.dark[data-wab-theme="navy-command"] body {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgb(59 130 246 / 0.12), transparent),
+    radial-gradient(ellipse 60% 40% at 100% 0%, rgb(29 53 87 / 0.14), transparent);
+}
+
+html.dark[data-wab-theme="crimson-carbon"] body {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgb(244 63 94 / 0.1), transparent),
+    radial-gradient(ellipse 60% 40% at 100% 0%, rgb(158 23 46 / 0.08), transparent);
+}
+
+html[data-wab-theme="emerald-fintech"] body {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgb(15 118 110 / 0.07), transparent),
+    radial-gradient(ellipse 60% 40% at 100% 0%, rgb(16 185 129 / 0.04), transparent);
+}
+
+html.dark[data-wab-theme="emerald-fintech"] body {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgb(16 185 129 / 0.11), transparent),
+    radial-gradient(ellipse 60% 40% at 100% 0%, rgb(15 118 110 / 0.09), transparent);
+}
+
+html[data-wab-theme="editorial-paper"] body {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgb(185 28 28 / 0.04), transparent),
+    radial-gradient(ellipse 60% 40% at 100% 0%, rgb(217 119 6 / 0.04), transparent);
+}
+
+html.dark[data-wab-theme="editorial-paper"] body {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgb(239 68 68 / 0.09), transparent),
+    radial-gradient(ellipse 60% 40% at 100% 0%, rgb(180 83 9 / 0.06), transparent);
 }
 
 /* ------------------------------------------------------------------ */

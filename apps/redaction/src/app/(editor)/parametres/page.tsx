@@ -1,8 +1,9 @@
 import { requireEditorialPageUser } from '@/lib/redaction/editorial-access';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
-import { ChevronRight, Mail } from 'lucide-react';
+import { Mail, ChevronRight } from 'lucide-react';
 import { SiteSettingsForm } from '@/components/redaction/site-settings-form';
+import { ThemeSettings } from '@/components/redaction/theme-settings';
 import { getEditorProfile, isRedactionSuperAdmin, requireRedactionUser } from '@/lib/redaction/strapi-editor';
 
 export default async function RedactionSettingsPage() {
@@ -40,6 +41,8 @@ export default async function RedactionSettingsPage() {
           <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground/70" aria-hidden="true" />
         </Link>
       </section>
+
+      <ThemeSettings />
 
       <SiteSettingsForm authorName={author.name} />
     </div>

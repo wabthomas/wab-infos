@@ -47,6 +47,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
         <link rel="icon" href="/favicon.ico" sizes="any" />
         <link rel="apple-touch-icon" href="/logo.png" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('wab-app-theme');var ok={'wab-signature':1,'navy-command':1,'crimson-carbon':1,'emerald-fintech':1,'editorial-paper':1};if(t&&ok[t])document.documentElement.dataset.wabTheme=t;}catch(e){}})();`,
+          }}
+        />
       </head>
       <body className="min-h-full antialiased">
         <ThemeProvider>

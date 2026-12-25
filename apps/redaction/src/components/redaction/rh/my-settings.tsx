@@ -18,10 +18,13 @@ import {
   Loader2,
   MessageCircle,
   MessageSquare,
+  Palette,
   Smartphone,
+  Sparkles,
   UserCheck,
   X,
 } from 'lucide-react';
+import { WhatsAppAppearancePicker, useAppTheme } from '@/components/redaction/app-theme-picker';
 import { ProfilePushSettings } from '@/components/redaction/profile-push-settings';
 import { RhFormModal } from '@/components/redaction/rh/rh-form-modal';
 import { WhatsAppConsentPanel } from '@/components/redaction/rh/whatsapp-consent';
@@ -54,7 +57,7 @@ const PERMISSION_LABEL = {
   unsupported: 'Non disponibles',
 } as const;
 
-type Panel = 'push' | 'whatsapp' | null;
+type Panel = 'push' | 'whatsapp' | 'appearance' | null;
 
 function Group({
   id,
@@ -176,6 +179,7 @@ function PanelFrame({ title, onClose, children }: { title: string; onClose: () =
 
 export function MySettings({ initial }: { initial?: PreferencesData } = {}) {
   const toast = useToast();
+  const { activeDefinition } = useAppTheme();
   const [data, setData] = useState<PreferencesData | null>(initial ?? null);
   const [values, setValues] = useState<Record<string, boolean>>(() =>
     Object.fromEntries((initial?.categories ?? []).map((item) => [item.key, item.enabled])),
@@ -286,6 +290,15 @@ export function MySettings({ initial }: { initial?: PreferencesData } = {}) {
         </li>
       </Group>
 
+      <Group icon={Palette} title="Apparence & Thèmes">
+        <ValueRow
+          icon={Sparkles}
+          label="Thème de l’application"
+          value={`${activeDefinition.name} · 5 thèmes WAB`}
+          onClick={() => setPanel('appearance')}
+        />
+      </Group>
+
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border/60 bg-background/90 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0">
         <button
           type="button"
@@ -307,6 +320,11 @@ export function MySettings({ initial }: { initial?: PreferencesData } = {}) {
         {panel === 'whatsapp' && (
           <PanelFrame title="Notifications WhatsApp" onClose={() => setPanel(null)}>
             <WhatsAppConsentPanel onClose={() => setPanel(null)} />
+          </PanelFrame>
+        )}
+        {panel === 'appearance' && (
+          <PanelFrame title="Apparence & Thèmes" onClose={() => setPanel(null)}>
+            <WhatsAppAppearancePicker compact />
           </PanelFrame>
         )}
       </RhFormModal>

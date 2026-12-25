@@ -12,7 +12,7 @@ export interface AccountItem {
   /** Compteur affiché en pastille rouge, chargé côté client. */
   counter?: 'rh-notifications';
   /** Contrôle intégré à la ligne à la place d’un lien (href ignoré). */
-  control?: 'theme' | 'language';
+  control?: 'theme' | 'app-theme' | 'language';
 }
 export const COVER_PRESETS = ['wab', 'ocean', 'emerald', 'sunset', 'slate'] as const;
 export type CoverPreset = (typeof COVER_PRESETS)[number];
@@ -138,6 +138,7 @@ export function buildAccountSettingsGroups({
         ...when(hasPerson, { href: '/mon-rh/parametres/fuseau-horaire', label: 'Fuseau horaire', text: security?.timezone || 'Africa/Kinshasa', icon: 'clock', tone: 'sky' }),
         ...when(hasPerson, { href: '/mon-rh/parametres/cache', label: 'Purger le cache', text: 'Nettoyer les ressources hors-ligne', icon: 'database', tone: 'orange' }),
         { href: '#apparence', label: 'Apparence', text: 'Clair, sombre ou selon le téléphone', icon: 'palette', tone: 'violet', control: 'theme' },
+        { href: '#theme-app', label: 'Thème de l’application', text: '5 thèmes visuels WAB (style WhatsApp)', icon: 'sparkles', tone: 'rose', control: 'app-theme' },
         { href: '#langue', label: 'Langue', text: 'Français', icon: 'globe', tone: 'slate', control: 'language' },
       ],
     },

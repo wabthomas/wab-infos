@@ -13,6 +13,7 @@ import {
 import { ProfilePhotoCropper } from '@/components/redaction/rh/profile-photo-cropper';
 import { RhProfileSheet } from '@/components/redaction/rh/rh-profile-sheet';
 import { RhFormModal } from '@/components/redaction/rh/rh-form-modal';
+import { WhatsAppAppearancePicker, useAppTheme } from '@/components/redaction/app-theme-picker';
 import { useToast } from '@/components/ui/toast';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { invalidateMyRhPhoto, useMyRhPhoto } from '@/lib/redaction/rh/my-photo-client';
@@ -108,11 +109,15 @@ export type ChatSwitchInfo = {
 function AccountGroupList({
   groups,
   unread,
+  activeThemeName,
   onOpenLanguage,
+  onOpenThemePicker,
 }: {
   groups: AccountGroup[];
   unread: number | null;
+  activeThemeName: string;
   onOpenLanguage: () => void;
+  onOpenThemePicker: () => void;
 }) {
   return (
     <div className="space-y-4">
@@ -136,6 +141,25 @@ function AccountGroupList({
                   <li key={label} id="apparence" className="flex items-center gap-4 border-b border-border/70 px-4 py-3.5 last:border-b-0">
                     {body}
                     <ThemeSegmented />
+                  </li>
+                );
+              }
+              if (control === 'app-theme') {
+                return (
+                  <li key={label} id="theme-app" className="border-b border-border/70 last:border-b-0">
+                    <button
+                      type="button"
+                      onClick={onOpenThemePicker}
+                      className="flex w-full items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-muted/60 active:bg-muted"
+                    >
+                      <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${TONES[tone]}`}><Icon className="h-5 w-5" /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[15px] font-semibold">{label}</span>
+                        <span className="mt-0.5 block truncate text-xs text-muted-foreground">{activeThemeName} · Choisir parmi 5 thèmes</span>
+                      </span>
+                      <span className="h-3 w-3 shrink-0 rounded-full bg-primary ring-2 ring-border" aria-hidden="true" />
+                      <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground/70" />
+                    </button>
                   </li>
                 );
               }
@@ -228,7 +252,9 @@ export function RhAccountPage({
   const [copiedClientId, setCopiedClientId] = useState(false);
   const [cropSource, setCropSource] = useState<string | null>(null);
   const [languageOpen, setLanguageOpen] = useState(false);
+  const [themePickerOpen, setThemePickerOpen] = useState(false);
   const [profileSheetOpen, setProfileSheetOpen] = useState(false);
+  const { activeDefinition } = useAppTheme();
   const photoInputRef = useRef<HTMLInputElement>(null);
 
   const allGroups = [...(settingsGroups ?? []), ...groups];
@@ -504,7 +530,13 @@ export function RhAccountPage({
 
       {hasTabbedLayout && activeTab === 'settings' ? (
         <div role="tabpanel" aria-label="Paramètres" className="space-y-4">
-          <AccountGroupList groups={settingsGroups ?? []} unread={unread} onOpenLanguage={() => setLanguageOpen(true)} />
+          <AccountGroupList
+            groups={settingsGroups ?? []}
+            unread={unread}
+            activeThemeName={activeDefinition.name}
+            onOpenLanguage={() => setLanguageOpen(true)}
+            onOpenThemePicker={() => setThemePickerOpen(true)}
+          />
           <button
             type="button"
             onClick={() => void logout()}
@@ -517,7 +549,13 @@ export function RhAccountPage({
         </div>
       ) : (
         <div role={hasTabbedLayout ? 'tabpanel' : undefined} aria-label={hasTabbedLayout ? 'Outils RH' : undefined} className="space-y-4">
-          <AccountGroupList groups={groups} unread={unread} onOpenLanguage={() => setLanguageOpen(true)} />
+          <AccountGroupList
+            groups={groups}
+            unread={unread}
+            activeThemeName={activeDefinition.name}
+            onOpenLanguage={() => setLanguageOpen(true)}
+            onOpenThemePicker={() => setThemePickerOpen(true)}
+          />
           {!hasTabbedLayout && (
             <button
               type="button"
@@ -531,6 +569,18 @@ export function RhAccountPage({
           )}
         </div>
       )}
+
+      <RhFormModal open={themePickerOpen} onClose={() => setThemePickerOpen(false)}>
+        <div className="flex items-center justify-between border-b border-border px-5 py-4">
+          <h3 className="font-display text-lg font-bold">Apparence &amp; Thèmes</h3>
+          <button type="button" onClick={() => setThemePickerOpen(false)} aria-label="Fermer" className="grid h-10 w-10 place-items-center rounded-full hover:bg-muted">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="min-h-0 overflow-y-auto p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+          <WhatsAppAppearancePicker compact />
+        </div>
+      </RhFormModal>
 
       <RhFormModal open={languageOpen} onClose={() => setLanguageOpen(false)}>
         <div className="flex items-center justify-between border-b border-border px-5 py-4">

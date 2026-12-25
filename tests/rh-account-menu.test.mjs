@@ -119,3 +119,24 @@ test('dashboard mobile, onglets Compte/Outils RH et ancres push', async () => {
   assert.match(profileSheet, /COVER_STYLES/);
   assert.match(profileSheet, /socialLinks/);
 });
+
+test('thèmes applicatifs WAB (au moins 4 thèmes UI tech + sélecteur style WhatsApp sur Paramètres)', async () => {
+  const { APP_THEMES } = await import('../apps/redaction/src/lib/redaction/app-themes.ts');
+  assert.ok(APP_THEMES.length >= 4, `au moins 4 thèmes attendus, reçu ${APP_THEMES.length}`);
+  const read = (path) => readFile(new URL(`../apps/redaction/src/${path}`, import.meta.url), 'utf8');
+  const css = await read('app/globals.css');
+  for (const theme of APP_THEMES) {
+    assert.ok(theme.light.primary && theme.dark.primary && theme.name);
+    if (theme.id !== 'wab-signature') {
+      assert.match(css, new RegExp(`data-wab-theme="${theme.id}"`));
+    }
+  }
+  const picker = await read('components/redaction/app-theme-picker.tsx');
+  assert.match(picker, /WhatsAppAppearancePicker/);
+  const accountPage = await read('components/redaction/rh/rh-account-page.tsx');
+  assert.match(accountPage, /WhatsAppAppearancePicker/);
+  const mySettings = await read('components/redaction/rh/my-settings.tsx');
+  assert.match(mySettings, /WhatsAppAppearancePicker/);
+  const themeSettings = await read('components/redaction/theme-settings.tsx');
+  assert.match(themeSettings, /WhatsAppAppearancePicker/);
+});
