@@ -151,18 +151,10 @@ export function MyRhDashboard({
       <div className={`relative overflow-hidden rounded-b-[2rem] rounded-t-2xl ${RH_GRADIENT_HERO} px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-20 text-white shadow-lg`}>
         <div className="flex items-center justify-between gap-3">
           <Link
-            href="/mon-rh/parametres"
-            aria-label={`Ouvrir les paramètres de ${fullName}`}
+            href="/mon-rh/plus"
+            aria-label={`Ouvrir le compte et les paramètres de ${fullName}`}
             className="flex min-w-0 items-center gap-2.5 text-left transition-opacity hover:opacity-90 active:opacity-80"
           >
-            <div className="min-w-0">
-              <p className="truncate font-display text-[15px] font-bold leading-tight text-white">
-                {fullName}
-              </p>
-              <p className="mt-0.5 truncate font-mono text-[11px] font-medium text-white/80">
-                ID : {clientId}
-              </p>
-            </div>
             {rhPhoto ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -175,6 +167,14 @@ export function MyRhDashboard({
                 {avatarInitials}
               </span>
             )}
+            <div className="min-w-0">
+              <p className="truncate font-display text-[15px] font-bold leading-tight text-white">
+                {fullName}
+              </p>
+              <p className="mt-0.5 truncate font-mono text-[11px] font-medium text-white/80">
+                ID : {clientId}
+              </p>
+            </div>
           </Link>
           <div className="flex shrink-0 items-center gap-1.5 lg:hidden">
             <ThemeToggle tone="inverse" className="h-10 w-10 rounded-full" />

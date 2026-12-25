@@ -2,24 +2,29 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTheme } from 'next-themes';
 import {
-  ArrowDownUp, BadgeCheck, Bell, Check, KeyRound, Monitor, Moon, Palette, ShieldCheck, Smartphone, Sun, BookUser, CalendarDays, Camera, ChevronRight, ClipboardList, FileLock2, FileSpreadsheet,
-  History, Home, Image, LayoutDashboard, LogOut, Mail, MessageCircle, MessageSquare, Newspaper, PenLine, Settings,
-  Sparkles, UserCheck, UserRound, UsersRound, WalletCards, FileText,
+  ArrowDownUp, BadgeCheck, Bell, BookUser, CalendarDays, Camera, Check, ChevronRight, ClipboardList, Clock, Copy,
+  DatabaseZap, FileLock2, FileSpreadsheet, FileText, Globe, History, Home, Image, KeyRound, LayoutDashboard,
+  LockKeyhole, LogOut, Mail, MessageCircle, MessageSquare, Monitor, Moon, Newspaper, Palette, PenLine, ScanFace,
+  Settings, ShieldCheck, Smartphone, Sparkles, Sun, UserCheck, UserRound, UsersRound, WalletCards, X,
 } from 'lucide-react';
+import { ProfilePhotoCropper } from '@/components/redaction/rh/profile-photo-cropper';
+import { RhFormModal } from '@/components/redaction/rh/rh-form-modal';
+import { useToast } from '@/components/ui/toast';
 import { fetchRedaction } from '@/lib/redaction/public-path';
-import { useMyRhPhoto } from '@/lib/redaction/rh/my-photo-client';
-import type { AccountGroup, AccountIcon, AccountTone } from '@/lib/redaction/rh/account-menu';
+import { invalidateMyRhPhoto, useMyRhPhoto } from '@/lib/redaction/rh/my-photo-client';
+import type { AccountGroup, AccountIcon, AccountTone, RhAccountProfile } from '@/lib/redaction/rh/account-menu';
 
 /** Les icônes sont désignées par clé : un composant serveur ne peut pas transmettre de fonction. */
 const ICONS: Record<AccountIcon, typeof Home> = {
-  arrows: ArrowDownUp, badge: BadgeCheck, bell: Bell, book: BookUser, calendar: CalendarDays, camera: Camera, clipboard: ClipboardList,
-  lock: FileLock2, sheet: FileSpreadsheet, history: History, home: Home, image: Image, dashboard: LayoutDashboard, mail: Mail,
+  arrows: ArrowDownUp, badge: BadgeCheck, bell: Bell, book: BookUser, calendar: CalendarDays, camera: Camera,
+  clipboard: ClipboardList, clock: Clock, database: DatabaseZap, lock: FileLock2, lockKey: LockKeyhole,
+  sheet: FileSpreadsheet, history: History, home: Home, image: Image, dashboard: LayoutDashboard, mail: Mail,
   chat: MessageCircle, message: MessageSquare, news: Newspaper, pen: PenLine, settings: Settings, sparkles: Sparkles,
-  check: UserCheck, user: UserRound, users: UsersRound, wallet: WalletCards, phone: Smartphone, palette: Palette, key: KeyRound,
-  document: FileText,
+  check: UserCheck, user: UserRound, users: UsersRound, wallet: WalletCards, phone: Smartphone, palette: Palette,
+  key: KeyRound, document: FileText, shield: ShieldCheck, scanFace: ScanFace, globe: Globe,
 };
 
 /** Pastilles pastel, comme les écrans « Mon compte » des applications mobiles. */
@@ -34,7 +39,6 @@ const TONES: Record<AccountTone, string> = {
   teal: 'bg-teal-500/10 text-teal-700 dark:text-teal-300',
   sky: 'bg-sky-500/10 text-sky-700 dark:text-sky-300',
 };
-
 
 const THEMES = [
   { value: 'light', label: 'Clair', icon: Sun },
@@ -54,9 +58,17 @@ function ThemeSegmented() {
       {THEMES.map(({ value, label, icon: Icon }) => {
         const active = (theme ?? 'system') === value;
         return (
-          <button key={value} type="button" role="radio" aria-checked={active} title={label} onClick={() => setTheme(value)}
-            className={`inline-flex h-7 min-w-8 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-semibold transition-colors ${active ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
-            <Icon className="h-4 w-4" aria-hidden="true" /><span className="sr-only sm:not-sr-only">{label}</span>
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            title={label}
+            onClick={() => setTheme(value)}
+            className={`inline-flex h-7 min-w-8 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-semibold transition-colors ${active ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+          >
+            <Icon className="h-4 w-4" aria-hidden="true" />
+            <span className="sr-only sm:not-sr-only">{label}</span>
           </button>
         );
       })}
@@ -92,7 +104,94 @@ export type ChatSwitchInfo = {
   targets: Array<{ id: string; firstName: string; lastName: string; roleLabel: string }>;
 };
 
-export function RhAccountPage({ name, email, badge, profileHref, photoEnabled, photoUrl, notificationCount, groups, chatSwitch }: {
+function AccountGroupList({
+  groups,
+  unread,
+  onOpenLanguage,
+}: {
+  groups: AccountGroup[];
+  unread: number | null;
+  onOpenLanguage: () => void;
+}) {
+  return (
+    <div className="space-y-4">
+      {groups.filter((group) => group.items.length > 0).map((group) => (
+        <section key={group.title} aria-label={group.title}>
+          <h2 className="mb-2 px-2 text-[13px] font-bold text-muted-foreground">{group.title}</h2>
+          <ul className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
+            {group.items.map(({ href, label, text, icon, tone, counter, control }) => {
+              const Icon = ICONS[icon];
+              const body = (
+                <>
+                  <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${TONES[tone]}`}><Icon className="h-5 w-5" /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-semibold">{label}</span>
+                    {text && <span className="mt-0.5 block truncate text-xs text-muted-foreground">{text}</span>}
+                  </span>
+                </>
+              );
+              if (control === 'theme') {
+                return (
+                  <li key={label} id="apparence" className="flex items-center gap-4 border-b border-border/70 px-4 py-3.5 last:border-b-0">
+                    {body}
+                    <ThemeSegmented />
+                  </li>
+                );
+              }
+              if (control === 'language') {
+                return (
+                  <li key={label} id="langue" className="border-b border-border/70 last:border-b-0">
+                    <button
+                      type="button"
+                      onClick={onOpenLanguage}
+                      className="flex w-full items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-muted/60 active:bg-muted"
+                    >
+                      {body}
+                      <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground/70" />
+                    </button>
+                  </li>
+                );
+              }
+              const count = counter === 'rh-notifications' && unread ? unread : 0;
+              return (
+                <li key={href} className="border-b border-border/70 last:border-b-0">
+                  <Link
+                    href={href}
+                    aria-label={count ? `${label}, ${count > 99 ? 'plus de 99' : count} non lue${count > 1 ? 's' : ''}` : undefined}
+                    className="flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-muted/60 active:bg-muted"
+                  >
+                    {body}
+                    {count > 0 && (
+                      <span aria-hidden="true" className="grid h-6 min-w-6 shrink-0 place-items-center rounded-full bg-red-600 px-1.5 text-[11px] font-bold tabular-nums text-white">
+                        {count > 99 ? '99+' : count}
+                      </span>
+                    )}
+                    <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground/70" />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+export function RhAccountPage({
+  name,
+  email,
+  badge,
+  profileHref,
+  photoEnabled,
+  photoUrl,
+  profile,
+  notificationCount,
+  groups,
+  settingsGroups,
+  defaultTab = 'settings',
+  chatSwitch,
+}: {
   name: string;
   email: string;
   badge: string;
@@ -101,19 +200,34 @@ export function RhAccountPage({ name, email, badge, profileHref, photoEnabled, p
   photoEnabled: boolean;
   /** Photo déjà connue (sinon chargée depuis la fiche RH). */
   photoUrl?: string;
+  /** Profil complet avec ID client copiable, année d’adhésion et photo recadrable. */
+  profile?: RhAccountProfile;
   /** Nombre de non-lus déjà connu (sinon chargé côté client). */
   notificationCount?: number;
+  /** Groupes de l’onglet Outils RH. */
   groups: AccountGroup[];
+  /** Sections organisées de l’onglet Paramètres (affiché par défaut). */
+  settingsGroups?: AccountGroup[];
+  defaultTab?: 'settings' | 'tools';
   chatSwitch?: ChatSwitchInfo;
 }) {
   const router = useRouter();
-  const loadedPhoto = useMyRhPhoto(photoEnabled && !photoUrl);
+  const toast = useToast();
+  const loadedPhoto = useMyRhPhoto((photoEnabled || Boolean(profile?.hasPhoto)) && !photoUrl);
   const photo = photoUrl || loadedPhoto;
+  const hasTabbedLayout = Boolean(settingsGroups && settingsGroups.length > 0);
+  const [activeTab, setActiveTab] = useState<'settings' | 'tools'>(hasTabbedLayout ? defaultTab : 'tools');
   const [loggingOut, setLoggingOut] = useState(false);
   const [actingAs, setActingAs] = useState<string | null>(chatSwitch?.actingAs ?? null);
   const [switchingChat, setSwitchingChat] = useState(false);
   const [switchError, setSwitchError] = useState('');
-  const needsCount = notificationCount === undefined && groups.some((group) => group.items.some((item) => item.counter === 'rh-notifications'));
+  const [copiedClientId, setCopiedClientId] = useState(false);
+  const [cropSource, setCropSource] = useState<string | null>(null);
+  const [languageOpen, setLanguageOpen] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+
+  const allGroups = [...(settingsGroups ?? []), ...groups];
+  const needsCount = notificationCount === undefined && allGroups.some((group) => group.items.some((item) => item.counter === 'rh-notifications'));
   const loadedCount = useRhUnreadCount(needsCount);
   const unread = notificationCount ?? loadedCount;
 
@@ -144,27 +258,119 @@ export function RhAccountPage({ name, email, badge, profileHref, photoEnabled, p
     finally { router.replace('/login'); router.refresh(); }
   }
 
-  const header = <>
-    <span className="relative shrink-0">
-      {photo
-        // eslint-disable-next-line @next/next/no-img-element
-        ? <img src={photo} alt="" className="h-16 w-16 rounded-full object-cover ring-2 ring-background sm:h-20 sm:w-20" />
-        : <span className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary/70 text-lg font-bold text-primary-foreground sm:h-20 sm:w-20">{initials(name)}</span>}
-      {profileHref && <span className="absolute -bottom-0.5 -right-0.5 grid h-7 w-7 place-items-center rounded-full bg-primary text-primary-foreground ring-2 ring-card"><PenLine className="h-3.5 w-3.5" /></span>}
-    </span>
-    <span className="min-w-0 flex-1">
-      <span className="block truncate font-display text-lg font-bold sm:text-xl">{name}</span>
-      {email && <span className="mt-0.5 block truncate text-sm text-muted-foreground">{email}</span>}
-      <span className="mt-2 inline-flex rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{badge}</span>
-    </span>
-    {profileHref && <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />}
-  </>;
+  function onPhotoFileSelected(file: File | undefined) {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5_000_000) {
+      toast.error('Fichier invalide', 'Choisissez une image JPG, PNG ou WebP (5 Mo max).');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') setCropSource(reader.result);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function copyClientId(id: string) {
+    void navigator.clipboard.writeText(id);
+    setCopiedClientId(true);
+    toast.success('ID client copié', id);
+    window.setTimeout(() => setCopiedClientId(false), 1800);
+  }
+
+  const displayName = profile?.fullName ?? name;
+  const displayEmail = profile?.email ?? email;
+  const displayBadge = profile?.accountType ?? badge;
+  const canEditPhoto = profile ? profile.canEditPhoto : photoEnabled;
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      {profileHref
-        ? <Link href={profileHref} className="flex items-center gap-4 rounded-3xl border border-border bg-card p-5 shadow-sm transition-colors hover:border-primary/30">{header}</Link>
-        : <div className="flex items-center gap-4 rounded-3xl border border-border bg-card p-5 shadow-sm">{header}</div>}
+      <section
+        aria-label="Profil du compte"
+        className="overflow-hidden rounded-3xl border border-border bg-card p-5 shadow-sm"
+      >
+        <div className="flex items-center gap-4">
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="sr-only"
+            onChange={(event) => {
+              onPhotoFileSelected(event.target.files?.[0]);
+              event.target.value = '';
+            }}
+          />
+          <button
+            type="button"
+            disabled={!canEditPhoto}
+            onClick={() => photoInputRef.current?.click()}
+            aria-label={canEditPhoto ? 'Choisir et recadrer la photo de profil' : displayName}
+            className="group relative shrink-0 rounded-full focus:outline-none focus:ring-2 focus:ring-primary disabled:cursor-default"
+          >
+            {photo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={photo}
+                alt=""
+                className="h-20 w-20 rounded-full object-cover ring-2 ring-border transition group-hover:opacity-90"
+              />
+            ) : (
+              <span className="flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary/70 text-xl font-bold text-primary-foreground ring-2 ring-border">
+                {initials(displayName)}
+              </span>
+            )}
+            {canEditPhoto && (
+              <span className="absolute bottom-0 right-0 grid h-7 w-7 place-items-center rounded-full bg-primary text-primary-foreground shadow ring-2 ring-card">
+                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+            )}
+          </button>
+
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="truncate font-display text-lg font-bold text-foreground">
+                {displayName}
+              </h2>
+              <span className="inline-flex rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+                {displayBadge}
+              </span>
+            </div>
+
+            {profile?.clientId && (
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <span className="font-mono font-semibold text-foreground">
+                  ID : {profile.clientId}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => copyClientId(profile.clientId)}
+                  aria-label="Copier l’ID client"
+                  className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/40 px-2 py-0.5 text-[11px] font-semibold text-foreground transition hover:bg-muted"
+                >
+                  {copiedClientId ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+                  {copiedClientId ? 'Copié' : 'Copier'}
+                </button>
+              </div>
+            )}
+
+            <p className="truncate text-xs text-muted-foreground">
+              {profile?.memberSinceYear ? `Membre depuis ${profile.memberSinceYear}` : ''}
+              {profile?.memberSinceYear && displayEmail ? ' · ' : ''}
+              {displayEmail}
+            </p>
+          </div>
+
+          {profileHref && (
+            <Link
+              href={profileHref}
+              aria-label="Ouvrir ma fiche"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-border text-muted-foreground transition hover:bg-muted hover:text-foreground"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </Link>
+          )}
+        </div>
+      </section>
 
       {chatSwitch && chatSwitch.targets.length > 0 && (
         <section aria-label="Bascule Chat RH (SuperAdmin)">
@@ -212,43 +418,90 @@ export function RhAccountPage({ name, email, badge, profileHref, photoEnabled, p
         </section>
       )}
 
-      {groups.filter((group) => group.items.length > 0).map((group) => (
-        <section key={group.title} aria-label={group.title}>
-          <h2 className="mb-2 px-2 text-[13px] font-bold text-muted-foreground">{group.title}</h2>
-          <ul className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
-            {group.items.map(({ href, label, text, icon, tone, counter, control }) => {
-              const Icon = ICONS[icon];
-              const body = <>
-                <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${TONES[tone]}`}><Icon className="h-5 w-5" /></span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-semibold">{label}</span>
-                  {text && <span className="mt-0.5 block truncate text-xs text-muted-foreground">{text}</span>}
-                </span>
-              </>;
-              if (control === 'theme') {
-                return <li key={label} id="apparence" className="flex items-center gap-4 border-b border-border/70 px-4 py-3.5 last:border-b-0">{body}<ThemeSegmented /></li>;
-              }
-              const count = counter === 'rh-notifications' && unread ? unread : 0;
-              return (
-                <li key={href} className="border-b border-border/70 last:border-b-0">
-                  <Link href={href} aria-label={count ? `${label}, ${count > 99 ? 'plus de 99' : count} non lue${count > 1 ? 's' : ''}` : undefined}
-                    className="flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-muted/60 active:bg-muted">
-                    {body}
-                    {count > 0 && <span aria-hidden="true" className="grid h-6 min-w-6 shrink-0 place-items-center rounded-full bg-red-600 px-1.5 text-[11px] font-bold tabular-nums text-white">{count > 99 ? '99+' : count}</span>}
-                    <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground/70" />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
+      {hasTabbedLayout && (
+        <div role="tablist" aria-label="Paramètres et outils RH" className="grid grid-cols-2 gap-1.5 rounded-2xl border border-border bg-muted/60 p-1 shadow-sm">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'settings'}
+            onClick={() => setActiveTab('settings')}
+            className={`rounded-xl px-4 py-2.5 text-sm font-bold transition-all ${activeTab === 'settings' ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+          >
+            Paramètres
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'tools'}
+            onClick={() => setActiveTab('tools')}
+            className={`rounded-xl px-4 py-2.5 text-sm font-bold transition-all ${activeTab === 'tools' ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+          >
+            Outils RH
+          </button>
+        </div>
+      )}
 
-      <button type="button" onClick={() => void logout()} disabled={loggingOut}
-        className="flex w-full items-center gap-4 rounded-3xl border border-border bg-card px-4 py-3.5 text-left shadow-sm transition-colors hover:bg-red-600/5 disabled:opacity-60">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-red-500/10 text-red-600 dark:text-red-400"><LogOut className="h-5 w-5" /></span>
-        <span className="flex-1 text-[15px] font-semibold text-red-600 dark:text-red-400">{loggingOut ? 'Déconnexion…' : 'Se déconnecter'}</span>
-      </button>
+      {hasTabbedLayout && activeTab === 'settings' ? (
+        <div role="tabpanel" aria-label="Paramètres" className="space-y-4">
+          <AccountGroupList groups={settingsGroups ?? []} unread={unread} onOpenLanguage={() => setLanguageOpen(true)} />
+          <button
+            type="button"
+            onClick={() => void logout()}
+            disabled={loggingOut}
+            className="flex w-full items-center gap-4 rounded-3xl border border-border bg-card px-4 py-3.5 text-left shadow-sm transition-colors hover:bg-red-600/5 disabled:opacity-60"
+          >
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-red-500/10 text-red-600 dark:text-red-400"><LogOut className="h-5 w-5" /></span>
+            <span className="flex-1 text-[15px] font-semibold text-red-600 dark:text-red-400">{loggingOut ? 'Déconnexion…' : 'Se déconnecter'}</span>
+          </button>
+        </div>
+      ) : (
+        <div role={hasTabbedLayout ? 'tabpanel' : undefined} aria-label={hasTabbedLayout ? 'Outils RH' : undefined} className="space-y-4">
+          <AccountGroupList groups={groups} unread={unread} onOpenLanguage={() => setLanguageOpen(true)} />
+          {!hasTabbedLayout && (
+            <button
+              type="button"
+              onClick={() => void logout()}
+              disabled={loggingOut}
+              className="flex w-full items-center gap-4 rounded-3xl border border-border bg-card px-4 py-3.5 text-left shadow-sm transition-colors hover:bg-red-600/5 disabled:opacity-60"
+            >
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-red-500/10 text-red-600 dark:text-red-400"><LogOut className="h-5 w-5" /></span>
+              <span className="flex-1 text-[15px] font-semibold text-red-600 dark:text-red-400">{loggingOut ? 'Déconnexion…' : 'Se déconnecter'}</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      <RhFormModal open={languageOpen} onClose={() => setLanguageOpen(false)}>
+        <div className="flex items-center justify-between border-b border-border px-5 py-4">
+          <h3 className="font-display text-lg font-bold">Langue</h3>
+          <button type="button" onClick={() => setLanguageOpen(false)} aria-label="Fermer" className="grid h-10 w-10 place-items-center rounded-full hover:bg-muted">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+          <button
+            type="button"
+            onClick={() => setLanguageOpen(false)}
+            className="flex min-h-14 w-full items-center justify-between rounded-2xl border border-border px-4 text-left text-[15px] font-semibold text-primary"
+          >
+            <span>Français</span>
+            <Check className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <p className="mt-3 text-xs text-muted-foreground">Le français est la seule langue disponible pour le moment.</p>
+        </div>
+      </RhFormModal>
+
+      {cropSource && (
+        <ProfilePhotoCropper
+          initialSrc={cropSource}
+          onClose={() => setCropSource(null)}
+          onUploaded={(photoDataUrl) => {
+            invalidateMyRhPhoto(photoDataUrl);
+            setCropSource(null);
+            toast.success('Photo de profil mise à jour');
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -72,13 +72,13 @@ const DYNAMIC: Array<{ pattern: RegExp; screen: RhScreen; parent: string }> = [
 /** Parents explicites (sinon : accueil de l’espace). */
 const PARENTS: Record<string, string> = {
   '/mon-rh/parametres': '/mon-rh/plus',
-  '/mon-rh/parametres/fuseau-horaire': '/mon-rh/parametres',
-  '/mon-rh/parametres/cache': '/mon-rh/parametres',
-  '/mon-rh/parametres/pin': '/mon-rh/parametres',
-  '/mon-rh/parametres/mot-de-passe': '/mon-rh/parametres',
-  '/mon-rh/parametres/2fa': '/mon-rh/parametres',
-  '/mon-rh/parametres/passkeys': '/mon-rh/parametres',
-  '/mon-rh/parametres/biometrie': '/mon-rh/parametres',
+  '/mon-rh/parametres/fuseau-horaire': '/mon-rh/plus',
+  '/mon-rh/parametres/cache': '/mon-rh/plus',
+  '/mon-rh/parametres/pin': '/mon-rh/plus',
+  '/mon-rh/parametres/mot-de-passe': '/mon-rh/plus',
+  '/mon-rh/parametres/2fa': '/mon-rh/plus',
+  '/mon-rh/parametres/passkeys': '/mon-rh/plus',
+  '/mon-rh/parametres/biometrie': '/mon-rh/plus',
 };
 
 /** Destinations de la barre basse : elles gardent la barre en plus de la flèche (décision n° 6). */

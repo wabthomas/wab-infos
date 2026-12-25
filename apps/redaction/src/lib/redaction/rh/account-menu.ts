@@ -2,35 +2,54 @@ import type { RhFeatureKey } from './flags';
 import type { RhCapabilities } from './permissions';
 
 /** Menu de l’onglet « Vous » (espaces RH). Les icônes et teintes sont des clés : rendu côté client. */
-export type AccountIcon = 'arrows' | 'badge' | 'bell' | 'book' | 'calendar' | 'camera' | 'clipboard' | 'lock' | 'sheet' | 'history' | 'home'
-  | 'image' | 'dashboard' | 'mail' | 'chat' | 'message' | 'news' | 'pen' | 'settings' | 'sparkles' | 'check' | 'user' | 'users' | 'wallet'
-  | 'phone' | 'palette' | 'key' | 'document';
+export type AccountIcon =
+  | 'arrows' | 'badge' | 'bell' | 'book' | 'calendar' | 'camera' | 'clipboard' | 'clock' | 'database' | 'lock' | 'lockKey' | 'sheet'
+  | 'history' | 'home' | 'image' | 'dashboard' | 'mail' | 'chat' | 'message' | 'news' | 'pen' | 'settings' | 'sparkles' | 'check'
+  | 'user' | 'users' | 'wallet' | 'phone' | 'palette' | 'key' | 'document' | 'shield' | 'scanFace' | 'globe';
 export type AccountTone = 'blue' | 'violet' | 'green' | 'rose' | 'slate' | 'amber' | 'orange' | 'teal' | 'sky';
 export interface AccountItem {
   href: string; label: string; text?: string; icon: AccountIcon; tone: AccountTone;
   /** Compteur affiché en pastille rouge, chargé côté client. */
   counter?: 'rh-notifications';
   /** Contrôle intégré à la ligne à la place d’un lien (href ignoré). */
-  control?: 'theme';
+  control?: 'theme' | 'language';
 }
+export interface RhAccountProfile {
+  fullName: string;
+  email: string;
+  clientId: string;
+  accountType: string;
+  memberSinceYear: string;
+  hasPhoto: boolean;
+  canEditPhoto: boolean;
+}
+
 export interface AccountGroup { title: string; items: AccountItem[] }
 export type RhFlags = Record<RhFeatureKey, boolean>;
+export interface AccountSecurityMeta {
+  timezone?: string;
+  pinEnabled?: boolean;
+  totpEnabled?: boolean;
+  passkeysCount?: number;
+  biometricFingerprint?: boolean;
+  biometricFaceId?: boolean;
+}
 
 const when = (condition: boolean, item: AccountItem): AccountItem[] => (condition ? [item] : []);
+const whenGroup = (condition: boolean, group: AccountGroup): AccountGroup[] => (condition ? [group] : []);
 
 export const PREFERENCES_GROUP_TITLE = 'Notifications et préférences';
 
 /**
- * Groupe commun aux deux espaces, placé juste sous la carte profil. Sans fiche RH liée, les réglages
+ * Groupe Notifications & Préférences (onglet Paramètres du compte). Sans fiche RH liée, les réglages
  * personnels passent par le profil rédaction (/profil), qui contient aussi le réglage push.
  */
 export function buildPreferencesGroup({ flags, hasPerson }: { flags: RhFlags; hasPerson: boolean }): AccountGroup {
   const settings = hasPerson ? '/mon-rh/parametres' : '/profil';
   return { title: PREFERENCES_GROUP_TITLE, items: [
     ...when(flags.notificationsEnabled && hasPerson, { href: '/mon-rh/notifications', label: 'Notifications', text: 'Alertes RH et messages non lus', icon: 'bell', tone: 'rose', counter: 'rh-notifications' }),
-    { href: `${hasPerson ? '/mon-rh/parametres' : '/profil'}#notifications`, label: 'Notifications push', text: 'Recevoir les alertes sur cet appareil', icon: 'phone', tone: 'sky' },
-    { href: '#apparence', label: 'Apparence', text: 'Clair, sombre ou selon le téléphone', icon: 'palette', tone: 'violet', control: 'theme' },
-    { href: settings, label: 'Préférences du compte', text: 'Mot de passe et sécurité', icon: 'key', tone: 'slate' },
+    { href: `${settings}#notifications`, label: 'Notifications push', text: 'Recevoir les alertes sur cet appareil', icon: 'phone', tone: 'sky' },
+    { href: settings, label: 'Préférences des alertes', text: 'WhatsApp et catégories de notifications', icon: 'settings', tone: 'slate' },
   ] };
 }
 
@@ -42,8 +61,7 @@ export function canOpenRhManagement(capabilities: RhCapabilities | null | undefi
 }
 
 /**
- * Bascule d’espace (révision 4, E), en tête de « Mon compte » : uniquement les espaces autorisés,
- * jamais l’espace courant. Rédaction masquée pour les comptes RH uniquement.
+ * Bascule d’espace (révision 4, E) : uniquement les espaces autorisés, jamais l’espace courant.
  */
 export function buildSpaceGroup({ current, rhOnly, hasPerson, canManage }: { current: 'rh' | 'mon-rh'; rhOnly: boolean; hasPerson: boolean; canManage: boolean }): AccountGroup {
   return { title: SPACE_GROUP_TITLE, items: [
@@ -53,10 +71,55 @@ export function buildSpaceGroup({ current, rhOnly, hasPerson, canManage }: { cur
   ] };
 }
 
-/** Espace RH personnel (/mon-rh/plus). */
-export function buildMyAccountGroups({ flags, rhOnly, hasPerson = true, canManage = false }: { flags: RhFlags; rhOnly: boolean; hasPerson?: boolean; canManage?: boolean }): AccountGroup[] {
+/** Onglet « Paramètres » (affiché par défaut sur /mon-rh/plus et /rh/plus) : sections organisées. */
+export function buildAccountSettingsGroups({
+  current,
+  flags,
+  rhOnly,
+  hasPerson,
+  canManage,
+  security,
+}: {
+  current: 'rh' | 'mon-rh';
+  flags: RhFlags;
+  rhOnly: boolean;
+  hasPerson: boolean;
+  canManage: boolean;
+  security?: AccountSecurityMeta;
+}): AccountGroup[] {
+  const passkeysCount = security?.passkeysCount ?? 0;
+  const biometricText = security
+    ? [security.biometricFingerprint && 'Empreinte', security.biometricFaceId && 'Face ID'].filter(Boolean).join(' · ') || 'Empreinte digitale & Face ID'
+    : 'Empreinte digitale & Face ID';
+
   return [
-    buildSpaceGroup({ current: 'mon-rh', rhOnly, hasPerson, canManage }),
+    buildSpaceGroup({ current, rhOnly, hasPerson, canManage }),
+    ...whenGroup(hasPerson, {
+      title: 'Sécurité et connexion',
+      items: [
+        { href: '/mon-rh/parametres/pin', label: 'Code PIN', text: security?.pinEnabled ? 'Configuré (4–6 chiffres)' : 'Non configuré', icon: 'lockKey', tone: 'amber' },
+        { href: '/mon-rh/parametres/mot-de-passe', label: 'Changer le mot de passe', text: '8 caractères minimum', icon: 'key', tone: 'blue' },
+        { href: '/mon-rh/parametres/2fa', label: 'Double authentification (2FA)', text: security?.totpEnabled ? 'Activée (TOTP)' : 'Non activée', icon: 'shield', tone: 'green' },
+        { href: '/mon-rh/parametres/passkeys', label: 'Passkeys', text: passkeysCount ? `${passkeysCount} clé${passkeysCount > 1 ? 's' : ''} enregistrée${passkeysCount > 1 ? 's' : ''}` : 'Ajouter une clé d’accès', icon: 'phone', tone: 'violet' },
+        { href: '/mon-rh/parametres/biometrie', label: 'Authentification biométrique', text: biometricText, icon: 'scanFace', tone: 'teal' },
+      ],
+    }),
+    buildPreferencesGroup({ flags, hasPerson }),
+    {
+      title: 'Système, affichage et langue',
+      items: [
+        ...when(hasPerson, { href: '/mon-rh/parametres/fuseau-horaire', label: 'Fuseau horaire', text: security?.timezone || 'Africa/Kinshasa', icon: 'clock', tone: 'sky' }),
+        ...when(hasPerson, { href: '/mon-rh/parametres/cache', label: 'Purger le cache', text: 'Nettoyer les ressources hors-ligne', icon: 'database', tone: 'orange' }),
+        { href: '#apparence', label: 'Apparence', text: 'Clair, sombre ou selon le téléphone', icon: 'palette', tone: 'violet', control: 'theme' },
+        { href: '#langue', label: 'Langue', text: 'Français', icon: 'globe', tone: 'slate', control: 'language' },
+      ],
+    },
+  ];
+}
+
+/** Onglet « Outils RH » (espace RH personnel /mon-rh/plus). */
+export function buildMyAccountGroups({ flags, rhOnly, hasPerson = true }: { flags: RhFlags; rhOnly: boolean; hasPerson?: boolean; canManage?: boolean }): AccountGroup[] {
+  return [
     { title: 'Mon profil', items: [
       { href: '/mon-rh/fiche?edit=1', label: 'Photo et informations', text: 'Changer la photo, téléphone, adresse', icon: 'camera', tone: 'blue' },
       { href: '/mon-rh/fiche', label: 'Ma fiche', text: 'Fiche d’identification', icon: 'user', tone: 'violet' },
@@ -64,7 +127,6 @@ export function buildMyAccountGroups({ flags, rhOnly, hasPerson = true, canManag
       ...when(flags.cvEnabled, { href: '/mon-rh/cv', label: 'Mon CV', text: 'CV administratif signé, exports PDF et PNG', icon: 'book', tone: 'sky' }),
       ...when(!rhOnly && hasPerson, { href: '/profil', label: 'Profil rédaction', text: 'Compte auteur, nom et photo d’auteur', icon: 'pen', tone: 'rose' }),
     ] },
-    buildPreferencesGroup({ flags, hasPerson }),
     { title: 'Mon travail', items: [
       { href: '/mon-rh/presence', label: 'Ma présence', text: 'Signer l’arrivée et la sortie', icon: 'check', tone: 'green' },
       { href: '/mon-rh/prestations', label: 'Mes prestations', text: 'Déclarer une journée', icon: 'clipboard', tone: 'blue' },
@@ -86,21 +148,17 @@ export function buildMyAccountGroups({ flags, rhOnly, hasPerson = true, canManag
   ];
 }
 
-/** Gestion RH (/rh/plus) : rubriques filtrées par droits et drapeaux. */
+/** Onglet « Outils RH » (Gestion RH /rh/plus) : rubriques filtrées par droits et drapeaux. */
 export function buildAdminAccountGroups({ flags, capabilities, rhOnly, hasPerson, isSuperAdmin = false }: { flags: RhFlags; capabilities: RhCapabilities; rhOnly: boolean; hasPerson: boolean; isSuperAdmin?: boolean }): AccountGroup[] {
   const hr = capabilities.hrManage && flags.rhEnabled;
   const finance = capabilities.financeRead && flags.financeEnabled;
   const admin = capabilities.accessManage;
 
   return [
-    // « Mon espace RH » et « Retour à la rédaction » sont dans « Changer d’espace » (pas de doublon).
-    buildSpaceGroup({ current: 'rh', rhOnly, hasPerson, canManage: true }),
     { title: 'Mon compte', items: [
-      // Sans fiche RH, /profil est déjà la ligne « Préférences du compte » : pas de doublon.
       ...when(!rhOnly && hasPerson, { href: '/profil', label: 'Profil rédaction', text: 'Nom, e-mail et photo d’auteur', icon: 'pen', tone: 'blue' }),
       ...when(hr && flags.cvEnabled, { href: '/rh/cv', label: 'CV des collaborateurs', text: 'Demandes, validation et suivi des CV', icon: 'book', tone: 'sky' }),
     ] },
-    buildPreferencesGroup({ flags, hasPerson }),
     { title: 'Équipe et suivi', items: [
       ...when(flags.chatEnabled && isSuperAdmin, { href: '/mon-rh/chat?from=rh', label: 'Chat RH', icon: 'chat', tone: 'rose' }),
       { href: '/rh', label: 'Vue d’ensemble', text: 'Indicateurs RH du jour', icon: 'dashboard', tone: 'blue' },
