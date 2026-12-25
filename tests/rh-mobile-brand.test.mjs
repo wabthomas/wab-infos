@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { RH_GRADIENT_BAR, RH_GRADIENT_BUTTON, RH_GRADIENT_HERO, greetingFor, greetingText } from '../apps/redaction/src/lib/redaction/rh/brand.ts';
 import { rhScreenInfo } from '../apps/redaction/src/lib/redaction/rh/rh-screens.ts';
-import { SPACE_GROUP_TITLE, buildAdminAccountGroups, buildMyAccountGroups, buildSpaceGroup, canOpenRhManagement } from '../apps/redaction/src/lib/redaction/rh/account-menu.ts';
+import { SPACE_GROUP_TITLE, buildAccountSettingsGroups, buildAdminAccountGroups, buildMyAccountGroups, buildSpaceGroup, canOpenRhManagement } from '../apps/redaction/src/lib/redaction/rh/account-menu.ts';
 
 const src = (path) => readFile(new URL(`../apps/redaction/src/${path}`, import.meta.url), 'utf8');
 const ON = Object.fromEntries(['rhEnabled', 'financeEnabled', 'withdrawalsEnabled', 'documentsEnabled', 'contractsEnabled', 'disputesEnabled',
@@ -12,17 +12,19 @@ const NONE = { teamRead: false, hrManage: false, financeRead: false, financeMana
 const ADMIN = { teamRead: true, hrManage: true, financeRead: true, financeManage: true, accessManage: true };
 const hrefs = (group) => group.items.map((item) => item.href);
 
-test('A : dégradé de la charte partagé (barre de titre, accueils, chat, bouton flottant)', async () => {
+test('A : topbar et headers RH mobile alignés sur le fond par défaut de l’app (sans bouton thème sur dashboard)', async () => {
   for (const cls of [RH_GRADIENT_BAR, RH_GRADIENT_HERO]) assert.match(cls, /from-\[#c41e3a\] via-\[#9e172e\] to-\[#1d3557\]/);
   assert.match(RH_GRADIENT_BUTTON, /from-\[#c41e3a\] to-\[#1d3557\]/);
   const [header, myHome, adminHome, shell, fab, chat] = await Promise.all([
     src('components/redaction/rh/rh-mobile-header.tsx'), src('components/redaction/rh/my-rh-dashboard.tsx'), src('components/redaction/rh/rh-dashboard.tsx'),
     src('components/redaction/redaction-shell.tsx'), src('components/redaction/rh/rh-chat-fab.tsx'), src('components/redaction/rh/chat.tsx'),
   ]);
-  assert.match(header, /\$\{RH_GRADIENT_BAR\}/);
-  assert.doesNotMatch(header, /bg-primary/);
-  assert.match(myHome, /\$\{RH_GRADIENT_HERO\}/);
-  assert.match(adminHome, /\$\{RH_GRADIENT_HERO\}/);
+  assert.match(header, /bg-background\/95/);
+  assert.match(header, /text-foreground/);
+  assert.match(myHome, /bg-background/);
+  assert.doesNotMatch(myHome, /ThemeToggle/);
+  assert.match(adminHome, /bg-background/);
+  assert.doesNotMatch(adminHome, /ThemeToggle/);
   assert.match(shell, /inChat && `border-transparent \$\{RH_GRADIENT_BAR\} text-white`/);
   assert.match(fab, /\$\{RH_GRADIENT_BUTTON\}/);
   // Plus aucune couleur « messagerie verte » dans le Chat RH ni dans son bouton.
@@ -30,11 +32,11 @@ test('A : dégradé de la charte partagé (barre de titre, accueils, chat, bouto
   assert.match(chat, /from-\[#c41e3a\] via-\[#9e172e\] to-\[#1d3557\] px-2 text-white/);
 });
 
-test('B : « Mon compte » titré, sans flèche, barre visible, retour téléphone vers l’accueil', async () => {
+test('B : « Mon compte » titré, flèche de retour présente sur la topbar, barre visible', async () => {
   for (const [path, parent] of [['/mon-rh/plus', '/mon-rh'], ['/rh/plus', '/rh']]) {
     const info = rhScreenInfo(path);
     assert.equal(info.title, 'Mon compte');
-    assert.equal(info.showBack, false);
+    assert.equal(info.showBack, true);
     assert.equal(info.showBar, true);
     assert.equal(info.parent, parent);
   }
@@ -70,7 +72,7 @@ test('D : accueil Gestion RH aligné sur l’accueil collaborateur', async () =>
     src('components/redaction/redaction-shell.tsx'), src('components/redaction/rh/collaborators.tsx'),
   ]);
   assert.match(home, /<RhGreeting firstName=\{firstName\}/);
-  assert.match(home, /<SharedManagementBell tone="inverse" \/>/);
+  assert.match(home, /<SharedManagementBell \/>/);
   assert.match(home, /aria-label=\{showBalances \? 'Masquer les soldes' : 'Afficher les soldes'\}/);
   assert.match(home, /'Non établi'/);
   assert.match(home, /grid grid-cols-4 gap-2/);
@@ -83,16 +85,17 @@ test('D : accueil Gestion RH aligné sur l’accueil collaborateur', async () =>
   assert.match(team, /sticky top-0 z-10/);
 });
 
-test('E : « Changer d’espace » en tête de « Mon compte », seulement les espaces autorisés', () => {
-  const mine = buildMyAccountGroups({ flags: ON, rhOnly: false, hasPerson: true, canManage: true });
-  assert.equal(mine[0].title, SPACE_GROUP_TITLE);
-  assert.deepEqual(hrefs(mine[0]), ['/', '/rh']);
-  assert.deepEqual(hrefs(buildMyAccountGroups({ flags: ON, rhOnly: false, hasPerson: true })[0]), ['/']);
-  assert.deepEqual(hrefs(buildMyAccountGroups({ flags: ON, rhOnly: true, hasPerson: true })[0]), []);
+test('E : « Changer d’espace » en tête de « Paramètres », seulement les espaces autorisés', () => {
+  const mineSettings = buildAccountSettingsGroups({ current: 'mon-rh', flags: ON, rhOnly: false, hasPerson: true, canManage: true });
+  assert.equal(mineSettings[0].title, SPACE_GROUP_TITLE);
+  assert.deepEqual(hrefs(mineSettings[0]), ['/', '/rh']);
+  assert.deepEqual(hrefs(buildAccountSettingsGroups({ current: 'mon-rh', flags: ON, rhOnly: false, hasPerson: true, canManage: false })[0]), ['/']);
+  assert.deepEqual(hrefs(buildAccountSettingsGroups({ current: 'mon-rh', flags: ON, rhOnly: true, hasPerson: true, canManage: false })[0]), []);
 
-  const admin = buildAdminAccountGroups({ flags: ON, capabilities: ADMIN, rhOnly: false, hasPerson: true });
-  assert.equal(admin[0].title, SPACE_GROUP_TITLE);
-  assert.deepEqual(hrefs(admin[0]), ['/', '/mon-rh']);
+  const adminSettings = buildAccountSettingsGroups({ current: 'rh', flags: ON, rhOnly: false, hasPerson: true, canManage: true });
+  assert.equal(adminSettings[0].title, SPACE_GROUP_TITLE);
+  assert.deepEqual(hrefs(adminSettings[0]), ['/', '/mon-rh']);
+  const admin = [...adminSettings, ...buildAdminAccountGroups({ flags: ON, capabilities: ADMIN, rhOnly: false, hasPerson: true })];
   const all = admin.flatMap(hrefs);
   assert.equal(all.filter((href) => href === '/').length, 1);
   assert.equal(all.filter((href) => href === '/mon-rh').length, 1);

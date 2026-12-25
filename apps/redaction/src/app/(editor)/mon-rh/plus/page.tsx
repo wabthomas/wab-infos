@@ -5,7 +5,7 @@ import { resolveChatIdentity } from '@/lib/redaction/rh/chat-identity';
 import { getRhFlags } from '@/lib/redaction/rh/flags';
 import { getMyCollaborator } from '@/lib/redaction/rh/database';
 import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
-import { buildRhAccountProfile, loadInitialSecuritySummary } from '@/lib/redaction/rh/settings-server';
+import { buildRhAccountProfile, loadInitialSecuritySummary, loadRhProfileDetails } from '@/lib/redaction/rh/settings-server';
 import { isRhOnlyUser } from '@/lib/redaction/editorial-access';
 import { isRedactionSuperAdmin, requireRedactionUser } from '@/lib/redaction/strapi-editor';
 
@@ -25,6 +25,7 @@ export default async function MyRhAccountPage({ searchParams }: { searchParams?:
   const name = person ? `${person.lastName.toLocaleUpperCase('fr')} ${person.firstName}` : user.username;
   const badge = person ? [person.jobTitle, person.team].filter(Boolean).join(' · ') || 'Collaborateur' : 'Collaborateur';
   const profile = buildRhAccountProfile({ user, person, capabilities });
+  const profileDetails = await loadRhProfileDetails({ user, person, capabilities });
 
   const isSuperAdmin = isRedactionSuperAdmin(user);
   const chatIdentity = isSuperAdmin && flags.chatEnabled ? await resolveChatIdentity().catch(() => null) : null;
@@ -58,6 +59,7 @@ export default async function MyRhAccountPage({ searchParams }: { searchParams?:
       profileHref="/mon-rh/fiche"
       photoEnabled={!!person}
       profile={profile}
+      profileDetails={profileDetails}
       groups={groups}
       settingsGroups={settingsGroups}
       defaultTab={params.tab === 'tools' ? 'tools' : 'settings'}

@@ -837,7 +837,7 @@ export function RedactionShell({
         {rhSubHeader && rhScreen && <RhMobileHeader
           title={rhScreen.title}
           onBack={rhScreen.showBack ? () => goBackRh(rhScreen.parent, (href) => router.push(href)) : undefined}
-          actions={inMyRh ? <MyRhTopbarActions tone="inverse" bellOnly /> : <ManagementBell state={managementNotifications} tone="inverse" />}
+          actions={inMyRh ? <MyRhTopbarActions bellOnly /> : <ManagementBell state={managementNotifications} />}
         />}
         <header className={cn('redaction-mobile-header z-40 shrink-0 border-b border-border bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 pt-[max(0.75rem,env(safe-area-inset-top))] lg:hidden', inChat && `border-transparent ${RH_GRADIENT_BAR} text-white`, inChat && chatConversation && 'hidden', inProfile && 'hidden', inMyRhHome && 'hidden', inRhHome && 'hidden', rhSubHeader && 'hidden')}>
             <div className="mx-auto flex max-w-lg items-center justify-between gap-3">

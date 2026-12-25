@@ -5,12 +5,10 @@ import { useEffect, useState } from 'react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import type { RhNotification } from '@/lib/redaction/rh/notifications';
 import { RhQuickActionTile } from './rh-quick-action-tile';
-import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { MyRhTopbarActions } from './my-rh-topbar';
 import { AlertTriangle, ArrowDownUp, Banknote, Bell, CalendarDays, ChevronRight, CircleCheck, ClipboardList, Eye, EyeOff, FileCheck2, FileLock2, FileText, IdCard, MessageSquare, WalletCards } from 'lucide-react';
 import { RhGreeting } from '@/components/redaction/rh/rh-greeting';
 import { StatsBarChart } from './stats-charts';
-import { RH_GRADIENT_HERO } from '@/lib/redaction/rh/brand';
 import { useMyRhPhoto } from '@/lib/redaction/rh/my-photo-client';
 import { formatMinorUnits, type RhCurrency } from '@/lib/redaction/rh/money';
 import type { YoutubePerformance } from '@/lib/redaction/rh/youtube-performance';
@@ -148,7 +146,7 @@ export function MyRhDashboard({
 
   return (
     <div className="space-y-5 rounded-3xl bg-muted/40 p-2 sm:p-4">
-      <div className={`relative overflow-hidden rounded-b-[2rem] rounded-t-2xl ${RH_GRADIENT_HERO} px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-20 text-white shadow-lg`}>
+      <div className="relative overflow-hidden rounded-b-[2rem] rounded-t-2xl border-b border-border/70 bg-background px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-20 text-foreground">
         <div className="flex items-center justify-between gap-3">
           <Link
             href="/mon-rh/plus"
@@ -160,25 +158,24 @@ export function MyRhDashboard({
               <img
                 src={rhPhoto}
                 alt=""
-                className="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-white/40"
+                className="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-border"
               />
             ) : (
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/20 text-xs font-bold text-white ring-2 ring-white/40">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary ring-2 ring-border">
                 {avatarInitials}
               </span>
             )}
             <div className="min-w-0">
-              <p className="truncate font-display text-[15px] font-bold leading-tight text-white">
+              <p className="truncate font-display text-[15px] font-bold leading-tight text-foreground">
                 {fullName}
               </p>
-              <p className="mt-0.5 truncate font-mono text-[11px] font-medium text-white/80">
+              <p className="mt-0.5 truncate font-mono text-[11px] font-medium text-muted-foreground">
                 ID : {clientId}
               </p>
             </div>
           </Link>
           <div className="flex shrink-0 items-center gap-1.5 lg:hidden">
-            <ThemeToggle tone="inverse" className="h-10 w-10 rounded-full" />
-            <MyRhTopbarActions tone="inverse" bellOnly />
+            <MyRhTopbarActions bellOnly />
           </div>
         </div>
       </div>

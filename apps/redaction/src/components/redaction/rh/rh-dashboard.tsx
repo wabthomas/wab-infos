@@ -12,7 +12,6 @@ import {
   Activity, ArrowDownUp, ArrowRight, ArrowUpRight, BarChart3, Calculator, CalendarDays, ChevronRight, ClipboardList, Eye, EyeOff, FileLock2, FileSpreadsheet,
   History, MessageSquare, PieChart as PieChartIcon, Settings, ShieldCheck, TrendingUp, UserCheck, UsersRound, WalletCards,
 } from 'lucide-react';
-import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { RhGreeting } from '@/components/redaction/rh/rh-greeting';
 import { ManagementNotificationsContext, SharedManagementBell } from '@/components/redaction/rh/management-bell';
 import { RhQuickActionTile } from '@/components/redaction/rh/rh-quick-action-tile';
@@ -217,15 +216,14 @@ export function RhDashboard(props: RhDashboardProps) {
     <>
       {/* Vue Mobile / Tablette : conservée à l’identique pour l’ergonomie APK */}
       <div className="space-y-5 rounded-3xl bg-muted/40 p-2 sm:p-4 lg:hidden">
-        <div className={`relative overflow-hidden rounded-b-[2rem] rounded-t-2xl ${RH_GRADIENT_HERO} px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-20 text-white shadow-lg`}>
+        <div className="relative overflow-hidden rounded-b-[2rem] rounded-t-2xl border-b border-border/70 bg-background px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-20 text-foreground">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-white/80">WAB Infos · Gestion RH</p>
-              <p className="mt-1 text-sm font-semibold text-white/90">Tableau de bord de l’équipe</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">WAB Infos · Gestion RH</p>
+              <p className="mt-1 text-sm font-semibold text-foreground">Tableau de bord de l’équipe</p>
             </div>
             <div className="flex items-center gap-1.5">
-              <ThemeToggle tone="inverse" className="h-10 w-10 rounded-full" />
-              <SharedManagementBell tone="inverse" />
+              <SharedManagementBell />
             </div>
           </div>
         </div>

@@ -108,6 +108,14 @@ test('dashboard mobile, onglets Compte/Outils RH et ancres push', async () => {
   assert.match(page, /role="radiogroup" aria-label="Apparence"/);
   assert.match(page, /defaultTab = 'settings'/);
   assert.match(page, /ProfilePhotoCropper/);
+  assert.match(page, /RhProfileSheet/);
+  assert.match(page, /<Settings className="h-4 w-4 shrink-0"/);
+  assert.match(page, /<Briefcase className="h-4 w-4 shrink-0"/);
   assert.match(page, /count > 99 \? '99\+' : count/);
   assert.match(page, /jamais de zéro inventé/);
+
+  const profileSheet = await read('components/redaction/rh/rh-profile-sheet.tsx');
+  assert.match(profileSheet, /photoZoomed/);
+  assert.match(profileSheet, /COVER_STYLES/);
+  assert.match(profileSheet, /socialLinks/);
 });

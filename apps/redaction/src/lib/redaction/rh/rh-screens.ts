@@ -87,8 +87,8 @@ export const RH_BAR_SCREENS: readonly string[] = [
   '/mon-rh', '/mon-rh/presence', '/mon-rh/prestations', '/mon-rh/remunerations', '/mon-rh/plus',
 ];
 
-/** Écrans titrés sans flèche (révision 4, B) : « Mon compte ». Le retour du téléphone reste actif (parent = accueil). */
-export const RH_NO_BACK_SCREENS: readonly string[] = ['/rh/plus', '/mon-rh/plus'];
+/** Écrans titrés : la flèche de retour reste disponible y compris sur « Mon compte ». */
+export const RH_NO_BACK_SCREENS: readonly string[] = [];
 
 /** Écrans avec leur propre bouton d’action fixé en bas : pas de bouton flottant par-dessus. */
 /** Révision 5 : écrans admin avec bouton d’action fixé en bas (« Enregistrer une demande », « Déclarer… »). */

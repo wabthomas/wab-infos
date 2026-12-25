@@ -5,17 +5,18 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useTheme } from 'next-themes';
 import {
-  ArrowDownUp, BadgeCheck, Bell, BookUser, CalendarDays, Camera, Check, ChevronRight, ClipboardList, Clock, Copy,
+  ArrowDownUp, BadgeCheck, Bell, BookUser, Briefcase, CalendarDays, Camera, Check, ChevronRight, ClipboardList, Clock, Copy,
   DatabaseZap, FileLock2, FileSpreadsheet, FileText, Globe, History, Home, Image, KeyRound, LayoutDashboard,
   LockKeyhole, LogOut, Mail, MessageCircle, MessageSquare, Monitor, Moon, Newspaper, Palette, PenLine, ScanFace,
   Settings, ShieldCheck, Smartphone, Sparkles, Sun, UserCheck, UserRound, UsersRound, WalletCards, X,
 } from 'lucide-react';
 import { ProfilePhotoCropper } from '@/components/redaction/rh/profile-photo-cropper';
+import { RhProfileSheet } from '@/components/redaction/rh/rh-profile-sheet';
 import { RhFormModal } from '@/components/redaction/rh/rh-form-modal';
 import { useToast } from '@/components/ui/toast';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { invalidateMyRhPhoto, useMyRhPhoto } from '@/lib/redaction/rh/my-photo-client';
-import type { AccountGroup, AccountIcon, AccountTone, RhAccountProfile } from '@/lib/redaction/rh/account-menu';
+import type { AccountGroup, AccountIcon, AccountTone, RhAccountProfile, RhProfileDetails } from '@/lib/redaction/rh/account-menu';
 
 /** Les icônes sont désignées par clé : un composant serveur ne peut pas transmettre de fonction. */
 const ICONS: Record<AccountIcon, typeof Home> = {
@@ -186,6 +187,7 @@ export function RhAccountPage({
   photoEnabled,
   photoUrl,
   profile,
+  profileDetails,
   notificationCount,
   groups,
   settingsGroups,
@@ -202,6 +204,8 @@ export function RhAccountPage({
   photoUrl?: string;
   /** Profil complet avec ID client copiable, année d’adhésion et photo recadrable. */
   profile?: RhAccountProfile;
+  /** Fiche détaillée style WhatsApp (couverture, infos, username, téléphone, réseaux). */
+  profileDetails?: RhProfileDetails;
   /** Nombre de non-lus déjà connu (sinon chargé côté client). */
   notificationCount?: number;
   /** Groupes de l’onglet Outils RH. */
@@ -224,6 +228,7 @@ export function RhAccountPage({
   const [copiedClientId, setCopiedClientId] = useState(false);
   const [cropSource, setCropSource] = useState<string | null>(null);
   const [languageOpen, setLanguageOpen] = useState(false);
+  const [profileSheetOpen, setProfileSheetOpen] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
 
   const allGroups = [...(settingsGroups ?? []), ...groups];
@@ -282,6 +287,23 @@ export function RhAccountPage({
   const displayEmail = profile?.email ?? email;
   const displayBadge = profile?.accountType ?? badge;
   const canEditPhoto = profile ? profile.canEditPhoto : photoEnabled;
+  const resolvedDetails: RhProfileDetails | null = profileDetails ?? (profile
+    ? {
+        ...profile,
+        username: displayEmail ? displayEmail.split('@')[0] : 'collaborateur',
+        bioInfo: displayBadge,
+        phone: '',
+        workEmail: '',
+        jobTitle: '',
+        team: '',
+        location: '',
+        languages: '',
+        specialty: '',
+        coverPreset: 'wab',
+        coverDataUrl: null,
+        socialLinks: { whatsapp: '', linkedin: '', twitter: '', facebook: '', instagram: '', website: '' },
+      }
+    : null);
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
@@ -300,33 +322,58 @@ export function RhAccountPage({
               event.target.value = '';
             }}
           />
-          <button
-            type="button"
-            disabled={!canEditPhoto}
-            onClick={() => photoInputRef.current?.click()}
-            aria-label={canEditPhoto ? 'Choisir et recadrer la photo de profil' : displayName}
-            className="group relative shrink-0 rounded-full focus:outline-none focus:ring-2 focus:ring-primary disabled:cursor-default"
-          >
-            {photo ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={photo}
-                alt=""
-                className="h-20 w-20 rounded-full object-cover ring-2 ring-border transition group-hover:opacity-90"
-              />
-            ) : (
-              <span className="flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary/70 text-xl font-bold text-primary-foreground ring-2 ring-border">
-                {initials(displayName)}
-              </span>
-            )}
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (resolvedDetails) setProfileSheetOpen(true);
+                else if (canEditPhoto) photoInputRef.current?.click();
+              }}
+              aria-label={`Ouvrir le profil de ${displayName}`}
+              className="group relative block rounded-full focus:outline-none focus:ring-2 focus:ring-primary"
+            >
+              {photo ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={photo}
+                  alt=""
+                  className="h-20 w-20 rounded-full object-cover ring-2 ring-border transition-transform duration-300 group-hover:scale-105 group-active:scale-95"
+                />
+              ) : (
+                <span className="flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary/70 text-xl font-bold text-primary-foreground ring-2 ring-border transition-transform duration-300 group-hover:scale-105">
+                  {initials(displayName)}
+                </span>
+              )}
+            </button>
             {canEditPhoto && (
-              <span className="absolute bottom-0 right-0 grid h-7 w-7 place-items-center rounded-full bg-primary text-primary-foreground shadow ring-2 ring-card">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  photoInputRef.current?.click();
+                }}
+                aria-label="Choisir et recadrer la photo de profil"
+                className="absolute bottom-0 right-0 grid h-7 w-7 place-items-center rounded-full bg-primary text-primary-foreground shadow ring-2 ring-card transition hover:bg-primary/90"
+              >
                 <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
+              </button>
             )}
-          </button>
+          </div>
 
-          <div className="min-w-0 flex-1 space-y-1.5">
+          <div
+            role={resolvedDetails ? 'button' : undefined}
+            tabIndex={resolvedDetails ? 0 : undefined}
+            onClick={() => {
+              if (resolvedDetails) setProfileSheetOpen(true);
+            }}
+            onKeyDown={(e) => {
+              if (resolvedDetails && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                setProfileSheetOpen(true);
+              }
+            }}
+            className={`min-w-0 flex-1 space-y-1.5 ${resolvedDetails ? 'cursor-pointer rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-primary/40' : ''}`}
+          >
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="truncate font-display text-lg font-bold text-foreground">
                 {displayName}
@@ -343,7 +390,10 @@ export function RhAccountPage({
                 </span>
                 <button
                   type="button"
-                  onClick={() => copyClientId(profile.clientId)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    copyClientId(profile.clientId);
+                  }}
                   aria-label="Copier l’ID client"
                   className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/40 px-2 py-0.5 text-[11px] font-semibold text-foreground transition hover:bg-muted"
                 >
@@ -360,7 +410,16 @@ export function RhAccountPage({
             </p>
           </div>
 
-          {profileHref && (
+          {resolvedDetails ? (
+            <button
+              type="button"
+              onClick={() => setProfileSheetOpen(true)}
+              aria-label="Voir le profil complet"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-border text-muted-foreground transition hover:bg-muted hover:text-foreground"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          ) : profileHref ? (
             <Link
               href={profileHref}
               aria-label="Ouvrir ma fiche"
@@ -368,7 +427,7 @@ export function RhAccountPage({
             >
               <ChevronRight className="h-4 w-4" />
             </Link>
-          )}
+          ) : null}
         </div>
       </section>
 
@@ -425,18 +484,20 @@ export function RhAccountPage({
             role="tab"
             aria-selected={activeTab === 'settings'}
             onClick={() => setActiveTab('settings')}
-            className={`rounded-xl px-4 py-2.5 text-sm font-bold transition-all ${activeTab === 'settings' ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+            className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition-all ${activeTab === 'settings' ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
           >
-            Paramètres
+            <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Paramètres</span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'tools'}
             onClick={() => setActiveTab('tools')}
-            className={`rounded-xl px-4 py-2.5 text-sm font-bold transition-all ${activeTab === 'tools' ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+            className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition-all ${activeTab === 'tools' ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
           >
-            Outils RH
+            <Briefcase className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Outils RH</span>
           </button>
         </div>
       )}
@@ -490,6 +551,18 @@ export function RhAccountPage({
           <p className="mt-3 text-xs text-muted-foreground">Le français est la seule langue disponible pour le moment.</p>
         </div>
       </RhFormModal>
+
+      {resolvedDetails && (
+        <RhProfileSheet
+          open={profileSheetOpen}
+          onClose={() => setProfileSheetOpen(false)}
+          details={resolvedDetails}
+          photo={photo}
+          profileHref={profileHref}
+          canEditPhoto={canEditPhoto}
+          onRequestPhotoCrop={() => photoInputRef.current?.click()}
+        />
+      )}
 
       {cropSource && (
         <ProfilePhotoCropper

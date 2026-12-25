@@ -14,6 +14,18 @@ export interface AccountItem {
   /** Contrôle intégré à la ligne à la place d’un lien (href ignoré). */
   control?: 'theme' | 'language';
 }
+export const COVER_PRESETS = ['wab', 'ocean', 'emerald', 'sunset', 'slate'] as const;
+export type CoverPreset = (typeof COVER_PRESETS)[number];
+
+export interface ProfileSocialLinks {
+  whatsapp: string;
+  linkedin: string;
+  twitter: string;
+  facebook: string;
+  instagram: string;
+  website: string;
+}
+
 export interface RhAccountProfile {
   fullName: string;
   email: string;
@@ -22,6 +34,21 @@ export interface RhAccountProfile {
   memberSinceYear: string;
   hasPhoto: boolean;
   canEditPhoto: boolean;
+}
+
+export interface RhProfileDetails extends RhAccountProfile {
+  username: string;
+  bioInfo: string;
+  phone: string;
+  workEmail: string;
+  jobTitle: string;
+  team: string;
+  location: string;
+  languages: string;
+  specialty: string;
+  coverPreset: CoverPreset;
+  coverDataUrl: string | null;
+  socialLinks: ProfileSocialLinks;
 }
 
 export interface AccountGroup { title: string; items: AccountItem[] }

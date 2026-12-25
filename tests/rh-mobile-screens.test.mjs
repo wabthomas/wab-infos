@@ -77,7 +77,7 @@ test('A / A bis : en-tête par écran et même retour pour la flèche et le tél
     src('lib/redaction/rh/back-navigation.ts'), src('components/redaction/rh/rh-form-modal.tsx'), src('components/redaction/rh/rh-section-shell.tsx'),
   ]);
   assert.match(header, /aria-label="Retour"/);
-  assert.match(header, /RH_GRADIENT_BAR/);
+  assert.match(header, /bg-background\/95/);
   assert.match(header, /text-center font-display/);
   assert.match(shell, /onBack=\{rhScreen\.showBack \? \(\) => goBackRh\(rhScreen\.parent/);
   assert.match(shell, /seedParentHistory\(/);
@@ -132,17 +132,17 @@ test('C : filtre d’envoi (push + e-mail) sans toucher à « Mes notifications 
   assert.match(route, /export async function PUT[\s\S]*validOrigin/);
 });
 
-test('B : page Préférences au style de la capture', async () => {
+test('B : page Préférences (notifications) et sécurité déplacée sur Mon compte', async () => {
   const page = await src('components/redaction/rh/my-settings.tsx');
-  for (const title of ['"Notifications"', '"Sécurité"', '"Apparence"', '"Langue"']) assert.match(page, new RegExp(`title=${title}`));
-  assert.match(page, /role="switch" aria-checked=\{checked\}/);
+  assert.match(page, /title="Notifications"/);
+  assert.match(page, /role="switch"\s+aria-checked=\{checked\}/);
   assert.match(page, /border-l-4 border-l-primary/);
   assert.match(page, /'Enregistrer'/);
   assert.match(page, /disabled=\{!dirty \|\| saving\}/);
   assert.match(page, /useUnsavedChangesGuard\(dirty\)/);
-  assert.match(page, /const LANGUAGES = \[\{ value: 'fr', label: 'Français' \}\] as const;/);
-  assert.match(page, /\{biometric && <>/);
-  assert.match(page, /Changer le mot de passe/);
+
+  const accountMenu = await src('lib/redaction/rh/account-menu.ts');
+  assert.match(accountMenu, /Changer le mot de passe/);
   for (const href of [
     '/mon-rh/parametres/fuseau-horaire',
     '/mon-rh/parametres/cache',
@@ -152,12 +152,12 @@ test('B : page Préférences au style de la capture', async () => {
     '/mon-rh/parametres/passkeys',
     '/mon-rh/parametres/biometrie',
   ]) {
-    assert.match(page, new RegExp(href));
+    assert.match(accountMenu, new RegExp(href));
   }
   const myDash = await src('components/redaction/rh/my-rh-dashboard.tsx');
   assert.doesNotMatch(myDash, /WAB Infos · Mon RH/);
   assert.doesNotMatch(myDash, /Tableau de bord personnel/);
-  assert.match(myDash, /href="\/mon-rh\/parametres"/);
+  assert.match(myDash, /href="\/mon-rh\/plus"/);
   assert.match(myDash, /bellOnly/);
 });
 
