@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+import { BarChart3, PieChart as PieChartIcon, TrendingUp, WalletCards } from 'lucide-react';
 import {
   Area,
   AreaChart,
@@ -17,6 +19,7 @@ import {
 import type {
   DashboardDailyMetric,
   DashboardMonthlyFinance,
+  MyDashboardAnalytics,
 } from '@/lib/redaction/rh/dashboard-stats';
 
 export interface StatsBarDatum {
@@ -181,6 +184,8 @@ export function DashboardActivityChart({
             stroke="#1d3557"
             strokeWidth={2}
             fill="url(#rhGradPointages)"
+            isAnimationActive
+            animationDuration={650}
             activeDot={{ r: 4 }}
           />
           <Area
@@ -190,6 +195,8 @@ export function DashboardActivityChart({
             stroke="#c41e3a"
             strokeWidth={2}
             fill="url(#rhGradDeclarations)"
+            isAnimationActive
+            animationDuration={750}
             activeDot={{ r: 4 }}
           />
           <Area
@@ -199,6 +206,8 @@ export function DashboardActivityChart({
             stroke="#0e7490"
             strokeWidth={2}
             fill="url(#rhGradReleves)"
+            isAnimationActive
+            animationDuration={850}
             activeDot={{ r: 4 }}
           />
         </AreaChart>
@@ -241,6 +250,8 @@ export function DashboardDonutChart({
               outerRadius={64}
               paddingAngle={2}
               stroke="none"
+              isAnimationActive
+              animationDuration={650}
             >
               {data.map((item, index) => (
                 <Cell key={item.label} fill={PALETTE[index % PALETTE.length]} />
@@ -323,6 +334,8 @@ export function DashboardFinanceChart({
             fill="#1d3557"
             radius={[5, 5, 0, 0]}
             barSize={16}
+            isAnimationActive
+            animationDuration={650}
           />
           <Bar
             dataKey={retKey}
@@ -330,9 +343,107 @@ export function DashboardFinanceChart({
             fill="#c41e3a"
             radius={[5, 5, 0, 0]}
             barSize={16}
+            isAnimationActive
+            animationDuration={750}
           />
         </BarChart>
       </ResponsiveContainer>
     </div>
+  );
+}
+
+/** Bloc statistiques animé pour le dashboard collaborateur (/mon-rh). */
+export function MyRhStatsChartsCard({
+  analytics,
+  financeEnabled,
+}: {
+  analytics: MyDashboardAnalytics;
+  financeEnabled: boolean;
+}) {
+  const hasUsd = analytics.monthlyFinance.some((m) => m.remunerationsUsd > 0 || m.retraitsUsd > 0);
+  const hasCdf = analytics.monthlyFinance.some((m) => m.remunerationsCdf > 0 || m.retraitsCdf > 0);
+  const [tab, setTab] = useState<'activity' | 'finance' | 'breakdown'>('activity');
+  const [currency, setCurrency] = useState<'USD' | 'CDF'>(hasUsd || !hasCdf ? 'USD' : 'CDF');
+
+  const total14dPointages = analytics.dailyActivity.reduce((s, d) => s + d.pointages, 0);
+  const total14dDeclarations = analytics.dailyActivity.reduce((s, d) => s + d.declarations, 0);
+  const totalPrestations = analytics.prestationBreakdown.reduce((s, item) => s + item.value, 0);
+
+  return (
+    <section className="rounded-3xl border border-border bg-card p-4 shadow-sm sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+            <BarChart3 className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div>
+            <h2 className="text-sm font-bold text-foreground">Mes statistiques</h2>
+            <p className="text-[11px] text-muted-foreground">
+              {tab === 'activity'
+                ? `${total14dPointages} pointage(s) · ${total14dDeclarations} déclaration(s) sur 14 jours`
+                : tab === 'finance'
+                  ? `Flux mensuels (${currency}) sur 6 mois`
+                  : `${totalPrestations} prestation(s) suivie(s)`}
+            </p>
+          </div>
+        </div>
+
+        <div role="tablist" aria-label="Graphiques personnels" className="flex items-center gap-1 rounded-xl bg-muted/70 p-1">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'activity'}
+            onClick={() => setTab('activity')}
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${tab === 'activity' ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+          >
+            <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
+            Activité
+          </button>
+          {financeEnabled && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'finance'}
+              onClick={() => setTab('finance')}
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${tab === 'finance' ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+            >
+              <WalletCards className="h-3.5 w-3.5" aria-hidden="true" />
+              Finances
+            </button>
+          )}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'breakdown'}
+            onClick={() => setTab('breakdown')}
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${tab === 'breakdown' ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+          >
+            <PieChartIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            Statuts
+          </button>
+        </div>
+      </div>
+
+      {tab === 'finance' && (
+        <div className="mt-3 flex justify-end gap-1">
+          {(['USD', 'CDF'] as const).map((code) => (
+            <button
+              key={code}
+              type="button"
+              onClick={() => setCurrency(code)}
+              className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${currency === code ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:text-foreground'}`}
+            >
+              {code}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div key={tab} className="mt-3 wab-page-fade-in">
+        {tab === 'activity' && <DashboardActivityChart data={analytics.dailyActivity} height={195} />}
+        {tab === 'finance' && <DashboardFinanceChart data={analytics.monthlyFinance} currency={currency} height={195} />}
+        {tab === 'breakdown' && <DashboardDonutChart data={analytics.prestationBreakdown} height={175} />}
+      </div>
+    </section>
   );
 }

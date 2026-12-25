@@ -10,8 +10,7 @@ import {
   myWithdrawalView,
 } from '@/lib/redaction/rh/database';
 import { kinshasaToday } from '@/lib/redaction/rh/activities';
-import { youtubePerformanceEnabled } from '@/lib/redaction/rh/youtube-performance-server';
-import { myYoutubePerformances } from '@/lib/redaction/rh/youtube-performance-db';
+import { getMyRhDashboardAnalytics } from '@/lib/redaction/rh/dashboard-stats';
 import { getRhFlags } from '@/lib/redaction/rh/flags';
 import { listMyCurrencyPreferences } from '@/lib/redaction/rh/extras-db';
 import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
@@ -25,11 +24,15 @@ export default async function MyRhPage() {
   if (!person) redirect('/profil');
 
   const flags = await getRhFlags();
-  const [withdrawalView, documents, currencyPreferences, performances, dashboardStats, notifications, disputes] = await Promise.all([
+  const [withdrawalView, documents, currencyPreferences, analytics, dashboardStats, notifications, disputes] = await Promise.all([
     flags.withdrawalsEnabled ? myWithdrawalView(principal).catch(() => null) : Promise.resolve(null),
     flags.documentsEnabled ? listMyDocuments(principal).catch(() => []) : Promise.resolve([]),
     flags.financeEnabled && flags.withdrawalsEnabled ? listMyCurrencyPreferences(principal).catch(() => []) : Promise.resolve([]),
-    youtubePerformanceEnabled() ? myYoutubePerformances(principal).catch(() => []) : Promise.resolve([]),
+    getMyRhDashboardAnalytics(person.id, flags.financeEnabled).catch(() => ({
+      dailyActivity: [],
+      prestationBreakdown: [],
+      monthlyFinance: [],
+    })),
     getMyDashboardStats(principal).catch(() => ({ presences: 0, prestations: 0 })),
     flags.notificationsEnabled ? listMyNotifications(principal).catch(() => []) : Promise.resolve([]),
     flags.disputesEnabled ? listMyDisputes(principal).catch(() => []) : Promise.resolve([]),
@@ -45,8 +48,7 @@ export default async function MyRhPage() {
       documentsCount={documents.length}
       notifications={notifications}
       openDisputesCount={disputes.filter((d) => d.status === 'open').length}
-      youtubeEnabled={youtubePerformanceEnabled()}
-      performances={performances.filter(item => item.status === 'approved' && item.submissionStatus === 'approved')}
+      analytics={analytics}
       dailyTasks={await getMyDailyTasks(principal, kinshasaToday()).catch(() => null)}
       flags={flags}
     />

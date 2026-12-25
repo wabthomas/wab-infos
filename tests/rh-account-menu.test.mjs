@@ -97,6 +97,10 @@ test('dashboard mobile, onglets Compte/Outils RH et ancres push', async () => {
   const read = (path) => readFile(new URL(`../apps/redaction/src/${path}`, import.meta.url), 'utf8');
   const dashboard = await read('components/redaction/rh/my-rh-dashboard.tsx');
   assert.match(dashboard, /href="\/mon-rh\/plus"/);
+  assert.match(dashboard, /<header className="sticky top-0/);
+  assert.match(dashboard, /text-base font-bold/);
+  assert.match(dashboard, /MyRhStatsChartsCard/);
+  assert.doesNotMatch(dashboard, /Mes performances YouTube/);
   assert.ok(dashboard.indexOf('rhPhoto ?') < dashboard.indexOf('ID : {clientId}'), 'le nom et l’ID doivent être à droite de la photo');
 
   const settings = await read('components/redaction/rh/my-settings.tsx');

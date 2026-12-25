@@ -6,12 +6,30 @@ import { fetchRedaction } from '@/lib/redaction/public-path';
 import type { RhNotification } from '@/lib/redaction/rh/notifications';
 import { RhQuickActionTile } from './rh-quick-action-tile';
 import { MyRhTopbarActions } from './my-rh-topbar';
-import { AlertTriangle, ArrowDownUp, Banknote, Bell, CalendarDays, ChevronRight, CircleCheck, ClipboardList, Eye, EyeOff, FileCheck2, FileLock2, FileText, IdCard, MessageSquare, WalletCards } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowDownUp,
+  Banknote,
+  Bell,
+  CalendarDays,
+  ChevronRight,
+  CircleCheck,
+  ClipboardList,
+  Eye,
+  EyeOff,
+  FileCheck2,
+  FileLock2,
+  FileText,
+  IdCard,
+  MessageSquare,
+  WalletCards,
+} from 'lucide-react';
 import { RhGreeting } from '@/components/redaction/rh/rh-greeting';
-import { StatsBarChart } from './stats-charts';
+import { MyRhStatsChartsCard } from './stats-charts';
+import { RH_GRADIENT_HERO } from '@/lib/redaction/rh/brand';
+import type { MyDashboardAnalytics } from '@/lib/redaction/rh/dashboard-stats';
 import { useMyRhPhoto } from '@/lib/redaction/rh/my-photo-client';
 import { formatMinorUnits, type RhCurrency } from '@/lib/redaction/rh/money';
-import type { YoutubePerformance } from '@/lib/redaction/rh/youtube-performance';
 import type { Balance, Withdrawal } from '@/lib/redaction/rh/withdrawals';
 
 const STATUS_LABELS: Record<string, string> = {
@@ -44,8 +62,7 @@ export function MyRhDashboard({
   documentsCount,
   notifications: initialNotifications = [],
   openDisputesCount = 0,
-  performances,
-  youtubeEnabled,
+  analytics,
   dailyTasks,
   flags,
 }: {
@@ -65,8 +82,7 @@ export function MyRhDashboard({
   documentsCount: number;
   notifications?: RhNotification[];
   openDisputesCount?: number;
-  performances: YoutubePerformance[];
-  youtubeEnabled: boolean;
+  analytics: MyDashboardAnalytics;
   dailyTasks?: { presence: boolean; prestation: boolean } | null;
   flags: {
     financeEnabled: boolean;
@@ -133,21 +149,18 @@ export function MyRhDashboard({
     { href: '/mon-rh/notifications', label: 'Notifications', icon: Bell, show: flags.notificationsEnabled, badge: unreadNotifications.length },
   ].filter((item) => item.show);
 
-  const viewChart = performances
-    .filter((item) => item.views !== null)
-    .sort((a, b) => Number(b.views) - Number(a.views))
-    .slice(0, 5)
-    .map((item) => ({ label: item.title.length > 22 ? `${item.title.slice(0, 21)}…` : item.title, value: Number(item.views) }));
-
-  const dailyMissing = dailyTasks ? [
-    ...(dailyTasks.presence ? [] : [{ href: '/mon-rh/presence', label: 'signer ma présence' }]),
-    ...(dailyTasks.prestation ? [] : [{ href: '/mon-rh/prestations', label: 'déclarer ma prestation' }]),
-  ] : null;
+  const dailyMissing = dailyTasks
+    ? [
+        ...(dailyTasks.presence ? [] : [{ href: '/mon-rh/presence', label: 'signer ma présence' }]),
+        ...(dailyTasks.prestation ? [] : [{ href: '/mon-rh/prestations', label: 'déclarer ma prestation' }]),
+      ]
+    : null;
 
   return (
-    <div className="space-y-5 rounded-3xl bg-muted/40 p-2 sm:p-4">
-      <div className="relative overflow-hidden rounded-b-[2rem] rounded-t-2xl border-b border-border/70 bg-background px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-20 text-foreground">
-        <div className="flex items-center justify-between gap-3">
+    <div className="space-y-4">
+      {/* Topbar Mobile : Profil (avatar + nom + ID à droite) et icône notifications */}
+      <header className="sticky top-0 z-30 -mx-3 border-b border-border/80 bg-background/95 px-4 pb-2.5 pt-[max(0.65rem,env(safe-area-inset-top))] backdrop-blur supports-[backdrop-filter]:bg-background/85 lg:hidden">
+        <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
           <Link
             href="/mon-rh/plus"
             aria-label={`Ouvrir le compte et les paramètres de ${fullName}`}
@@ -158,66 +171,118 @@ export function MyRhDashboard({
               <img
                 src={rhPhoto}
                 alt=""
-                className="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-border"
+                className="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-border"
               />
             ) : (
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary ring-2 ring-border">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary ring-2 ring-border">
                 {avatarInitials}
               </span>
             )}
             <div className="min-w-0">
-              <p className="truncate font-display text-[15px] font-bold leading-tight text-foreground">
+              <p className="truncate font-display text-sm font-bold leading-tight text-foreground">
                 {fullName}
               </p>
-              <p className="mt-0.5 truncate font-mono text-[11px] font-medium text-muted-foreground">
+              <p className="mt-0.5 truncate font-mono text-[10px] font-medium text-muted-foreground">
                 ID : {clientId}
               </p>
             </div>
           </Link>
-          <div className="flex shrink-0 items-center gap-1.5 lg:hidden">
+          <div className="flex shrink-0 items-center gap-1">
             <MyRhTopbarActions bellOnly />
           </div>
         </div>
+      </header>
+
+      {/* Header : Salutation compacte */}
+      <div className="px-1 pt-1">
+        <RhGreeting firstName={person.firstName} className="truncate font-display text-base font-bold tracking-tight text-foreground sm:text-lg" />
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          {person.jobTitle || 'Espace personnel RH'}{person.team ? ` · ${person.team}` : ''}
+        </p>
       </div>
 
-      <section className="relative z-10 -mt-14 mx-1 rounded-2xl border border-border/80 bg-card p-4 shadow-md sm:mx-2 sm:p-5">
-        {/* Révision 4, C : salutation selon l’heure à la place de la grande photo (déjà en haut et dans la barre). */}
-        <div className="min-w-0">
-          <RhGreeting firstName={person.firstName} className="truncate font-display text-2xl font-bold tracking-tight" />
-        </div>
+      {/* Premier bandeau : design moderne avec dégradé de la charte graphique WAB */}
+      <section
+        aria-label="Synthèse et pointage du jour"
+        className={`relative overflow-hidden rounded-3xl ${RH_GRADIENT_HERO} p-4 text-white shadow-xl sm:p-5`}
+      >
+        <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-white/10 blur-2xl" aria-hidden="true" />
+        <div className="pointer-events-none absolute -bottom-12 left-8 h-28 w-28 rounded-full bg-black/15 blur-2xl" aria-hidden="true" />
 
-        <div className="mt-4 flex items-center border-y border-border/70">
-          <div className="grid min-w-0 flex-1 grid-cols-3 divide-x divide-border/70 text-center">
-            <Link href="/mon-rh/presence" className="px-1 py-3"><CalendarDays className="mx-auto h-4 w-4 text-primary" aria-hidden /><p className="mt-1 font-display text-xl font-bold tabular-nums text-primary">{presencesCount}</p><p className="mt-0.5 text-[11px] font-semibold text-muted-foreground">Présences</p></Link>
-            <Link href="/mon-rh/prestations" className="px-1 py-3"><ClipboardList className="mx-auto h-4 w-4 text-primary" aria-hidden /><p className="mt-1 font-display text-xl font-bold tabular-nums text-primary">{prestationsCount}</p><p className="mt-0.5 text-[11px] font-semibold text-muted-foreground">Prestations</p></Link>
-            <Link href="/mon-rh/documents" className="px-1 py-3"><FileLock2 className="mx-auto h-4 w-4 text-primary" aria-hidden /><p className="mt-1 font-display text-xl font-bold tabular-nums text-primary">{documentsCount}</p><p className="mt-0.5 text-[11px] font-semibold text-muted-foreground">Documents</p></Link>
+        <div className="relative z-10 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold tracking-wide text-white/95 backdrop-blur-sm">
+              Mon activité RH
+            </span>
+            <Link
+              href="/mon-rh/plus"
+              aria-label="Toutes mes rubriques (onglet Vous)"
+              className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white/90 transition hover:bg-white/20"
+            >
+              Tout voir
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
           </div>
-          <Link href="/mon-rh/plus" aria-label="Toutes mes rubriques (onglet Vous)" className="px-2 py-3 text-muted-foreground"><ChevronRight className="h-5 w-5" /></Link>
-        </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:gap-3">
-          <Link href="/mon-rh/presence" className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-3 py-2.5 text-xs font-bold text-primary-foreground shadow-sm shadow-primary/30 transition hover:bg-primary/90 sm:text-sm">
-            <CalendarDays className="h-4 w-4" /> Pointer / Présence
-          </Link>
-          <Link href="/mon-rh/prestations" className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-primary bg-primary/10 px-3 py-2.5 text-xs font-bold text-primary transition hover:bg-primary/15 sm:text-sm">
-            <ClipboardList className="h-4 w-4" /> Mes prestations
-          </Link>
+          <div className="grid grid-cols-3 gap-2">
+            <Link
+              href="/mon-rh/presence"
+              className="rounded-2xl border border-white/15 bg-white/10 px-2 py-3 text-center backdrop-blur-sm transition hover:bg-white/15"
+            >
+              <CalendarDays className="mx-auto h-4 w-4 text-white/90" aria-hidden />
+              <p className="mt-1 font-display text-xl font-bold tabular-nums text-white">{presencesCount}</p>
+              <p className="mt-0.5 text-[11px] font-medium text-white/80">Présences</p>
+            </Link>
+            <Link
+              href="/mon-rh/prestations"
+              className="rounded-2xl border border-white/15 bg-white/10 px-2 py-3 text-center backdrop-blur-sm transition hover:bg-white/15"
+            >
+              <ClipboardList className="mx-auto h-4 w-4 text-white/90" aria-hidden />
+              <p className="mt-1 font-display text-xl font-bold tabular-nums text-white">{prestationsCount}</p>
+              <p className="mt-0.5 text-[11px] font-medium text-white/80">Prestations</p>
+            </Link>
+            <Link
+              href="/mon-rh/documents"
+              className="rounded-2xl border border-white/15 bg-white/10 px-2 py-3 text-center backdrop-blur-sm transition hover:bg-white/15"
+            >
+              <FileLock2 className="mx-auto h-4 w-4 text-white/90" aria-hidden />
+              <p className="mt-1 font-display text-xl font-bold tabular-nums text-white">{documentsCount}</p>
+              <p className="mt-0.5 text-[11px] font-medium text-white/80">Documents</p>
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <Link
+              href="/mon-rh/presence"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-white px-3 py-2.5 text-xs font-bold text-[#9e172e] shadow-sm transition hover:bg-white/95 active:scale-[0.99] sm:text-sm"
+            >
+              <CalendarDays className="h-4 w-4" /> Pointer / Présence
+            </Link>
+            <Link
+              href="/mon-rh/prestations"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/25 bg-white/15 px-3 py-2.5 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-white/25 active:scale-[0.99] sm:text-sm"
+            >
+              <ClipboardList className="h-4 w-4" /> Mes prestations
+            </Link>
+          </div>
         </div>
       </section>
 
       {flags.financeEnabled ? (
-        <div className="relative">
-          <div className="pointer-events-none flex justify-between px-12 -mt-5 mb-0">
-            <span className="h-5 w-px bg-border" />
-            <span className="h-5 w-px bg-border" />
-          </div>
-          <section className="rounded-2xl border border-border bg-card p-3.5 shadow-sm sm:p-4">
+        <section className="rounded-3xl border border-border bg-card p-4 shadow-sm sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-1.5 text-sm font-bold text-primary">
               <WalletCards className="h-4 w-4" /> Mes soldes
             </h2>
-            <button type="button" onClick={() => setShowBalances((value) => !value)} aria-pressed={!showBalances} aria-label={showBalances ? 'Masquer les soldes' : 'Afficher les soldes'} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-2.5 py-1.5 text-xs font-bold text-muted-foreground hover:bg-muted hover:text-foreground">
-              {showBalances ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}<span className="hidden sm:inline">{showBalances ? 'Masquer' : 'Afficher'}</span>
+            <button
+              type="button"
+              onClick={() => setShowBalances((value) => !value)}
+              aria-pressed={!showBalances}
+              aria-label={showBalances ? 'Masquer les soldes' : 'Afficher les soldes'}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border px-2.5 py-1.5 text-xs font-bold text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              {showBalances ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              <span className="hidden sm:inline">{showBalances ? 'Masquer' : 'Afficher'}</span>
             </button>
             {flags.withdrawalsEnabled ? (
               <Link
@@ -242,14 +307,28 @@ export function MyRhDashboard({
                 return (
                   <div key={balance.currency} className="rounded-xl border border-border bg-muted/20 p-3">
                     <p className="text-[11px] font-bold uppercase tracking-wider text-primary">{balance.currency}</p>
-                    <p className="mt-0.5 text-lg font-bold tabular-nums sm:text-xl">{balance.available === null ? 'Non établi' : showBalances ? available : '••••••'}</p>
+                    <p className="mt-0.5 text-lg font-bold tabular-nums sm:text-xl">
+                      {balance.available === null ? 'Non établi' : showBalances ? available : '••••••'}
+                    </p>
                   </div>
                 );
               })
             )}
           </div>
+          {withdrawals.length > 0 && (
+            <div className="mt-3 space-y-1.5 border-t border-border/70 pt-3">
+              {withdrawals.slice(0, 2).map((item) => (
+                <div key={item.id} className="flex items-center justify-between gap-2 text-xs">
+                  <span className="truncate font-mono text-muted-foreground">{shortRef(item)}</span>
+                  <span className="font-semibold tabular-nums">{formatMinorUnits(BigInt(item.amountMinor), item.currency as RhCurrency)}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${STATUS_TONES[item.status] ?? 'bg-muted text-muted-foreground'}`}>
+                    {STATUS_LABELS[item.status] ?? item.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
-        </div>
       ) : null}
 
       <section className="px-1">
@@ -266,26 +345,32 @@ export function MyRhDashboard({
         </div>
       </section>
 
-      {youtubeEnabled && <section className="rounded-2xl border border-border bg-card p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-bold">Mes performances YouTube</h2></div><Link className="text-xs font-semibold text-primary underline" href="/mon-rh/youtube">Voir mes vidéos</Link></div>
-        {performances.length ? <>
-          <div className="mt-3 grid grid-cols-3 gap-2">{([['Vues', 'views'], ['J’aime', 'likes'], ['Commentaires', 'comments']] as const).map(([label,key]) => <div key={key} className="rounded-xl bg-muted/60 p-3"><p className="text-[11px] text-muted-foreground">{label} cumulés</p><p className="text-lg font-bold tabular-nums">{performances.every(item => item[key] === null) ? '—' : performances.reduce((sum,item) => sum + BigInt(item[key] ?? '0'), BigInt(0)).toLocaleString('fr-FR')}</p></div>)}</div>
-          {viewChart.length > 0 && <div className="mt-3"><StatsBarChart data={viewChart} horizontal height={Math.max(140, viewChart.length * 32)} /></div>}
-          <div className="mt-3 space-y-2">{performances.slice(0, 4).map(item => <div key={item.id} className="rounded-xl border border-border p-3 text-xs"><a href={item.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary underline">{item.title} ↗</a><p className="mt-1 text-muted-foreground">{item.role} · {item.submissionDate} · relevé {item.checkedAt ? new Date(item.checkedAt).toLocaleDateString('fr-FR') : 'indisponible'}{item.unavailableAt ? ' · vidéo indisponible, chiffres exclus du cumul' : ''}</p><p className="mt-1">Prime évaluée : {formatMinorUnits(BigInt(item.bonusMinor), item.bonusCurrency)}</p></div>)}</div>
-        </> : <p className="mt-3 text-sm text-muted-foreground">Aucune vidéo validée pour le moment.</p>}
-      </section>}
+      {/* Graphiques statistiques animés (données réelles du collaborateur) */}
+      <MyRhStatsChartsCard analytics={analytics} financeEnabled={flags.financeEnabled} />
 
-      {dailyMissing && (dailyMissing.length === 0 ? (
-        <section className="flex items-center gap-2.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.07] p-4 text-sm font-semibold text-emerald-800 dark:text-emerald-300">
-          <CircleCheck className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden /> Vos tâches du jour sont accomplies.
-        </section>
-      ) : (
-        <section className="rounded-2xl border border-amber-500/40 bg-amber-500/[0.08] p-4 text-sm text-amber-900 dark:text-amber-200">
-          <p className="flex items-center gap-2 font-semibold"><AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" aria-hidden />{dailyMissing.length === 1 ? '1 tâche du jour restante' : `${dailyMissing.length} tâches du jour restantes`}</p>
-          <p className="mt-1.5 pl-7 text-xs leading-5">{dailyMissing.map((task, index) => <span key={task.href}>{index > 0 ? ' · ' : ''}<Link href={task.href} className="font-semibold underline">{task.label}</Link></span>)}</p>
-        </section>
-      ))}
-
+      {dailyMissing &&
+        (dailyMissing.length === 0 ? (
+          <section className="flex items-center gap-2.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.07] p-4 text-sm font-semibold text-emerald-800 dark:text-emerald-300">
+            <CircleCheck className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden /> Vos tâches du jour sont accomplies.
+          </section>
+        ) : (
+          <section className="rounded-2xl border border-amber-500/40 bg-amber-500/[0.08] p-4 text-sm text-amber-900 dark:text-amber-200">
+            <p className="flex items-center gap-2 font-semibold">
+              <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" aria-hidden />
+              {dailyMissing.length === 1 ? '1 tâche du jour restante' : `${dailyMissing.length} tâches du jour restantes`}
+            </p>
+            <p className="mt-1.5 pl-7 text-xs leading-5">
+              {dailyMissing.map((task, index) => (
+                <span key={task.href}>
+                  {index > 0 ? ' · ' : ''}
+                  <Link href={task.href} className="font-semibold underline">
+                    {task.label}
+                  </Link>
+                </span>
+              ))}
+            </p>
+          </section>
+        ))}
     </div>
   );
 }

@@ -21,8 +21,12 @@ test('A : topbar et headers RH mobile alignés sur le fond par défaut de l’ap
   ]);
   assert.match(header, /bg-background\/95/);
   assert.match(header, /text-foreground/);
-  assert.match(myHome, /bg-background/);
+  assert.match(myHome, /<header className="sticky top-0/);
+  assert.match(myHome, /bg-background\/95/);
+  assert.match(myHome, /rounded-3xl \$\{RH_GRADIENT_HERO\}/);
   assert.doesNotMatch(myHome, /ThemeToggle/);
+  assert.doesNotMatch(myHome, /performances YouTube/i);
+  assert.match(myHome, /MyRhStatsChartsCard/);
   assert.match(adminHome, /bg-background/);
   assert.doesNotMatch(adminHome, /ThemeToggle/);
   assert.match(shell, /inChat && `border-transparent \$\{RH_GRADIENT_BAR\} text-white`/);
