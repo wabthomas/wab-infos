@@ -1,6 +1,7 @@
 'use client';
 
 import { fetchRedaction } from '@/lib/redaction/public-path';
+import { resetInactivityLockOnLogin } from '@/components/redaction/app-inactivity-lock';
 import { performPasskeyAssertion } from '@/lib/redaction/webauthn-client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -208,6 +209,7 @@ export function RedactionLoginForm() {
   }, []);
 
   useEffect(() => {
+    resetInactivityLockOnLogin();
     let cancelled = false;
     fetchRedaction('/api/redaction/auth/me', { credentials: 'same-origin' })
       .then((res) => {
@@ -282,6 +284,7 @@ export function RedactionLoginForm() {
         return;
       }
 
+      resetInactivityLockOnLogin();
       window.location.assign('/');
       router.refresh();
     } catch {
@@ -311,6 +314,7 @@ export function RedactionLoginForm() {
         setError(data.error ?? 'Code 2FA invalide');
         return;
       }
+      resetInactivityLockOnLogin();
       window.location.assign('/');
       router.refresh();
     } catch {
@@ -348,6 +352,7 @@ export function RedactionLoginForm() {
       if (!verifyRes.ok) {
         throw new Error(verifyData.error || 'Passkey refusée.');
       }
+      resetInactivityLockOnLogin();
       window.location.assign('/');
       router.refresh();
     } catch (err) {

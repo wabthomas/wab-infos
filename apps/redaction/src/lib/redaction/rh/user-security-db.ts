@@ -64,6 +64,7 @@ async function ensureSecuritySchema(): Promise<void> {
             timezone varchar(80) NOT NULL DEFAULT 'Africa/Kinshasa',
             pin_hash text,
             pin_salt text,
+            pin_length smallint,
             pin_protect_sensitive boolean NOT NULL DEFAULT false,
             pin_updated_at timestamptz,
             totp_secret text,
@@ -88,6 +89,8 @@ async function ensureSecuritySchema(): Promise<void> {
             created_at timestamptz NOT NULL DEFAULT now(),
             last_used_at timestamptz
           );
+          ALTER TABLE redaction_rh.user_security_settings
+            ADD COLUMN IF NOT EXISTS pin_length smallint;
         `);
       } finally {
         client.release();
@@ -104,6 +107,7 @@ type SettingsRow = {
   timezone: string;
   pin_hash: string | null;
   pin_salt: string | null;
+  pin_length: number | null;
   pin_protect_sensitive: boolean;
   pin_updated_at: string | Date | null;
   totp_secret: string | null;
@@ -122,7 +126,7 @@ async function ensureSettingsRow(principal: RhPrincipal): Promise<SettingsRow> {
     `INSERT INTO redaction_rh.user_security_settings (account_id, account_email)
      VALUES ($1, $2)
      ON CONFLICT (account_id, account_email) DO UPDATE SET updated_at = redaction_rh.user_security_settings.updated_at
-     RETURNING timezone, pin_hash, pin_salt, pin_protect_sensitive, pin_updated_at,
+     RETURNING timezone, pin_hash, pin_salt, pin_length, pin_protect_sensitive, pin_updated_at,
                totp_secret, totp_enabled, totp_recovery_hashes, totp_enabled_at,
                biometric_fingerprint, biometric_face_id, biometric_protect_sensitive`,
     [principal.id, email],
@@ -217,7 +221,8 @@ export async function setOrChangeUserPin(
     `UPDATE redaction_rh.user_security_settings
      SET pin_hash = $3,
          pin_salt = $4,
-         pin_protect_sensitive = COALESCE($5, pin_protect_sensitive),
+         pin_length = $5,
+         pin_protect_sensitive = COALESCE($6, pin_protect_sensitive),
          pin_updated_at = now(),
          updated_at = now()
      WHERE account_id = $1 AND account_email = $2`,
@@ -226,6 +231,7 @@ export async function setOrChangeUserPin(
       principal.email.toLowerCase(),
       hash,
       salt,
+      input.newPin.length,
       typeof input.protectSensitive === 'boolean' ? input.protectSensitive : null,
     ],
   );
@@ -252,7 +258,7 @@ export async function disableUserPin(principal: RhPrincipal, currentPin: string)
   }
   await db().query(
     `UPDATE redaction_rh.user_security_settings
-     SET pin_hash = NULL, pin_salt = NULL, pin_protect_sensitive = false, updated_at = now()
+     SET pin_hash = NULL, pin_salt = NULL, pin_length = NULL, pin_protect_sensitive = false, updated_at = now()
      WHERE account_id = $1 AND account_email = $2`,
     [principal.id, principal.email.toLowerCase()],
   );
@@ -514,6 +520,7 @@ export async function touchPasskeyLastUsed(passkeyId: string): Promise<void> {
 export interface AccountLockConfig {
   lockEnabled: boolean;
   pinEnabled: boolean;
+  pinLength: number | null;
   biometricEnabled: boolean;
   biometricFingerprint: boolean;
   biometricFaceId: boolean;
@@ -531,12 +538,17 @@ export async function getAccountLockConfig(principal: RhPrincipal): Promise<Acco
     [principal.id, principal.email.toLowerCase()],
   );
   const pinEnabled = Boolean(row.pin_hash);
+  const pinLength =
+    typeof row.pin_length === 'number' && row.pin_length >= 4 && row.pin_length <= 6
+      ? row.pin_length
+      : null;
   const biometricFingerprint = Boolean(row.biometric_fingerprint);
   const biometricFaceId = Boolean(row.biometric_face_id);
   const biometricEnabled = biometricFingerprint || biometricFaceId;
   return {
     lockEnabled: pinEnabled || biometricEnabled,
     pinEnabled,
+    pinLength,
     biometricEnabled,
     biometricFingerprint,
     biometricFaceId,
@@ -551,5 +563,16 @@ export async function verifyAccountUnlockPin(principal: RhPrincipal, pin: string
   if (!isValidPinFormat(pin)) return false;
   const row = await ensureSettingsRow(principal);
   if (!row.pin_hash || !row.pin_salt) return false;
-  return verifyPinCode(pin, row.pin_hash, row.pin_salt);
+  const valid = verifyPinCode(pin, row.pin_hash, row.pin_salt);
+  if (valid && !row.pin_length) {
+    await db()
+      .query(
+        `UPDATE redaction_rh.user_security_settings
+         SET pin_length = $3
+         WHERE account_id = $1 AND account_email = $2 AND pin_length IS NULL`,
+        [principal.id, principal.email.toLowerCase(), pin.length],
+      )
+      .catch(() => undefined);
+  }
+  return valid;
 }

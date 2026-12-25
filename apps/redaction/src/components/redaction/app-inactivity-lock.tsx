@@ -13,9 +13,11 @@ const LOCKED_KEY = 'wab_app_locked';
 interface LockStatusResponse {
   lockEnabled: boolean;
   pinEnabled: boolean;
+  pinLength: number | null;
   biometricEnabled: boolean;
   biometricFingerprint: boolean;
   biometricFaceId: boolean;
+  sessionIssuedAt?: number | null;
   passkeyCredentials?: Array<{ credentialId: string; transports: string[] }>;
   challenge?: string | null;
 }
@@ -26,6 +28,16 @@ type AndroidBiometricWindow = Window & {
   };
   __wabBiometricResult?: (ok: boolean, message?: string) => void;
 };
+
+export function resetInactivityLockOnLogin(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(LOCKED_KEY);
+    window.localStorage.setItem(LAST_ACTIVE_KEY, String(Date.now()));
+  } catch {
+    // ignore storage restrictions
+  }
+}
 
 export function AppInactivityLock() {
   const [config, setConfig] = useState<LockStatusResponse | null>(null);
@@ -55,14 +67,29 @@ export function AppInactivityLock() {
     void loadConfig().then((data) => {
       if (!active || !data?.lockEnabled) return;
       try {
-        const storedLocked = window.localStorage.getItem(LOCKED_KEY) === '1';
+        const now = Date.now();
+        const issuedAt = typeof data.sessionIssuedAt === 'number' ? data.sessionIssuedAt : null;
         const rawLast = Number(window.localStorage.getItem(LAST_ACTIVE_KEY) || '0');
-        const elapsed = rawLast > 0 ? Date.now() - rawLast : 0;
+        const storedLocked = window.localStorage.getItem(LOCKED_KEY) === '1';
+
+        // Si l'utilisateur vient de se connecter (session récente < 3 min ou plus récente que la dernière activité),
+        // on réinitialise le compteur d'inactivité sans afficher le verrouillage.
+        if (
+          (issuedAt && now - issuedAt < INACTIVITY_TIMEOUT_MS) ||
+          (issuedAt && rawLast > 0 && rawLast < issuedAt)
+        ) {
+          window.localStorage.removeItem(LOCKED_KEY);
+          window.localStorage.setItem(LAST_ACTIVE_KEY, String(now));
+          setLocked(false);
+          return;
+        }
+
+        const elapsed = rawLast > 0 ? now - rawLast : 0;
         if (storedLocked || (rawLast > 0 && elapsed >= INACTIVITY_TIMEOUT_MS)) {
           window.localStorage.setItem(LOCKED_KEY, '1');
           setLocked(true);
         } else {
-          window.localStorage.setItem(LAST_ACTIVE_KEY, String(Date.now()));
+          window.localStorage.setItem(LAST_ACTIVE_KEY, String(now));
         }
       } catch {
         // ignore storage restrictions
@@ -126,7 +153,10 @@ export function AppInactivityLock() {
     };
   }, [config?.lockEnabled, locked]);
 
-  function finishUnlock() {
+  function finishUnlock(unlockedPinLength?: number) {
+    if (unlockedPinLength && config && !config.pinLength) {
+      setConfig((prev) => (prev ? { ...prev, pinLength: unlockedPinLength } : prev));
+    }
     setLocked(false);
     setPin('');
     setError('');
@@ -156,7 +186,7 @@ export function AppInactivityLock() {
         setPin('');
         return;
       }
-      finishUnlock();
+      finishUnlock(candidatePin.length);
     } catch {
       setError('Impossible de vérifier le code PIN.');
     } finally {
@@ -252,6 +282,7 @@ export function AppInactivityLock() {
     setBusy(true);
     try {
       window.localStorage.removeItem(LOCKED_KEY);
+      window.localStorage.removeItem(LAST_ACTIVE_KEY);
       await fetchRedaction('/api/redaction/auth/logout', { method: 'POST', credentials: 'same-origin' });
     } catch {
       // ignore
@@ -261,6 +292,10 @@ export function AppInactivityLock() {
   }
 
   if (!config?.lockEnabled || !locked) return null;
+
+  const configuredPinLength = config.pinLength;
+  const maxPinDigits = configuredPinLength ?? 6;
+  const displayedDots = configuredPinLength ?? Math.max(4, pin.length);
 
   const biometricLabel =
     config.biometricFaceId && config.biometricFingerprint
@@ -283,9 +318,6 @@ export function AppInactivityLock() {
             <Lock className="h-6 w-6" aria-hidden />
           </div>
           <h2 className="mt-3 text-lg font-bold text-foreground">Application verrouillée</h2>
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            Inactivité détectée (3 min). Confirmez votre identité pour reprendre votre session.
-          </p>
         </div>
 
         {error ? (
@@ -302,16 +334,14 @@ export function AppInactivityLock() {
             }}
             className="mt-5 space-y-4"
           >
-            <div className="flex items-center justify-center gap-2.5" aria-label="Saisie code PIN">
-              {Array.from({ length: 6 }).map((_, idx) => (
+            <div className="flex items-center justify-center gap-3" aria-label="Saisie code PIN">
+              {Array.from({ length: displayedDots }).map((_, idx) => (
                 <span
                   key={idx}
                   className={`h-3.5 w-3.5 rounded-full border transition-all ${
                     idx < pin.length
                       ? 'scale-110 border-primary bg-primary'
-                      : idx < 4
-                        ? 'border-border bg-muted'
-                        : 'border-border/50 bg-muted/40'
+                      : 'border-border bg-muted'
                   }`}
                 />
               ))}
@@ -325,7 +355,11 @@ export function AppInactivityLock() {
                   disabled={busy}
                   onClick={() => {
                     setError('');
-                    setPin((cur) => (cur.length < 6 ? `${cur}${digit}` : cur));
+                    const next = pin.length < maxPinDigits ? `${pin}${digit}` : pin;
+                    setPin(next);
+                    if (configuredPinLength && next.length === configuredPinLength) {
+                      void submitPin(next);
+                    }
                   }}
                   className="flex h-12 items-center justify-center rounded-2xl border border-border/70 bg-muted/35 text-lg font-bold text-foreground transition hover:bg-muted active:scale-95 disabled:opacity-50"
                 >
@@ -345,7 +379,11 @@ export function AppInactivityLock() {
                 disabled={busy}
                 onClick={() => {
                   setError('');
-                  setPin((cur) => (cur.length < 6 ? `${cur}0` : cur));
+                  const next = pin.length < maxPinDigits ? `${pin}0` : pin;
+                  setPin(next);
+                  if (configuredPinLength && next.length === configuredPinLength) {
+                    void submitPin(next);
+                  }
                 }}
                 className="flex h-12 items-center justify-center rounded-2xl border border-border/70 bg-muted/35 text-lg font-bold text-foreground transition hover:bg-muted active:scale-95 disabled:opacity-50"
               >
@@ -364,7 +402,7 @@ export function AppInactivityLock() {
 
             <button
               type="submit"
-              disabled={busy || pin.length < 4}
+              disabled={busy || pin.length < (configuredPinLength ?? 4)}
               className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-primary text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-primary/90 disabled:opacity-55"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}

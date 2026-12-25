@@ -112,9 +112,12 @@ test('Verrouillage 3 minutes, écran login 2FA/Passkey et logout topbar', async 
   assert.match(lockComp, /3 \* 60 \* 1000/);
   assert.match(lockComp, /AndroidBridge\?\.authenticateBiometric/);
   assert.match(lockComp, /\/api\/redaction\/auth\/unlock/);
+  assert.match(lockComp, /config\.pinLength/);
+  assert.doesNotMatch(lockComp, /Inactivité détectée/);
   assert.match(shell, /<AppInactivityLock \/>/);
   assert.match(shell, /MobileTopbarLogoutButton/);
   assert.match(topbar, /\/api\/redaction\/auth\/logout/);
+  assert.match(loginForm, /resetInactivityLockOnLogin/);
   assert.match(loginForm, /\/api\/redaction\/auth\/login\/2fa/);
   assert.match(loginForm, /\/api\/redaction\/auth\/passkey\/verify/);
 });
