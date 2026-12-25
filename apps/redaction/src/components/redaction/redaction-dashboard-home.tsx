@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { RedactionArticle, RedactionStats } from '@/lib/redaction/types';
 import { ArticleListItem } from '@/components/redaction/article-list-item';
+import { RhGreeting } from '@/components/redaction/rh/rh-greeting';
 import {
   DashboardActivitySection,
   DashboardAnalyticsSkeleton,
@@ -81,7 +82,7 @@ export function RedactionDashboardHome({
         <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
             <p className="text-xs font-bold uppercase tracking-[0.14em] text-primary lg:sr-only">Tableau de bord</p>
-            <h1 className="mt-0.5 font-display text-xl font-bold lg:mt-1 lg:text-3xl">Bonjour, {firstName}</h1>
+            <RhGreeting firstName={firstName} className="mt-0.5 font-display text-xl font-bold lg:mt-1 lg:text-3xl" />
             <p className="mt-1 hidden text-sm capitalize text-muted-foreground lg:block">{todayLabel}</p>
             <p className="mt-1.5 max-w-xl text-sm text-muted-foreground lg:mt-2">
               <span className="hidden lg:inline">

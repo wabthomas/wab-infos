@@ -68,8 +68,13 @@ test('C : salutation selon l’heure de l’appareil', async () => {
   assert.equal(smartGreetingText(new Date(2027, 0, 1, 9, 0), 'Thomas'), 'Bonne et heureuse année, Thomas');
   assert.equal(seasonalWishForDate(new Date(2026, 3, 5)), 'Joyeuses Pâques');
   assert.equal(seasonalWishForDate(new Date(2026, 6, 14)), null);
-  const [myHome, greeting] = await Promise.all([src('components/redaction/rh/my-rh-dashboard.tsx'), src('components/redaction/rh/rh-greeting.tsx')]);
+  const [myHome, greeting, editorialHome] = await Promise.all([
+    src('components/redaction/rh/my-rh-dashboard.tsx'),
+    src('components/redaction/rh/rh-greeting.tsx'),
+    src('components/redaction/redaction-dashboard-home.tsx'),
+  ]);
   assert.match(myHome, /<RhGreeting firstName=\{person\.firstName\}/);
+  assert.match(editorialHome, /<RhGreeting firstName=\{firstName\}/);
   // Plus de grande photo dans la carte d’accueil.
   assert.doesNotMatch(myHome, /mon-espace\/fiche\/photo/);
   assert.match(greeting, /smartGreetingText/);
