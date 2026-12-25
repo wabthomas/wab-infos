@@ -24,6 +24,7 @@ import {
   Mail,
   Megaphone,
   MessageCircle,
+  Palette,
   PenLine,
   ShieldCheck,
   SlidersHorizontal,
@@ -49,7 +50,8 @@ export type RhSettingsTabIcon =
   | 'pawapay'
   | 'maishapay'
   | 'ledger'
-  | 'mobile_money';
+  | 'mobile_money'
+  | 'palette';
 
 export interface RhSettingsSubTab {
   id: string;
@@ -84,6 +86,7 @@ const icons = {
   maishapay: CreditCard,
   ledger: FileSpreadsheet,
   mobile_money: Coins,
+  palette: Palette,
 } as const;
 
 interface SettingsNavContextValue {

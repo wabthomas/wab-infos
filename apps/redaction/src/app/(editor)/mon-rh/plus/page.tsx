@@ -64,6 +64,7 @@ export default async function MyRhAccountPage({ searchParams }: { searchParams?:
       settingsGroups={settingsGroups}
       defaultTab={params.tab === 'tools' ? 'tools' : 'settings'}
       chatSwitch={chatSwitch}
+      canManageGlobalDefault={Boolean(isSuperAdmin || capabilities?.accessManage)}
     />
   );
 }

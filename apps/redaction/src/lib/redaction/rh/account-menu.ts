@@ -121,7 +121,7 @@ export function buildAccountSettingsGroups({
 
   return [
     buildSpaceGroup({ current, rhOnly, hasPerson, canManage }),
-    ...whenGroup(hasPerson, {
+    {
       title: 'Sécurité et connexion',
       items: [
         { href: '/mon-rh/parametres/pin', label: 'Code PIN', text: security?.pinEnabled ? 'Configuré (4–6 chiffres)' : 'Non configuré', icon: 'lockKey', tone: 'amber' },
@@ -130,13 +130,13 @@ export function buildAccountSettingsGroups({
         { href: '/mon-rh/parametres/passkeys', label: 'Passkeys', text: passkeysCount ? `${passkeysCount} clé${passkeysCount > 1 ? 's' : ''} enregistrée${passkeysCount > 1 ? 's' : ''}` : 'Ajouter une clé d’accès', icon: 'phone', tone: 'violet' },
         { href: '/mon-rh/parametres/biometrie', label: 'Authentification biométrique', text: biometricText, icon: 'scanFace', tone: 'teal' },
       ],
-    }),
+    },
     buildPreferencesGroup({ flags, hasPerson }),
     {
       title: 'Système, affichage et langue',
       items: [
-        ...when(hasPerson, { href: '/mon-rh/parametres/fuseau-horaire', label: 'Fuseau horaire', text: security?.timezone || 'Africa/Kinshasa', icon: 'clock', tone: 'sky' }),
-        ...when(hasPerson, { href: '/mon-rh/parametres/cache', label: 'Purger le cache', text: 'Nettoyer les ressources hors-ligne', icon: 'database', tone: 'orange' }),
+        { href: '/mon-rh/parametres/fuseau-horaire', label: 'Fuseau horaire', text: security?.timezone || 'Africa/Kinshasa', icon: 'clock', tone: 'sky' },
+        { href: '/mon-rh/parametres/cache', label: 'Purger le cache', text: 'Nettoyer les ressources hors-ligne', icon: 'database', tone: 'orange' },
         { href: '#apparence', label: 'Apparence', text: 'Clair, sombre ou selon le téléphone', icon: 'palette', tone: 'violet', control: 'theme' },
         { href: '#theme-app', label: 'Thème de l’application', text: '5 thèmes visuels WAB (style WhatsApp)', icon: 'sparkles', tone: 'rose', control: 'app-theme' },
         { href: '#langue', label: 'Langue', text: 'Français', icon: 'globe', tone: 'slate', control: 'language' },

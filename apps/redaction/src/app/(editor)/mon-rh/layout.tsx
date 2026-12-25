@@ -19,7 +19,10 @@ export default async function MyRhLayout({ children }: { children: React.ReactNo
   if (!person) {
     const [user, requestHeaders] = await Promise.all([requireRedactionUser().catch(() => null), headers()]);
     const pathname = requestHeaders.get('x-wab-pathname') ?? '';
-    if (!(user && isRedactionSuperAdmin(user) && pathname.startsWith('/mon-rh/chat'))) redirect('/profil');
+    const allowedWithoutCollaborator =
+      pathname.startsWith('/mon-rh/parametres') ||
+      (Boolean(user && isRedactionSuperAdmin(user)) && pathname.startsWith('/mon-rh/chat'));
+    if (!allowedWithoutCollaborator) redirect('/profil');
   }
   return (
     <RhSectionShell mode="employee" flags={await getRhFlags()} hasPersonalProfile={Boolean(person)}>

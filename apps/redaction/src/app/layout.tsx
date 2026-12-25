@@ -5,6 +5,7 @@ import { RedactionPwaSetup } from '@/components/pwa/redaction-pwa-setup';
 import { NativeAppUpdate } from '@/components/pwa/native-app-update';
 import { ThemeProvider } from '@/components/providers/theme-provider';
 import { ToastProvider } from '@/components/ui/toast';
+import { getGlobalAppThemeDefaults } from '@/lib/redaction/app-theme-server';
 
 import { RhAnnouncementPopup } from '@/components/redaction/rh/announcement-popup';
 
@@ -35,9 +36,12 @@ export const viewport: Viewport = {
   interactiveWidget: 'resizes-content',
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const themeDefaults = await getGlobalAppThemeDefaults();
+  const safeDefaultTheme = themeDefaults.defaultTheme;
+  const safeForceVer = themeDefaults.forceVersion;
   return (
-    <html lang="fr" suppressHydrationWarning>
+    <html lang="fr" data-wab-theme={safeDefaultTheme} suppressHydrationWarning>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
@@ -49,12 +53,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="apple-touch-icon" href="/logo.png" />
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('wab-app-theme');var ok={'wab-signature':1,'navy-command':1,'crimson-carbon':1,'emerald-fintech':1,'editorial-paper':1};if(t&&ok[t])document.documentElement.dataset.wabTheme=t;}catch(e){}})();`,
+            __html: `(function(){try{var def='${safeDefaultTheme}';var ver=${safeForceVer};var storedVer=Number(localStorage.getItem('wab-app-theme-default-ver')||'0');if(storedVer<ver){localStorage.removeItem('wab-app-theme');localStorage.removeItem('wab-app-theme-override');localStorage.setItem('wab-app-theme-default-ver',String(ver));document.documentElement.dataset.wabTheme=def;return;}var ov=localStorage.getItem('wab-app-theme-override')==='1';var t=localStorage.getItem('wab-app-theme');var ok={'wab-signature':1,'navy-command':1,'crimson-carbon':1,'emerald-fintech':1,'editorial-paper':1};document.documentElement.dataset.wabTheme=(ov&&t&&ok[t])?t:def;}catch(e){}})();`,
           }}
         />
       </head>
       <body className="min-h-full antialiased">
-        <ThemeProvider>
+        <ThemeProvider serverDefaults={{ defaultTheme: themeDefaults.defaultTheme, defaultMode: themeDefaults.defaultMode, forceVersion: themeDefaults.forceVersion }}>
           <ToastProvider>
             <NativeAppSetup />
             <RedactionPwaSetup />

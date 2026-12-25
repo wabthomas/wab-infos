@@ -2,17 +2,21 @@
 
 import { useEffect, useState } from 'react';
 import { useTheme } from 'next-themes';
-import { Check, Monitor, Moon, Palette, Sparkles, Sun } from 'lucide-react';
-import { syncThemeColorMeta } from '@/components/providers/theme-provider';
+import { Check, Globe, Loader2, Monitor, Moon, Palette, Sparkles, Sun } from 'lucide-react';
+import { syncThemeColorMeta, useGlobalAppThemeDefaults } from '@/components/providers/theme-provider';
+import { useToast } from '@/components/ui/toast';
 import {
   APP_THEMES,
   APP_THEME_EVENT,
+  APP_THEME_OVERRIDE_STORAGE_KEY,
   APP_THEME_STORAGE_KEY,
   DEFAULT_APP_THEME,
   getAppThemeDefinition,
   isAppThemeId,
   type AppThemeId,
+  type AppThemeMode,
 } from '@/lib/redaction/app-themes';
+import { fetchRedaction } from '@/lib/redaction/public-path';
 import { cn } from '@/lib/utils';
 
 const MODES = [
@@ -21,11 +25,14 @@ const MODES = [
   { value: 'system', label: 'Système', icon: Monitor },
 ] as const;
 
-export function applyAppTheme(id: AppThemeId): void {
+export function applyAppTheme(id: AppThemeId, markOverride = true): void {
   if (typeof document === 'undefined') return;
   document.documentElement.dataset.wabTheme = id;
   try {
     window.localStorage.setItem(APP_THEME_STORAGE_KEY, id);
+    if (markOverride) {
+      window.localStorage.setItem(APP_THEME_OVERRIDE_STORAGE_KEY, '1');
+    }
   } catch {}
   syncThemeColorMeta(id);
   window.dispatchEvent(new CustomEvent(APP_THEME_EVENT, { detail: id }));
@@ -37,16 +44,23 @@ export function useAppTheme(): {
   activeDefinition: ReturnType<typeof getAppThemeDefinition>;
   mounted: boolean;
 } {
-  const [appTheme, setAppThemeState] = useState<AppThemeId>(DEFAULT_APP_THEME);
+  const serverDefaults = useGlobalAppThemeDefaults();
+  const [appTheme, setAppThemeState] = useState<AppThemeId>(serverDefaults.defaultTheme || DEFAULT_APP_THEME);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
     const read = () => {
       try {
+        const hasOverride = window.localStorage.getItem(APP_THEME_OVERRIDE_STORAGE_KEY) === '1';
         const fromDom = document.documentElement.dataset.wabTheme;
         const fromStorage = window.localStorage.getItem(APP_THEME_STORAGE_KEY);
-        const candidate = isAppThemeId(fromStorage) ? fromStorage : isAppThemeId(fromDom) ? fromDom : DEFAULT_APP_THEME;
+        const candidate =
+          hasOverride && isAppThemeId(fromStorage)
+            ? fromStorage
+            : isAppThemeId(fromDom)
+              ? fromDom
+              : serverDefaults.defaultTheme;
         setAppThemeState(candidate);
       } catch {}
     };
@@ -61,7 +75,7 @@ export function useAppTheme(): {
       window.removeEventListener(APP_THEME_EVENT, onCustom);
       window.removeEventListener('storage', read);
     };
-  }, []);
+  }, [serverDefaults.defaultTheme]);
 
   return {
     appTheme,
@@ -74,10 +88,61 @@ export function useAppTheme(): {
   };
 }
 
-export function WhatsAppAppearancePicker({ compact = false }: { compact?: boolean }) {
+export function WhatsAppAppearancePicker({
+  compact = false,
+  canManageGlobalDefault = false,
+}: {
+  compact?: boolean;
+  canManageGlobalDefault?: boolean;
+}) {
   const { theme, resolvedTheme, setTheme } = useTheme();
   const { appTheme, setAppTheme, mounted } = useAppTheme();
+  const serverDefaults = useGlobalAppThemeDefaults();
+  const toast = useToast();
+  const [globalTheme, setGlobalTheme] = useState<AppThemeId>(serverDefaults.defaultTheme);
+  const [globalMode, setGlobalMode] = useState<AppThemeMode>(serverDefaults.defaultMode);
+  const [resetOverrides, setResetOverrides] = useState(true);
+  const [savingGlobal, setSavingGlobal] = useState(false);
   const isDarkPreview = mounted && resolvedTheme === 'dark';
+
+  useEffect(() => {
+    setGlobalTheme(serverDefaults.defaultTheme);
+    setGlobalMode(serverDefaults.defaultMode);
+  }, [serverDefaults.defaultMode, serverDefaults.defaultTheme]);
+
+  async function saveGlobalDefault() {
+    setSavingGlobal(true);
+    try {
+      const selectedMode: AppThemeMode =
+        theme === 'dark' || theme === 'light' || theme === 'system' ? theme : globalMode;
+      const res = await fetchRedaction('/api/redaction/app-theme', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          defaultTheme: appTheme,
+          defaultMode: selectedMode,
+          resetUserOverrides: resetOverrides,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        defaults?: { defaultTheme: AppThemeId; defaultMode: AppThemeMode };
+        error?: string;
+      };
+      if (!res.ok) throw new Error(data.error || 'Enregistrement impossible.');
+      if (data.defaults) {
+        setGlobalTheme(data.defaults.defaultTheme);
+        setGlobalMode(data.defaults.defaultMode);
+      }
+      toast.success(
+        'Thème par défaut mis à jour',
+        `${getAppThemeDefinition(appTheme).name} sera appliqué à toute l’équipe.`,
+      );
+    } catch (error) {
+      toast.error('Erreur thème global', error instanceof Error ? error.message : undefined);
+    } finally {
+      setSavingGlobal(false);
+    }
+  }
 
   return (
     <div className="space-y-5">
@@ -189,6 +254,44 @@ export function WhatsAppAppearancePicker({ compact = false }: { compact?: boolea
           })}
         </div>
       </div>
+
+      {canManageGlobalDefault && (
+        <div className="rounded-2xl border border-primary/25 bg-primary/[0.04] p-3.5 space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+                <Globe className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
+                Thème par défaut pour toute l’application
+              </p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                Actuel global : <strong className="text-foreground">{getAppThemeDefinition(globalTheme).name}</strong> ({globalMode === 'dark' ? 'Sombre' : globalMode === 'system' ? 'Système' : 'Clair'}).
+              </p>
+            </div>
+          </div>
+
+          <label className="flex cursor-pointer items-start gap-2 text-[11px] text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={resetOverrides}
+              onChange={(e) => setResetOverrides(e.target.checked)}
+              className="mt-0.5 h-3.5 w-3.5 rounded border-border accent-primary"
+            />
+            <span>
+              Appliquer aussi aux comptes ayant déjà choisi un thème personnalisé (recommandé lors d’un changement officiel).
+            </span>
+          </label>
+
+          <button
+            type="button"
+            disabled={savingGlobal}
+            onClick={() => void saveGlobalDefault()}
+            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground shadow-sm transition hover:bg-primary/90 disabled:opacity-60"
+          >
+            {savingGlobal ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+            Définir « {getAppThemeDefinition(appTheme).name} » par défaut pour tous
+          </button>
+        </div>
+      )}
     </div>
   );
 }

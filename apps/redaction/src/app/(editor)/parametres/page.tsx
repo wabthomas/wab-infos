@@ -42,7 +42,7 @@ export default async function RedactionSettingsPage() {
         </Link>
       </section>
 
-      <ThemeSettings />
+      <ThemeSettings canManageGlobalDefault />
 
       <SiteSettingsForm authorName={author.name} />
     </div>

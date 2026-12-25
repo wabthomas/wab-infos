@@ -1,5 +1,13 @@
 export const APP_THEME_STORAGE_KEY = 'wab-app-theme';
+export const APP_THEME_OVERRIDE_STORAGE_KEY = 'wab-app-theme-override';
+export const APP_THEME_DEFAULT_VERSION_STORAGE_KEY = 'wab-app-theme-default-ver';
 export const APP_THEME_EVENT = 'wab-app-theme-change';
+
+export type AppThemeMode = 'light' | 'dark' | 'system';
+
+export function isAppThemeMode(value: unknown): value is AppThemeMode {
+  return value === 'light' || value === 'dark' || value === 'system';
+}
 
 export type AppThemeId =
   | 'wab-signature'

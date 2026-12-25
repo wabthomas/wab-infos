@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { RhDashboard } from '@/components/redaction/rh/rh-dashboard';
 import { getRhCapabilities } from '@/lib/redaction/rh/authorization';
 import { adminRoleBadge } from '@/lib/redaction/rh/account-menu';
+import { buildRhAccountProfile } from '@/lib/redaction/rh/settings-server';
 import { getRhDashboardAnalytics } from '@/lib/redaction/rh/dashboard-stats';
 import { getMyCollaborator } from '@/lib/redaction/rh/database';
 import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
@@ -91,10 +92,16 @@ export default async function RhPage() {
   ]);
   const account = user?.username?.trim();
   const firstName = person?.firstName ?? (account ? account.charAt(0).toLocaleUpperCase('fr') + account.slice(1) : null);
+  const accountProfile = buildRhAccountProfile({ user, person, capabilities });
 
   return (
     <RhDashboard
       firstName={firstName}
+      accountProfile={{
+        fullName: accountProfile.fullName,
+        clientId: accountProfile.clientId,
+        hasPhoto: accountProfile.hasPhoto,
+      }}
       roleBadge={adminRoleBadge(capabilities)}
       capabilities={capabilities}
       youtubeEnabled={youtubePerformanceEnabled()}

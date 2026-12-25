@@ -9,18 +9,18 @@
 import Link from 'next/link';
 import { useContext, useState } from 'react';
 import {
-  Activity, ArrowDownUp, ArrowRight, ArrowUpRight, BarChart3, Calculator, CalendarDays, ChevronRight, ClipboardList, Eye, EyeOff, FileLock2, FileSpreadsheet,
+  Activity, AlertTriangle, ArrowDownUp, ArrowRight, ArrowUpRight, BarChart3, Calculator, CalendarDays, ChevronRight, CircleCheck, ClipboardList, Eye, EyeOff, FileLock2, FileSpreadsheet,
   History, MessageSquare, PieChart as PieChartIcon, Settings, ShieldCheck, TrendingUp, UserCheck, UsersRound, WalletCards,
 } from 'lucide-react';
 import { RhGreeting } from '@/components/redaction/rh/rh-greeting';
 import { ManagementNotificationsContext, SharedManagementBell } from '@/components/redaction/rh/management-bell';
 import { RhQuickActionTile } from '@/components/redaction/rh/rh-quick-action-tile';
+import { useMyRhPhoto } from '@/lib/redaction/rh/my-photo-client';
 import {
   DashboardActivityChart,
   DashboardDonutChart,
   DashboardFinanceChart,
 } from '@/components/redaction/rh/stats-charts';
-import { RH_GRADIENT_HERO } from '@/lib/redaction/rh/brand';
 import type { DashboardAnalytics } from '@/lib/redaction/rh/dashboard-stats';
 import { formatMinorUnits, type RhCurrency } from '@/lib/redaction/rh/money';
 import type { RhCapabilities } from '@/lib/redaction/rh/permissions';
@@ -60,6 +60,8 @@ function formatBalanceValue(available: string | null, currency: RhCurrency, visi
 export interface RhDashboardProps {
   /** Prénom pour la salutation (fiche RH, sinon identifiant du compte). */
   firstName?: string | null;
+  /** Profil compact pour la topbar mobile (photo, nom, ID client). */
+  accountProfile?: { fullName: string; clientId: string; hasPhoto: boolean };
   /** Badge de rôle (Administrateur, Gestionnaire RH…). */
   roleBadge: string;
   collaborators: number;
@@ -100,9 +102,14 @@ export function adminCounters(props: Pick<RhDashboardProps, 'collaborators' | 'a
 }
 
 export function RhDashboard(props: RhDashboardProps) {
-  const { firstName, roleBadge, balances, pendingWithdrawals, withdrawalsPending, absencesPending, submissionsPending, disputesOpen, collaborators, capabilities, youtubeEnabled } = props;
+  const { firstName, accountProfile, roleBadge, balances, pendingWithdrawals, withdrawalsPending, absencesPending, submissionsPending, disputesOpen, collaborators, capabilities, youtubeEnabled } = props;
   const [showBalances, setShowBalances] = useState(true);
   const [financeCurrency, setFinanceCurrency] = useState<'USD' | 'CDF'>('USD');
+  const [mobileChartTab, setMobileChartTab] = useState<'activity' | 'finance' | 'teams'>('activity');
+  const adminPhoto = useMyRhPhoto(Boolean(accountProfile?.hasPhoto));
+  const displayName = accountProfile?.fullName || firstName || roleBadge;
+  const displayClientId = accountProfile?.clientId || 'WAB-ADMIN';
+  const adminInitials = initials(displayName);
   const analytics: DashboardAnalytics = props.analytics ?? {
     dailyActivity: [],
     teamDistribution: [],
@@ -214,49 +221,121 @@ export function RhDashboard(props: RhDashboardProps) {
 
   return (
     <>
-      {/* Vue Mobile / Tablette : conservée à l’identique pour l’ergonomie APK */}
-      <div className="space-y-5 rounded-3xl bg-muted/40 p-2 sm:p-4 lg:hidden">
-        <div className="relative overflow-hidden rounded-b-[2rem] rounded-t-2xl border-b border-border/70 bg-background px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-20 text-foreground">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">WAB Infos · Gestion RH</p>
-              <p className="mt-1 text-sm font-semibold text-foreground">Tableau de bord de l’équipe</p>
-            </div>
-            <div className="flex items-center gap-1.5">
+      {/* Vue Mobile / Tablette : alignée sur l'accueil collaborateur (Topbar Profil + Salutation + Bandeau dégradé dynamique + Charts) */}
+      <div className="space-y-4 lg:hidden">
+        <header className="sticky top-0 z-30 -mx-3 border-b border-border/80 bg-background/95 px-4 pb-2.5 pt-[max(0.65rem,env(safe-area-inset-top))] backdrop-blur supports-[backdrop-filter]:bg-background/85">
+          <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
+            <Link
+              href="/rh/plus"
+              aria-label={`Ouvrir le compte et les paramètres de ${displayName}`}
+              className="flex min-w-0 items-center gap-2.5 text-left transition-opacity hover:opacity-90 active:opacity-80"
+            >
+              {adminPhoto ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={adminPhoto}
+                  alt=""
+                  className="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-border"
+                />
+              ) : (
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary ring-2 ring-border">
+                  {adminInitials}
+                </span>
+              )}
+              <div className="min-w-0">
+                <p className="truncate font-display text-sm font-bold leading-tight text-foreground">
+                  {displayName}
+                </p>
+                <p className="mt-0.5 truncate font-mono text-[10px] font-medium text-muted-foreground">
+                  ID : {displayClientId}
+                </p>
+              </div>
+            </Link>
+            <div className="flex shrink-0 items-center gap-1">
               <SharedManagementBell />
             </div>
           </div>
-        </div>
+        </header>
 
-        <section className="relative z-10 -mt-14 mx-1 rounded-2xl border border-border/80 bg-card p-4 shadow-md sm:mx-2 sm:p-5">
-          <div className="min-w-0">
-            <RhGreeting firstName={firstName} className="truncate font-display text-2xl font-bold tracking-tight" />
-            <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />{roleBadge}
+        <div className="flex items-start justify-between gap-3 px-1 pt-1">
+          <div className="min-w-0 flex-1">
+            <RhGreeting firstName={firstName} className="truncate font-display text-base font-bold tracking-tight text-foreground sm:text-lg" />
+            <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+              <span className="truncate">{roleBadge}</span>
             </p>
           </div>
+          {totalActionable === 0 ? (
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+              <CircleCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              Dossiers à jour
+            </span>
+          ) : (
+            <Link
+              href={(withdrawalsPending ?? 0) > 0 ? '/rh/retraits' : '/rh/conges'}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] font-bold text-amber-800 transition hover:bg-amber-500/20 dark:text-amber-200"
+            >
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+              <span>{totalActionable} à traiter</span>
+            </Link>
+          )}
+        </div>
 
-          <div className="mt-4 border-y border-border/70">
-            <p className="pt-2.5 text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">À traiter</p>
-            <div className="grid grid-cols-4 divide-x divide-border/70 text-center">
+        <section
+          aria-label="Synthèse de gestion RH"
+          className="wab-hero-gradient relative overflow-hidden rounded-3xl p-4 text-white shadow-xl transition-all duration-300 sm:p-5"
+        >
+          <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-white/10 blur-2xl" aria-hidden="true" />
+          <div className="pointer-events-none absolute -bottom-12 left-8 h-28 w-28 rounded-full bg-black/15 blur-2xl" aria-hidden="true" />
+
+          <div className="relative z-10 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold tracking-wide text-white/95 backdrop-blur-sm">
+                Pilotage RH · À traiter
+              </span>
+              <Link
+                href="/rh/plus"
+                aria-label="Toutes les rubriques RH (onglet Vous)"
+                className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white/90 transition hover:bg-white/20"
+              >
+                Tout voir
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
               {counters.map((item) => (
-                <Link key={item.href} href={item.href} className="px-1 py-3">
-                  <p className={`font-display text-xl font-bold tabular-nums ${item.value !== null && item.value > 0 && item.alert ? 'text-primary' : 'text-foreground'}`} title={item.value === null ? 'Non disponible' : undefined}>{item.value ?? '—'}</p>
-                  <p className="mt-0.5 truncate text-[11px] font-semibold text-muted-foreground">{item.label}</p>
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="rounded-2xl border border-white/15 bg-white/10 px-1.5 py-3 text-center backdrop-blur-sm transition hover:bg-white/15"
+                >
+                  <p className="font-display text-lg font-bold tabular-nums text-white sm:text-xl" title={item.value === null ? 'Non disponible' : undefined}>
+                    {item.value ?? '—'}
+                  </p>
+                  <p className="mt-0.5 truncate text-[10px] font-medium text-white/80 sm:text-[11px]">{item.label}</p>
                 </Link>
               ))}
             </div>
-          </div>
 
-          {primary.length > 0 && <div className={`mt-4 grid gap-2.5 sm:gap-3 ${primary.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
-            {primary.map(({ href, label, icon: Icon }, index) => (
-              <Link key={href} href={href} className={index === 0
-                ? 'inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-3 py-2.5 text-xs font-bold text-primary-foreground shadow-sm shadow-primary/30 transition hover:bg-primary/90 sm:text-sm'
-                : 'inline-flex items-center justify-center gap-2 rounded-xl border-2 border-primary bg-primary/10 px-3 py-2.5 text-xs font-bold text-primary transition hover:bg-primary/15 sm:text-sm'}>
-                <Icon className="h-4 w-4" /> {label}
-              </Link>
-            ))}
-          </div>}
+            {primary.length > 0 && (
+              <div className={`grid gap-2.5 ${primary.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                {primary.map(({ href, label, icon: Icon }, index) => (
+                  <Link
+                    key={href}
+                    href={href}
+                    className={
+                      index === 0
+                        ? 'inline-flex items-center justify-center gap-2 rounded-2xl bg-white px-3 py-2.5 text-xs font-bold text-[#9e172e] shadow-sm transition hover:bg-white/95 active:scale-[0.99] sm:text-sm'
+                        : 'inline-flex items-center justify-center gap-2 rounded-2xl border border-white/25 bg-white/15 px-3 py-2.5 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-white/25 active:scale-[0.99] sm:text-sm'
+                    }
+                  >
+                    <Icon className="h-4 w-4 shrink-0" /> <span className="truncate">{label}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
         </section>
 
         <section className="rounded-2xl border border-border bg-card p-3.5 shadow-sm sm:p-4">
@@ -292,6 +371,93 @@ export function RhDashboard(props: RhDashboardProps) {
             ))}
           </div>
         </section>}
+
+        {/* Graphiques animés Admin RH sur mobile */}
+        <section className="rounded-3xl border border-border bg-card p-4 shadow-sm sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                <BarChart3 className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="text-sm font-bold text-foreground">Statistiques d’équipe</h2>
+                <p className="text-[11px] text-muted-foreground">
+                  {mobileChartTab === 'activity'
+                    ? 'Activité RH des 14 derniers jours'
+                    : mobileChartTab === 'finance'
+                      ? `Flux mensuels (${financeCurrency}) sur 6 mois`
+                      : `${collaborators} collaborateur${collaborators > 1 ? 's' : ''} actif${collaborators > 1 ? 's' : ''}`}
+                </p>
+              </div>
+            </div>
+            <div role="tablist" aria-label="Statistiques équipe" className="flex items-center gap-1 rounded-xl bg-muted/70 p-1">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobileChartTab === 'activity'}
+                onClick={() => setMobileChartTab('activity')}
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                  mobileChartTab === 'activity' ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <Activity className="h-3 w-3" />
+                Activité
+              </button>
+              {capabilities.financeRead && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mobileChartTab === 'finance'}
+                  onClick={() => setMobileChartTab('finance')}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                    mobileChartTab === 'finance' ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <WalletCards className="h-3 w-3" />
+                  Finances
+                </button>
+              )}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobileChartTab === 'teams'}
+                onClick={() => setMobileChartTab('teams')}
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                  mobileChartTab === 'teams' ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <PieChartIcon className="h-3 w-3" />
+                Équipes
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-3">
+            {mobileChartTab === 'activity' && <DashboardActivityChart data={analytics.dailyActivity} height={190} />}
+            {mobileChartTab === 'finance' && capabilities.financeRead && (
+              <div className="space-y-2.5">
+                <div className="flex justify-end">
+                  <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 text-[11px] font-bold">
+                    {(['USD', 'CDF'] as const).map((curr) => (
+                      <button
+                        key={curr}
+                        type="button"
+                        onClick={() => setFinanceCurrency(curr)}
+                        className={`rounded-md px-2 py-0.5 transition ${
+                          financeCurrency === curr ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground'
+                        }`}
+                      >
+                        {curr}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <DashboardFinanceChart data={analytics.monthlyFinance} currency={financeCurrency} height={185} />
+              </div>
+            )}
+            {mobileChartTab === 'teams' && <DashboardDonutChart data={analytics.teamDistribution} height={175} />}
+          </div>
+        </section>
 
         <section className="rounded-2xl border border-border bg-card p-3.5 shadow-sm sm:p-4">
           <div className="flex items-center justify-between gap-3">
@@ -464,7 +630,7 @@ export function RhDashboard(props: RhDashboardProps) {
           </div>
 
           <div className="col-span-5 flex flex-col gap-4 xl:col-span-4">
-            <section className={`overflow-hidden rounded-xl ${RH_GRADIENT_HERO} p-4 text-white shadow-md`}>
+            <section className="wab-hero-gradient overflow-hidden rounded-xl p-4 text-white shadow-md transition-all duration-300">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-sm font-semibold text-white/90">
                   <WalletCards className="h-4 w-4" /> Soldes disponibles

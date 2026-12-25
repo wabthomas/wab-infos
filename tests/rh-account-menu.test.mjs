@@ -157,4 +157,24 @@ test('thèmes applicatifs WAB (au moins 4 thèmes UI tech + sélecteur style Wha
   assert.match(mySettings, /WhatsAppAppearancePicker/);
   const themeSettings = await read('components/redaction/theme-settings.tsx');
   assert.match(themeSettings, /WhatsAppAppearancePicker/);
+  assert.match(themeSettings, /canManageGlobalDefault/);
+
+  const pickerMod = await read('components/redaction/app-theme-picker.tsx');
+  assert.match(pickerMod, /\/api\/redaction\/app-theme/);
+  assert.match(pickerMod, /resetUserOverrides/);
+
+  const adminDash = await read('components/redaction/rh/rh-dashboard.tsx');
+  assert.match(adminDash, /wab-hero-gradient/);
+  assert.match(adminDash, /href="\/rh\/plus"/);
+  assert.match(adminDash, /ID : \{displayClientId\}/);
+  assert.match(adminDash, /DashboardActivityChart/);
+
+  const bell = await read('components/redaction/rh/management-bell.tsx');
+  assert.match(bell, /RhFormModal/);
+  assert.match(bell, /BellDot/);
+  assert.match(bell, /CheckCircle2/);
+
+  const rhParams = await read('app/(editor)/rh/parametres/page.tsx');
+  assert.match(rhParams, /apparence/);
+  assert.match(rhParams, /canManageGlobalDefault/);
 });

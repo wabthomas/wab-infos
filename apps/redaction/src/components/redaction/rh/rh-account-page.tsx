@@ -217,6 +217,7 @@ export function RhAccountPage({
   settingsGroups,
   defaultTab = 'settings',
   chatSwitch,
+  canManageGlobalDefault = false,
 }: {
   name: string;
   email: string;
@@ -238,6 +239,7 @@ export function RhAccountPage({
   settingsGroups?: AccountGroup[];
   defaultTab?: 'settings' | 'tools';
   chatSwitch?: ChatSwitchInfo;
+  canManageGlobalDefault?: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -578,7 +580,7 @@ export function RhAccountPage({
           </button>
         </div>
         <div className="min-h-0 overflow-y-auto p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-          <WhatsAppAppearancePicker compact />
+          <WhatsAppAppearancePicker compact canManageGlobalDefault={canManageGlobalDefault} />
         </div>
       </RhFormModal>
 

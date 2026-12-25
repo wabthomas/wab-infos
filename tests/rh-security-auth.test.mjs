@@ -118,3 +118,16 @@ test('Verrouillage 3 minutes, écran login 2FA/Passkey et logout topbar', async 
   assert.match(loginForm, /\/api\/redaction\/auth\/login\/2fa/);
   assert.match(loginForm, /\/api\/redaction\/auth\/passkey\/verify/);
 });
+
+test('Comptes admin sans fiche RH : accès Sécurité, Fuseau horaire, Cache et Thème par défaut', async () => {
+  const read = (path) => readFile(new URL(`../apps/redaction/src/${path}`, import.meta.url), 'utf8');
+  const [accountMenuMod, myRhLayout, appThemeApi] = await Promise.all([
+    read('lib/redaction/rh/account-menu.ts'),
+    read('app/(editor)/mon-rh/layout.tsx'),
+    read('app/api/redaction/app-theme/route.ts'),
+  ]);
+  assert.doesNotMatch(accountMenuMod, /\.\.\.whenGroup\(hasPerson,\s*\{\s*title:\s*'Sécurité et connexion'/);
+  assert.match(myRhLayout, /pathname\.startsWith\('\/mon-rh\/parametres'\)/);
+  assert.match(appThemeApi, /updateGlobalAppThemeDefaults/);
+  assert.match(appThemeApi, /isRedactionSuperAdmin/);
+});

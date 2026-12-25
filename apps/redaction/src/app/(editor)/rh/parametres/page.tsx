@@ -13,6 +13,7 @@ import { RhMaishaPaySettings } from '@/components/redaction/rh/rh-maishapay-sett
 import { RhSasPaySettings } from '@/components/redaction/rh/rh-saspay-settings';
 import { FinancialMovementsHub } from '@/components/redaction/rh/financial-movements-hub';
 import { SignatoriesSettings } from '@/components/redaction/rh/signatories-settings';
+import { ThemeSettings } from '@/components/redaction/theme-settings';
 import { RhSettingsTabs } from '@/components/redaction/rh/rh-settings-tabs';
 import { getRhCapabilities } from '@/lib/redaction/rh/authorization';
 
@@ -51,6 +52,7 @@ export default async function RhSettingsPage() {
       { id: 'annonce', label: 'Annonce collaborateurs', description: 'Message important affiché à l’ouverture de l’espace RH.', icon: 'announcement', content: <AnnouncementSettings /> },
       { id: 'voice', label: 'Voix des actions RH', description: 'Tester les annonces vocales de pointage et de prestation.', icon: 'voice', content: <RhVoiceAdminTest /> },
       { id: 'features', label: 'Fonctionnalités', description: 'Activer ou désactiver les modules du RH et leurs accès.', icon: 'features', content: <FeatureSettings /> },
+      { id: 'apparence', label: 'Apparence & thème global', description: 'Définir le thème visuel et le mode d’affichage par défaut pour toute l’équipe.', icon: 'palette', content: <ThemeSettings canManageGlobalDefault /> },
       { id: 'roles', label: 'Rôles & accès', description: 'Attribuer les rôles RH délégués aux comptes autorisés.', icon: 'roles', content: <RoleManager /> },
     ]} />
 

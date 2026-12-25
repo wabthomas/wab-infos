@@ -70,6 +70,7 @@ export default async function RhAccountMenuPage({ searchParams }: { searchParams
       settingsGroups={settingsGroups}
       defaultTab={params.tab === 'tools' ? 'tools' : 'settings'}
       chatSwitch={chatSwitch}
+      canManageGlobalDefault={isSuperAdmin || capabilities.accessManage}
     />
   );
 }
