@@ -53,7 +53,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <link rel="apple-touch-icon" href="/logo.png" />
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var def='${safeDefaultTheme}';var ver=${safeForceVer};var storedVer=Number(localStorage.getItem('wab-app-theme-default-ver')||'0');if(storedVer<ver){localStorage.removeItem('wab-app-theme');localStorage.removeItem('wab-app-theme-override');localStorage.setItem('wab-app-theme-default-ver',String(ver));document.documentElement.dataset.wabTheme=def;return;}var ov=localStorage.getItem('wab-app-theme-override')==='1';var t=localStorage.getItem('wab-app-theme');var ok={'wab-signature':1,'navy-command':1,'crimson-carbon':1,'emerald-fintech':1,'editorial-paper':1};document.documentElement.dataset.wabTheme=(ov&&t&&ok[t])?t:def;}catch(e){}})();`,
+            __html: `(function(){try{var def='${safeDefaultTheme}';var ver=${safeForceVer};var storedVer=Number(localStorage.getItem('wab-app-theme-default-ver')||'0');if(storedVer<ver){localStorage.removeItem('wab-app-theme');localStorage.removeItem('wab-app-theme-override');localStorage.setItem('wab-app-theme-default-ver',String(ver));document.documentElement.dataset.wabTheme=def;return;}var ov=localStorage.getItem('wab-app-theme-override')==='1';var t=localStorage.getItem('wab-app-theme');var ok={'wab-signature':1,'christmas':1,'navy-command':1,'crimson-carbon':1,'emerald-fintech':1,'editorial-paper':1};document.documentElement.dataset.wabTheme=(ov&&t&&ok[t])?t:def;}catch(e){}})();`,
           }}
         />
       </head>

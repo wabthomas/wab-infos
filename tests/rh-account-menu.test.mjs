@@ -177,4 +177,11 @@ test('thèmes applicatifs WAB (au moins 4 thèmes UI tech + sélecteur style Wha
   const rhParams = await read('app/(editor)/rh/parametres/page.tsx');
   assert.match(rhParams, /apparence/);
   assert.match(rhParams, /canManageGlobalDefault/);
+
+  assert.ok(APP_THEMES.some((t) => t.id === 'christmas'), 'le thème Noël doit être présent');
+  const profileSheet = await read('components/redaction/rh/rh-profile-sheet.tsx');
+  assert.match(profileSheet, /Nom complet affiché/);
+  assert.match(profileSheet, /displayName: fullName/);
+  const photoRoute = await read('app/api/redaction/rh/mon-espace/fiche/photo/route.ts');
+  assert.match(photoRoute, /saveAccountAvatar/);
 });

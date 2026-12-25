@@ -11,6 +11,7 @@ export function isAppThemeMode(value: unknown): value is AppThemeMode {
 
 export type AppThemeId =
   | 'wab-signature'
+  | 'christmas'
   | 'navy-command'
   | 'crimson-carbon'
   | 'emerald-fintech'
@@ -66,6 +67,34 @@ export const APP_THEMES: readonly AppThemeDefinition[] = [
       text: '#f4f4f5',
       statusColor: '#0e0b18',
       heroGradient: 'linear-gradient(135deg, #b91c3b 0%, #5b1433 50%, #10254a 100%)',
+    },
+  },
+  {
+    id: 'christmas',
+    name: 'Noël & Fêtes',
+    subtitle: 'Sapin émeraude, rouge festif & or hivernal',
+    badge: 'Festif',
+    light: {
+      bg: '#f3faf6',
+      card: '#ffffff',
+      primary: '#b91c1c',
+      secondary: '#15803d',
+      muted: '#e2f2e7',
+      border: '#cbe4d3',
+      text: '#0f2419',
+      statusColor: '#f3faf6',
+      heroGradient: 'linear-gradient(135deg, #b91c1c 0%, #991b1b 38%, #14532d 76%, #ca8a04 100%)',
+    },
+    dark: {
+      bg: '#05100a',
+      card: '#0b1d14',
+      primary: '#ef4444',
+      secondary: '#22c55e',
+      muted: '#122b1e',
+      border: '#1d412d',
+      text: '#ecfdf5',
+      statusColor: '#071a10',
+      heroGradient: 'linear-gradient(135deg, #991b1b 0%, #14532d 58%, #a16207 100%)',
     },
   },
   {

@@ -14,16 +14,25 @@ async function ensureProfileExtrasSchema(): Promise<void> {
         CREATE TABLE IF NOT EXISTS redaction_rh.user_profile_extras (
           account_id integer NOT NULL,
           account_email varchar(320) NOT NULL,
+          display_name varchar(120) NOT NULL DEFAULT '',
           username varchar(60) NOT NULL DEFAULT '',
           bio_info varchar(280) NOT NULL DEFAULT '',
           phone varchar(40) NOT NULL DEFAULT '',
           cover_preset varchar(32) NOT NULL DEFAULT 'wab',
           cover_bytes bytea,
           cover_mime varchar(40),
+          avatar_bytes bytea,
+          avatar_mime varchar(40),
           social_links jsonb NOT NULL DEFAULT '{}'::jsonb,
           updated_at timestamptz NOT NULL DEFAULT now(),
           PRIMARY KEY (account_id, account_email)
         );
+        ALTER TABLE redaction_rh.user_profile_extras
+          ADD COLUMN IF NOT EXISTS display_name varchar(120) NOT NULL DEFAULT '';
+        ALTER TABLE redaction_rh.user_profile_extras
+          ADD COLUMN IF NOT EXISTS avatar_bytes bytea;
+        ALTER TABLE redaction_rh.user_profile_extras
+          ADD COLUMN IF NOT EXISTS avatar_mime varchar(40);
       `);
     })().catch((error) => {
       schemaReadyPromise = null;
@@ -88,12 +97,15 @@ export function parseCoverDataUrl(value: unknown): { bytes: Buffer; mime: string
 export async function getProfileExtras(
   principal: RhPrincipal,
   fallbacks?: {
+    displayName?: string;
     username?: string;
     bioInfo?: string;
     phone?: string;
     twitter?: string;
   },
 ): Promise<{
+  displayName: string;
+  hasAvatar: boolean;
   username: string;
   bioInfo: string;
   phone: string;
@@ -103,7 +115,9 @@ export async function getProfileExtras(
 }> {
   await ensureProfileExtrasSchema();
   const res = await db().query(
-    `SELECT username, bio_info AS "bioInfo", phone, cover_preset AS "coverPreset",
+    `SELECT display_name AS "displayName",
+            (avatar_bytes IS NOT NULL) AS "hasAvatar",
+            username, bio_info AS "bioInfo", phone, cover_preset AS "coverPreset",
             CASE WHEN cover_bytes IS NULL THEN NULL ELSE 'data:' || cover_mime || ';base64,' || encode(cover_bytes, 'base64') END AS "coverDataUrl",
             social_links AS "socialLinks"
        FROM redaction_rh.user_profile_extras
@@ -113,6 +127,8 @@ export async function getProfileExtras(
   const row = res.rows[0] ?? null;
   const preset = COVER_PRESETS.includes(row?.coverPreset) ? (row.coverPreset as CoverPreset) : 'wab';
   return {
+    displayName: row?.displayName?.trim() || cleanText(fallbacks?.displayName, 120),
+    hasAvatar: Boolean(row?.hasAvatar),
     username: row?.username?.trim() || normalizeUsername(fallbacks?.username),
     bioInfo: row?.bioInfo?.trim() || cleanText(fallbacks?.bioInfo, 280),
     phone: row?.phone?.trim() || cleanText(fallbacks?.phone, 40),
@@ -122,9 +138,48 @@ export async function getProfileExtras(
   };
 }
 
+export async function getAccountAvatar(
+  principal: RhPrincipal,
+): Promise<{ bytes: Buffer; mime: string; dataUrl: string } | null> {
+  await ensureProfileExtrasSchema();
+  const res = await db().query<{ bytes: Buffer | null; mime: string | null }>(
+    `SELECT avatar_bytes AS bytes, avatar_mime AS mime
+       FROM redaction_rh.user_profile_extras
+      WHERE account_id=$1 AND LOWER(account_email)=LOWER($2)`,
+    [principal.id, principal.email],
+  );
+  const row = res.rows[0];
+  if (!row?.bytes) return null;
+  const mime = row.mime || 'image/jpeg';
+  return {
+    bytes: row.bytes,
+    mime,
+    dataUrl: `data:${mime};base64,${row.bytes.toString('base64')}`,
+  };
+}
+
+export async function saveAccountAvatar(
+  principal: RhPrincipal,
+  bytes: Buffer,
+  mime: string,
+): Promise<void> {
+  await ensureProfileExtrasSchema();
+  await db().query(
+    `INSERT INTO redaction_rh.user_profile_extras
+       (account_id, account_email, avatar_bytes, avatar_mime, updated_at)
+     VALUES ($1, LOWER($2), $3, $4, now())
+     ON CONFLICT (account_id, account_email) DO UPDATE
+       SET avatar_bytes = EXCLUDED.avatar_bytes,
+           avatar_mime = EXCLUDED.avatar_mime,
+           updated_at = now()`,
+    [principal.id, principal.email, bytes, mime],
+  );
+}
+
 export async function saveProfileExtras(
   principal: RhPrincipal,
   input: {
+    displayName?: unknown;
     username?: unknown;
     bioInfo?: unknown;
     phone?: unknown;
@@ -135,6 +190,8 @@ export async function saveProfileExtras(
   collaboratorId?: string | null,
 ): Promise<{ ok: true }> {
   await ensureProfileExtrasSchema();
+  const hasDisplayName = input.displayName !== undefined;
+  const displayName = hasDisplayName ? cleanText(input.displayName, 120) : '';
   const username = normalizeUsername(input.username);
   const bioInfo = cleanText(input.bioInfo, 280);
   const phone = cleanText(input.phone, 40);
@@ -152,21 +209,25 @@ export async function saveProfileExtras(
     await client.query('BEGIN');
     await client.query(
       `INSERT INTO redaction_rh.user_profile_extras
-         (account_id, account_email, username, bio_info, phone, cover_preset, cover_bytes, cover_mime, social_links, updated_at)
-       VALUES ($1, LOWER($2), $3, $4, $5, $6, $7, $8, $9::jsonb, now())
+         (account_id, account_email, display_name, username, bio_info, phone, cover_preset, cover_bytes, cover_mime, social_links, updated_at)
+       VALUES ($1, LOWER($2), $3, $4, $5, $6, $7, $8, $9, $10::jsonb, now())
        ON CONFLICT (account_id, account_email) DO UPDATE
-         SET username = EXCLUDED.username,
+         SET display_name = CASE
+               WHEN $11 THEN EXCLUDED.display_name
+               ELSE redaction_rh.user_profile_extras.display_name
+             END,
+             username = EXCLUDED.username,
              bio_info = EXCLUDED.bio_info,
              phone = EXCLUDED.phone,
              cover_preset = EXCLUDED.cover_preset,
              cover_bytes = CASE
-               WHEN $10 = 'remove' THEN NULL
-               WHEN $10 = 'keep' THEN redaction_rh.user_profile_extras.cover_bytes
+               WHEN $12 = 'remove' THEN NULL
+               WHEN $12 = 'keep' THEN redaction_rh.user_profile_extras.cover_bytes
                ELSE EXCLUDED.cover_bytes
              END,
              cover_mime = CASE
-               WHEN $10 = 'remove' THEN NULL
-               WHEN $10 = 'keep' THEN redaction_rh.user_profile_extras.cover_mime
+               WHEN $12 = 'remove' THEN NULL
+               WHEN $12 = 'keep' THEN redaction_rh.user_profile_extras.cover_mime
                ELSE EXCLUDED.cover_mime
              END,
              social_links = EXCLUDED.social_links,
@@ -174,6 +235,7 @@ export async function saveProfileExtras(
       [
         principal.id,
         principal.email,
+        displayName,
         username,
         bioInfo,
         phone,
@@ -181,6 +243,7 @@ export async function saveProfileExtras(
         typeof coverParsed === 'object' && coverParsed ? coverParsed.bytes : null,
         typeof coverParsed === 'object' && coverParsed ? coverParsed.mime : null,
         JSON.stringify(socialLinks),
+        hasDisplayName,
         coverParsed === 'remove' ? 'remove' : coverParsed === null ? 'keep' : 'set',
       ],
     );

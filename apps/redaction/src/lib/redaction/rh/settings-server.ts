@@ -57,7 +57,7 @@ export function buildRhAccountProfile({
     accountType,
     memberSinceYear,
     hasPhoto: Boolean(person?.hasPhoto),
-    canEditPhoto: Boolean(person),
+    canEditPhoto: true,
   };
 }
 
@@ -103,6 +103,7 @@ export async function loadRhProfileDetails({
 
   const extras = principal
     ? await getProfileExtras(principal, {
+        displayName: base.fullName,
         username: fallbackUsername,
         bioInfo: fallbackBio,
         phone: fallbackPhone,
@@ -111,9 +112,13 @@ export async function loadRhProfileDetails({
     : null;
 
   const location = [empRow?.city, empRow?.country].filter(Boolean).join(', ');
+  const resolvedName = extras?.displayName?.trim() || base.fullName;
 
   return {
     ...base,
+    fullName: resolvedName,
+    hasPhoto: Boolean(base.hasPhoto || extras?.hasAvatar),
+    canEditPhoto: true,
     username: extras?.username || fallbackUsername.replace(/^@+/, ''),
     bioInfo: extras?.bioInfo || fallbackBio,
     phone: extras?.phone || fallbackPhone,

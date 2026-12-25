@@ -1,10 +1,30 @@
 import { handleError, json, readBody, validOrigin } from '@/lib/redaction/rh/api';
 import { getMyCollaborator } from '@/lib/redaction/rh/database';
 import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
-import { saveProfileExtras } from '@/lib/redaction/rh/profile-extras-db';
+import {
+  getAccountAvatar,
+  getProfileExtras,
+  saveProfileExtras,
+} from '@/lib/redaction/rh/profile-extras-db';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+
+export async function GET() {
+  try {
+    const principal = await requireRhPrincipal();
+    const [extras, avatar] = await Promise.all([
+      getProfileExtras(principal).catch(() => null),
+      getAccountAvatar(principal).catch(() => null),
+    ]);
+    return json({
+      displayName: extras?.displayName || '',
+      photo: avatar?.dataUrl ?? null,
+    });
+  } catch (error) {
+    return handleError(error);
+  }
+}
 
 export async function PATCH(request: Request) {
   try {
@@ -24,6 +44,7 @@ export async function PATCH(request: Request) {
     await saveProfileExtras(
       principal,
       {
+        displayName: payload.displayName,
         username: payload.username,
         bioInfo: payload.bioInfo,
         phone: payload.phone,

@@ -1,23 +1,29 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { greetingText } from '@/lib/redaction/rh/brand';
+import { seasonalWishForDate, smartGreetingText } from '@/lib/redaction/rh/brand';
 
 /**
- * Salutation selon l’heure **de l’appareil** (révision 4, C). Calculée après affichage pour éviter tout
- * décalage serveur / fuseau ; réévaluée chaque minute si l’application reste ouverte.
+ * Salutation contextuelle selon la date (vœux pour Noël, Nouvel An, Pâques…) et l’heure locale
+ * de l’appareil. Réévaluée chaque minute si l’application reste ouverte.
  */
 export function RhGreeting({ firstName, className = '' }: { firstName?: string | null; className?: string }) {
-  const [hour, setHour] = useState<number | null>(null);
+  const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
-    const update = () => setHour(new Date().getHours());
+    const update = () => setNow(new Date());
     update();
     const timer = window.setInterval(update, 60_000);
     return () => window.clearInterval(timer);
   }, []);
+  const text = now ? smartGreetingText(now, firstName) : '';
+  const isFestive = now ? Boolean(seasonalWishForDate(now)) : false;
+
   return (
-    <h1 className={`${className} ${hour === null ? 'invisible' : ''}`} aria-live="off">
-      {greetingText(hour ?? 9, firstName)}
+    <h1
+      className={`${className} ${now === null ? 'invisible' : ''} ${isFestive ? 'text-primary' : ''}`}
+      aria-live="off"
+    >
+      {text || 'Bonjour'}
     </h1>
   );
 }

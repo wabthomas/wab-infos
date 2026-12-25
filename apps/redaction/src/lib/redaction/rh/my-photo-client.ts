@@ -13,21 +13,43 @@ function publish(value: string) {
   listeners.forEach((listener) => listener(value));
 }
 
-/** Photo de la fiche RH liée au compte (data URL) ; chaîne vide si aucune fiche ou aucune photo. */
+/** Photo du compte RH (fiche collaborateur si liée, sinon avatar du compte admin). */
 export function loadMyRhPhoto(): Promise<string> {
   if (cached && Date.now() - cached.at < TTL) return Promise.resolve(cached.value);
   if (inflight) return inflight;
-  inflight = fetchRedaction('/api/redaction/rh/mon-espace/fiche', { cache: 'no-store' })
-    .then(async (response) => (response.ok ? ((await response.json()) as { profile?: { photo?: string | null } }).profile?.photo ?? '' : ''))
-    .catch(() => '')
-    .then((value) => { publish(value); return value; })
-    .finally(() => { inflight = null; });
+  inflight = (async () => {
+    try {
+      const response = await fetchRedaction('/api/redaction/rh/mon-espace/fiche', { cache: 'no-store' });
+      if (response.ok) {
+        const photo = ((await response.json()) as { profile?: { photo?: string | null } }).profile?.photo ?? '';
+        if (photo) return photo;
+      }
+    } catch {
+      // ignore and fall back to account avatar
+    }
+    try {
+      const profileRes = await fetchRedaction('/api/redaction/rh/mon-espace/profil', { cache: 'no-store' });
+      if (profileRes.ok) {
+        return ((await profileRes.json()) as { photo?: string | null }).photo ?? '';
+      }
+    } catch {
+      // ignore
+    }
+    return '';
+  })()
+    .then((value) => {
+      publish(value);
+      return value;
+    })
+    .finally(() => {
+      inflight = null;
+    });
   return inflight;
 }
 
 /**
  * Signale un changement de photo : avec la nouvelle valeur, tous les affichages (barre basse, menu du haut,
- * page « Vous ») se mettent à jour immédiatement ; sans valeur, la photo est rechargée depuis la fiche.
+ * page « Vous ») se mettent à jour immédiatement ; sans valeur, la photo est rechargée.
  */
 export function invalidateMyRhPhoto(value?: string) {
   if (typeof value === 'string') { publish(value); return; }

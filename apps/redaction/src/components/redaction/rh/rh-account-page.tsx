@@ -243,7 +243,7 @@ export function RhAccountPage({
 }) {
   const router = useRouter();
   const toast = useToast();
-  const loadedPhoto = useMyRhPhoto((photoEnabled || Boolean(profile?.hasPhoto)) && !photoUrl);
+  const loadedPhoto = useMyRhPhoto((photoEnabled || Boolean(profile?.hasPhoto) || Boolean(profileDetails?.hasPhoto)) && !photoUrl);
   const photo = photoUrl || loadedPhoto;
   const hasTabbedLayout = Boolean(settingsGroups && settingsGroups.length > 0);
   const [activeTab, setActiveTab] = useState<'settings' | 'tools'>(hasTabbedLayout ? defaultTab : 'tools');
@@ -311,10 +311,10 @@ export function RhAccountPage({
     window.setTimeout(() => setCopiedClientId(false), 1800);
   }
 
-  const displayName = profile?.fullName ?? name;
+  const displayName = profileDetails?.fullName || profile?.fullName || name;
   const displayEmail = profile?.email ?? email;
   const displayBadge = profile?.accountType ?? badge;
-  const canEditPhoto = profile ? profile.canEditPhoto : photoEnabled;
+  const canEditPhoto = profile?.canEditPhoto ?? true;
   const resolvedDetails: RhProfileDetails | null = profileDetails ?? (profile
     ? {
         ...profile,

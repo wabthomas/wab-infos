@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { RH_GRADIENT_BAR, RH_GRADIENT_BUTTON, RH_GRADIENT_HERO, greetingFor, greetingText } from '../apps/redaction/src/lib/redaction/rh/brand.ts';
+import { RH_GRADIENT_BAR, RH_GRADIENT_BUTTON, RH_GRADIENT_HERO, greetingFor, greetingText, seasonalWishForDate, smartGreetingText } from '../apps/redaction/src/lib/redaction/rh/brand.ts';
 import { rhScreenInfo } from '../apps/redaction/src/lib/redaction/rh/rh-screens.ts';
 import { SPACE_GROUP_TITLE, buildAccountSettingsGroups, buildAdminAccountGroups, buildMyAccountGroups, buildSpaceGroup, canOpenRhManagement } from '../apps/redaction/src/lib/redaction/rh/account-menu.ts';
 
@@ -63,11 +63,16 @@ test('C : salutation selon l’heure de l’appareil', async () => {
   assert.equal(greetingFor(0), 'Bonsoir');
   assert.equal(greetingText(9, 'Thomas'), 'Bonjour, Thomas');
   assert.equal(greetingText(20, '  '), 'Bonsoir');
+  assert.equal(seasonalWishForDate(new Date(2026, 11, 25)), 'Joyeux Noël');
+  assert.equal(smartGreetingText(new Date(2026, 11, 25, 10, 0), 'Thomas'), 'Joyeux Noël, Thomas');
+  assert.equal(smartGreetingText(new Date(2027, 0, 1, 9, 0), 'Thomas'), 'Bonne et heureuse année, Thomas');
+  assert.equal(seasonalWishForDate(new Date(2026, 3, 5)), 'Joyeuses Pâques');
+  assert.equal(seasonalWishForDate(new Date(2026, 6, 14)), null);
   const [myHome, greeting] = await Promise.all([src('components/redaction/rh/my-rh-dashboard.tsx'), src('components/redaction/rh/rh-greeting.tsx')]);
   assert.match(myHome, /<RhGreeting firstName=\{person\.firstName\}/);
   // Plus de grande photo dans la carte d’accueil.
   assert.doesNotMatch(myHome, /mon-espace\/fiche\/photo/);
-  assert.match(greeting, /new Date\(\)\.getHours\(\)/);
+  assert.match(greeting, /smartGreetingText/);
 });
 
 test('D : accueil Gestion RH aligné sur l’accueil collaborateur', async () => {

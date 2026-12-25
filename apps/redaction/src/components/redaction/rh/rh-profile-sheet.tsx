@@ -110,6 +110,7 @@ export function RhProfileSheet({
   const [saving, setSaving] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
+  const [fullName, setFullName] = useState(details.fullName);
   const [username, setUsername] = useState(details.username);
   const [bioInfo, setBioInfo] = useState(details.bioInfo);
   const [phone, setPhone] = useState(details.phone);
@@ -146,6 +147,7 @@ export function RhProfileSheet({
   }, [open]);
 
   useEffect(() => {
+    setFullName(details.fullName);
     setUsername(details.username);
     setBioInfo(details.bioInfo);
     setPhone(details.phone);
@@ -207,6 +209,7 @@ export function RhProfileSheet({
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          displayName: fullName,
           username,
           bioInfo,
           phone,
@@ -339,7 +342,7 @@ export function RhProfileSheet({
               </div>
 
               <h3 className="mt-3 font-display text-2xl font-bold tracking-tight text-foreground">
-                {details.fullName}
+                {fullName || details.fullName}
               </h3>
               <div className="mt-1.5 flex flex-wrap items-center justify-center gap-2 text-xs">
                 <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 font-semibold text-primary">
@@ -434,6 +437,18 @@ export function RhProfileSheet({
                     ))}
                   </div>
                 </div>
+
+                <label className="block text-xs font-semibold text-muted-foreground">
+                  Nom complet affiché
+                  <input
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    maxLength={120}
+                    required
+                    placeholder="Ex. Thomas Zawadi"
+                    className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground"
+                  />
+                </label>
 
                 <label className="block text-xs font-semibold text-muted-foreground">
                   Infos / À propos (style WhatsApp)
