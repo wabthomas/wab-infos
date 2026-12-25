@@ -30,7 +30,7 @@ test('A : topbar et headers RH mobile alignés sur le fond par défaut de l’ap
   assert.match(adminHome, /bg-background/);
   assert.doesNotMatch(adminHome, /ThemeToggle/);
   assert.match(shell, /inChat && `border-transparent \$\{RH_GRADIENT_BAR\} text-white`/);
-  assert.match(fab, /\$\{RH_GRADIENT_BUTTON\}/);
+  assert.match(fab, /wab-hero-gradient/);
   // Plus aucune couleur « messagerie verte » dans le Chat RH ni dans son bouton.
   for (const file of [chat, fab, shell]) assert.doesNotMatch(file, /#00a884|#075e54|#00866a|#128c7e|#d9fdd3|#005c4b|#efeae2|#172b28/i);
   assert.match(chat, /from-\[#c41e3a\] via-\[#9e172e\] to-\[#1d3557\] px-2 text-white/);

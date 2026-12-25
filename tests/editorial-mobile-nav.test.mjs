@@ -9,10 +9,8 @@ test('barre basse éditoriale : capsule flottante au dégradé de la charte, san
   const shell = await src('components/redaction/redaction-shell.tsx');
   // L'onglet E-mails a quitté la barre basse : la newsletter vit dans Réglages.
   assert.doesNotMatch(shell, /label="E-mails"/);
-  // La barre éditoriale réutilise la capsule flottante RH et le dégradé rouge → bordeaux → bleu nuit.
-  assert.match(shell, /EDITORIAL_NAV_BAR = `mx-auto flex w-full max-w-\[21\.5rem\] items-center gap-1 rounded-\[50px\] \$\{RH_GRADIENT_BAR\}/);
-  assert.ok(RH_GRADIENT_BAR.includes('from-[#c41e3a]'));
-  assert.match(shell, /inProfile && 'max-lg:px-0 max-lg:pt-0'/);
+  // La barre éditoriale réutilise la capsule flottante RH et s’adapte dynamiquement au thème actif.
+  assert.match(shell, /EDITORIAL_NAV_BAR = 'wab-hero-gradient mx-auto flex w-full max-w-\[21\.5rem\] items-center gap-1 rounded-\[50px\]/);
   // Position flottante unique pour tous les écrans (plus de barre plaque au bas de l'écran).
   assert.match(shell, /redaction-mobile-nav fixed z-40 lg:hidden \$\{rhBarHidden \? 'hidden' : ''\} \$\{RH_FLOATING_NAV_POSITION\}/);
   assert.match(shell, /floatingNav \? RH_FLOATING_NAV_BAR : EDITORIAL_NAV_BAR/);
@@ -38,22 +36,25 @@ test('Réglages : entrée E-mails vers la newsletter', async () => {
   assert.match(page, /Newsletter &amp; e-mails/);
 });
 
-test('Profil mobile : écran « Mon compte » (carte d\'identité, groupes pastel, déconnexion rouge)', async () => {
-  const page = await src('app/(editor)/profil/page.tsx');
+test('Profil mobile : écran aligné sur « Mon compte » RH (top header, thème repliable, logout topbar)', async () => {
+  const [page, shell, themeToggle] = await Promise.all([
+    src('app/(editor)/profil/page.tsx'),
+    src('components/redaction/redaction-shell.tsx'),
+    src('components/redaction/profile-theme-toggle.tsx'),
+  ]);
   // Carte d'identité avec raccourci d'édition (photo ou initiales, badge rôle).
   assert.match(page, /href="\/profil\/modifier"/);
-  assert.match(page, /rounded-3xl border border-border bg-card p-5 shadow-md/);
+  assert.match(page, /rounded-3xl border border-border bg-card p-5 shadow-sm/);
   // Groupes rubriqués avec pastilles pastel, comme « Mon compte » côté RH.
   assert.match(page, /AccountSection title="Rédaction"/);
   assert.match(page, /AccountSection title="Mon espace"/);
   assert.match(page, /bg-blue-500\/10 text-blue-700/);
-  // Le bandeau dégradé pleine largeur en haut mobile et l'ancre des notifications push sont conservés.
-  assert.match(page, /\$\{RH_GRADIENT_HERO\}/);
-  assert.match(page, /rounded-b-\[2rem\] lg:rounded-t-2xl/);
   assert.doesNotMatch(page, /StatTile/);
   assert.match(page, /<div id="notifications"[^>]*><ProfilePushSettings \/>/);
-  // Déconnexion en ligne rouge, comme sur l'écran « Mon compte » RH.
-  const logout = await src('components/redaction/profile-logout-button.tsx');
-  assert.match(logout, /bg-red-500\/10 text-red-600/);
-  assert.match(logout, /rounded-3xl border border-border bg-card px-4 py-3\.5/);
+  // Déconnexion déplacée dans la topbar Profil + Thème & apparence en toggle repliable.
+  assert.doesNotMatch(page, /ProfileLogoutButton/);
+  assert.match(page, /ProfileThemeToggle/);
+  assert.match(themeToggle, /aria-expanded=\{open\}/);
+  assert.match(shell, /\{inProfile && <RhMobileHeader/);
+  assert.match(shell, /actions=\{<MobileTopbarLogoutButton \/>\}/);
 });

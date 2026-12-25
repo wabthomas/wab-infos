@@ -207,9 +207,9 @@ function Avatar({ name, src, size = 36 }: { name?: string; src?: string; size?: 
 
 /** Barre basse flottante des espaces RH : position (au-dessus de la zone gestuelle) et capsule arrondie. */
 export const RH_FLOATING_NAV_POSITION = 'inset-x-6 bottom-[max(0.75rem,env(safe-area-inset-bottom))]';
-export const RH_FLOATING_NAV_BAR = 'mx-auto flex w-full max-w-[21.5rem] items-center gap-1 rounded-[50px] border border-border/70 bg-background/95 p-1.5 shadow-[0_18px_40px_-8px_rgba(15,23,42,0.55),0_8px_18px_-6px_rgba(15,23,42,0.3)] ring-1 ring-black/[0.04] backdrop-blur-xl supports-[backdrop-filter]:bg-background/80 dark:shadow-[0_18px_42px_-8px_rgba(0,0,0,0.85)] dark:ring-white/[0.06]';
-/** Barre basse éditoriale : même capsule flottante que la RH, mais dégradé de la charte (rouge → bordeaux → bleu nuit). */
-export const EDITORIAL_NAV_BAR = `mx-auto flex w-full max-w-[21.5rem] items-center gap-1 rounded-[50px] ${RH_GRADIENT_BAR} p-1.5 shadow-[0_18px_40px_-8px_rgba(15,23,42,0.65),0_8px_18px_-6px_rgba(15,23,42,0.38)] ring-1 ring-black/[0.1]`;
+export const RH_FLOATING_NAV_BAR = 'mx-auto flex w-full max-w-[21.5rem] items-center gap-1 rounded-[50px] border border-primary/20 bg-background/95 p-1.5 shadow-[0_18px_40px_-8px_rgba(15,23,42,0.55),0_8px_18px_-6px_rgba(15,23,42,0.3)] ring-1 ring-black/[0.04] backdrop-blur-xl supports-[backdrop-filter]:bg-background/80 dark:shadow-[0_18px_42px_-8px_rgba(0,0,0,0.85)] dark:ring-white/[0.06]';
+/** Barre basse éditoriale : même capsule flottante que la RH, harmonisée dynamiquement sur le thème actif. */
+export const EDITORIAL_NAV_BAR = 'wab-hero-gradient mx-auto flex w-full max-w-[21.5rem] items-center gap-1 rounded-[50px] p-1.5 shadow-[0_18px_40px_-8px_rgba(15,23,42,0.65),0_8px_18px_-6px_rgba(15,23,42,0.38)] ring-1 ring-white/15';
 
 export function MobileNavItem({
   href,
@@ -835,6 +835,11 @@ export function RedactionShell({
       {(!rhOnly || ((inRh || inCompta) && rhAdmin)) && sidebar}
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {inProfile && <RhMobileHeader
+          title="Profil"
+          onBack={() => goBackRh('/', (href) => router.push(href))}
+          actions={<MobileTopbarLogoutButton />}
+        />}
         {rhSubHeader && rhScreen && <RhMobileHeader
           title={rhScreen.title}
           onBack={rhScreen.showBack ? () => goBackRh(rhScreen.parent, (href) => router.push(href)) : undefined}
@@ -870,7 +875,6 @@ export function RedactionShell({
                 <ManagementBell state={managementNotifications} />
                 {rhOnly ? <MyRhTopbarActions /> : <ProfileMenu authorName={authorName} avatarUrl={avatarUrl} isSuperAdmin={isSuperAdmin} />}
               </> : <>
-                <ManagementBell state={managementNotifications} />
                 {!rhOnly && <RedactionNotificationsBell summary={summary} />}
               </>}
             </div>
@@ -902,11 +906,10 @@ export function RedactionShell({
               // La barre basse est flottante partout : contenu assez bas pour ne rien masquer.
               rhBarHidden ? 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]' : 'pb-[calc(7rem+env(safe-area-inset-bottom))]',
               pathname === '/parametres' || inRh || inCompta ? 'lg:max-w-[1400px]' : 'lg:max-w-6xl',
-              inChat && 'max-lg:px-0 max-lg:py-0 max-lg:pb-0',
-              inProfile && 'max-lg:px-0 max-lg:pt-0'
+              inChat && 'max-lg:px-0 max-lg:py-0 max-lg:pb-0'
             )}
           >
-            <div className={inChat ? 'hidden lg:block' : inProfile ? 'max-lg:px-4 max-lg:pt-2' : ''}><RedactionPushBanner rhOnly={rhOnly} /></div>
+            <div className={inChat ? 'hidden lg:block' : ''}><RedactionPushBanner rhOnly={rhOnly} /></div>
             <ManagementNotificationsContext.Provider value={managementNotifications}>{children}</ManagementNotificationsContext.Provider>
           </div>
         </main>

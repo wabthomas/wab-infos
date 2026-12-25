@@ -5,13 +5,11 @@ import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
 import { getMyCollaborator } from '@/lib/redaction/rh/database';
 import Link from 'next/link';
 import { BarChart3, BookUser, ChevronRight, FileText, Globe, MessageSquare, PenLine, Users } from 'lucide-react';
-import { getEditorProfile, getEditorStats, requireRedactionUser } from '@/lib/redaction/strapi-editor';
+import { getEditorProfile, getEditorStats } from '@/lib/redaction/strapi-editor';
 import { getStrapiMediaUrl } from '@/lib/utils';
-import { RH_GRADIENT_HERO } from '@/lib/redaction/rh/brand';
 import { ProfileAppVersion } from '@/components/redaction/profile-app-version';
-import { ProfileLogoutButton } from '@/components/redaction/profile-logout-button';
 import { ProfilePushSettings } from '@/components/redaction/profile-push-settings';
-import { ThemeSettings } from '@/components/redaction/theme-settings';
+import { ProfileThemeToggle } from '@/components/redaction/profile-theme-toggle';
 
 function initials(name: string): string {
   return name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('') || 'W';
@@ -97,50 +95,44 @@ export default async function RedactionProfilePage() {
   const rolePill = isSuperAdmin ? 'Administrateur' : author.role || 'Rédacteur';
 
   return (
-    <div className="space-y-5 max-lg:bg-muted/30 max-lg:pb-4 lg:rounded-3xl lg:bg-muted/40 lg:p-4">
-      <div className={`relative overflow-hidden rounded-b-[2rem] lg:rounded-t-2xl ${RH_GRADIENT_HERO} px-5 pt-[max(1.75rem,env(safe-area-inset-top))] pb-20 text-white shadow-lg`}>
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-white/80">WAB Infos · Rédaction</p>
-        <h1 className="mt-1 font-display text-2xl font-bold tracking-tight">Profil</h1>
-        <p className="mt-0.5 text-xs text-white/80">Votre compte rédaction</p>
-      </div>
+    <div className="mx-auto max-w-2xl space-y-4">
+      <section aria-label="Profil rédaction">
+        <Link
+          href="/profil/modifier"
+          className="flex items-center gap-4 rounded-3xl border border-border bg-card p-5 shadow-sm transition-colors hover:border-primary/30"
+        >
+          <span className="relative shrink-0">
+            <span className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full ring-2 ring-border sm:h-20 sm:w-20">
+              {avatarSrc ? (
+                <Image
+                  src={avatarSrc}
+                  alt=""
+                  width={160}
+                  height={160}
+                  className="h-full w-full object-cover"
+                  unoptimized
+                />
+              ) : (
+                <span className="flex h-full w-full items-center justify-center bg-gradient-to-br from-primary to-primary/70 text-lg font-bold text-primary-foreground">
+                  {initials(author.name)}
+                </span>
+              )}
+            </span>
+            <span className="absolute -bottom-0.5 -right-0.5 grid h-7 w-7 place-items-center rounded-full bg-primary text-primary-foreground ring-2 ring-card">
+              <PenLine className="h-3.5 w-3.5" />
+            </span>
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-display text-lg font-bold sm:text-xl">{author.name}</span>
+            <span className="mt-0.5 block truncate text-sm font-semibold text-primary">@{author.slug}</span>
+            <span className="mt-0.5 block truncate text-xs text-muted-foreground">{user.email}</span>
+            <span className="mt-2 inline-flex rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{rolePill}</span>
+          </span>
+          <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        </Link>
+      </section>
 
-      <div className="space-y-5 px-3 sm:px-4 lg:px-0">
-        {/* Carte d'identité, comme « Mon compte » côté RH : photo (ou initiales), raccourci d'édition, rôle. */}
-        <section className="relative z-10 -mt-14">
-          <Link
-            href="/profil/modifier"
-            className="flex items-center gap-4 rounded-3xl border border-border bg-card p-5 shadow-md transition-colors hover:border-primary/30"
-          >
-            <span className="relative shrink-0">
-              <span className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full ring-2 ring-background sm:h-20 sm:w-20">
-                {avatarSrc ? (
-                  <Image
-                    src={avatarSrc}
-                    alt=""
-                    width={160}
-                    height={160}
-                    className="h-full w-full object-cover"
-                    unoptimized
-                  />
-                ) : (
-                  <span className="flex h-full w-full items-center justify-center bg-gradient-to-br from-primary to-primary/70 text-lg font-bold text-primary-foreground">
-                    {initials(author.name)}
-                  </span>
-                )}
-              </span>
-              <span className="absolute -bottom-0.5 -right-0.5 grid h-7 w-7 place-items-center rounded-full bg-primary text-primary-foreground ring-2 ring-card">
-                <PenLine className="h-3.5 w-3.5" />
-              </span>
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-display text-lg font-bold sm:text-xl">{author.name}</span>
-              <span className="mt-0.5 block truncate text-sm font-semibold text-primary">@{author.slug}</span>
-              <span className="mt-0.5 block truncate text-xs text-muted-foreground">{user.email}</span>
-              <span className="mt-2 inline-flex rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{rolePill}</span>
-            </span>
-            <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          </Link>
-        </section>
+      <div className="space-y-4">
 
         <section aria-label="Statistiques rédaction" className="grid grid-cols-4 divide-x divide-border/70 py-1 text-center">
           <StatItem label="Articles" value={stats.totalArticles} />
@@ -171,11 +163,9 @@ export default async function RedactionProfilePage() {
           </AccountSection>
         )}
 
-        <ThemeSettings />
+        <ProfileThemeToggle canManageGlobalDefault={isSuperAdmin} />
 
         <div id="notifications" className="scroll-mt-20"><ProfilePushSettings /></div>
-
-        <ProfileLogoutButton />
 
         <ProfileAppVersion />
       </div>
