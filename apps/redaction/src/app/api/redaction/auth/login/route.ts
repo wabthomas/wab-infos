@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import { headers } from 'next/headers';
+import { getAccountTwoFactorEnabled } from '@/lib/redaction/rh/user-security-db';
+import { sealPendingTwoFactorToken } from '@/lib/redaction/rh/user-security-crypto';
 import {
-  REDACTION_COOKIE_MAX_AGE,
-  REDACTION_COOKIE_MAX_AGE_SESSION,
-} from '@/lib/redaction/config';
-import { sessionCookies } from '@/lib/redaction/session-cookie';
+  buildAuthenticatedSessionResponse,
+  getAuthSigningSecret,
+} from '@/lib/redaction/security/auth-session-helpers';
 import { validOrigin } from '@/lib/redaction/rh/api';
 import { loginRedactionUser, RedactionAuthError } from '@/lib/redaction/strapi-editor';
 import {
@@ -90,15 +91,26 @@ export async function POST(request: Request) {
     await resetPersistentAuthRateLimit(accountKey);
 
     const remember = body?.remember !== false;
-    const maxAge = remember ? REDACTION_COOKIE_MAX_AGE : REDACTION_COOKIE_MAX_AGE_SESSION;
-    const proto = request.headers.get('x-forwarded-proto');
-    const session = sessionCookies(jwt, remember, maxAge, proto, request.url);
+    const totpEnabled = await getAccountTwoFactorEnabled(user.id, user.email);
+    if (totpEnabled) {
+      const challengeToken = sealPendingTwoFactorToken(
+        {
+          jwt,
+          userId: user.id,
+          email: user.email,
+          remember,
+        },
+        getAuthSigningSecret(),
+      );
+      return NextResponse.json({
+        requiresTwoFactor: true,
+        challengeToken,
+        email: user.email,
+      });
+    }
 
     // Les cookies doivent être portés par la réponse renvoyée au navigateur.
-    const response = NextResponse.json({ user });
-    response.cookies.set(session.token.name, session.token.value, session.token.options);
-    response.cookies.set(session.remember.name, session.remember.value, session.remember.options);
-    return response;
+    return buildAuthenticatedSessionResponse({ jwt, user, remember, request });
   } catch (err) {
     if (err instanceof RedactionAuthError) {
       return NextResponse.json({ error: err.message }, { status: 401 });

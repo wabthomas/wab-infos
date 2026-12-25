@@ -122,6 +122,20 @@ test('dashboard mobile, onglets Compte/Outils RH et ancres push', async () => {
   assert.match(profileSheet, /photoZoomed/);
   assert.match(profileSheet, /COVER_STYLES/);
   assert.match(profileSheet, /socialLinks/);
+  assert.match(profileSheet, /createPortal/);
+  assert.match(profileSheet, /profileSheetOpen/);
+  assert.match(profileSheet, /copyValue/);
+  assert.match(profileSheet, /onCoverFile/);
+
+  const statsCharts = await read('components/redaction/rh/stats-charts.tsx');
+  assert.match(statsCharts, /tab === 'youtube'/);
+  assert.match(statsCharts, /youtubePerformances/);
+
+  const notifications = await read('components/redaction/rh/my-notifications.tsx');
+  assert.match(notifications, /RhFormModal/);
+  assert.match(notifications, /openDetail/);
+  assert.match(notifications, /BellDot/);
+  assert.match(notifications, /CheckCircle2/);
 });
 
 test('thèmes applicatifs WAB (au moins 4 thèmes UI tech + sélecteur style WhatsApp sur Paramètres)', async () => {

@@ -14,6 +14,8 @@ import { getMyRhDashboardAnalytics } from '@/lib/redaction/rh/dashboard-stats';
 import { getRhFlags } from '@/lib/redaction/rh/flags';
 import { listMyCurrencyPreferences } from '@/lib/redaction/rh/extras-db';
 import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
+import { myYoutubePerformances } from '@/lib/redaction/rh/youtube-performance-db';
+import { youtubePerformanceEnabled } from '@/lib/redaction/rh/youtube-performance-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +26,8 @@ export default async function MyRhPage() {
   if (!person) redirect('/profil');
 
   const flags = await getRhFlags();
-  const [withdrawalView, documents, currencyPreferences, analytics, dashboardStats, notifications, disputes] = await Promise.all([
+  const ytEnabled = youtubePerformanceEnabled();
+  const [withdrawalView, documents, currencyPreferences, analytics, performances, dashboardStats, notifications, disputes] = await Promise.all([
     flags.withdrawalsEnabled ? myWithdrawalView(principal).catch(() => null) : Promise.resolve(null),
     flags.documentsEnabled ? listMyDocuments(principal).catch(() => []) : Promise.resolve([]),
     flags.financeEnabled && flags.withdrawalsEnabled ? listMyCurrencyPreferences(principal).catch(() => []) : Promise.resolve([]),
@@ -33,6 +36,7 @@ export default async function MyRhPage() {
       prestationBreakdown: [],
       monthlyFinance: [],
     })),
+    ytEnabled ? myYoutubePerformances(principal).catch(() => []) : Promise.resolve([]),
     getMyDashboardStats(principal).catch(() => ({ presences: 0, prestations: 0 })),
     flags.notificationsEnabled ? listMyNotifications(principal).catch(() => []) : Promise.resolve([]),
     flags.disputesEnabled ? listMyDisputes(principal).catch(() => []) : Promise.resolve([]),
@@ -49,6 +53,8 @@ export default async function MyRhPage() {
       notifications={notifications}
       openDisputesCount={disputes.filter((d) => d.status === 'open').length}
       analytics={analytics}
+      youtubeEnabled={ytEnabled}
+      youtubePerformances={performances.filter((item) => item.status === 'approved' && item.submissionStatus === 'approved')}
       dailyTasks={await getMyDailyTasks(principal, kinshasaToday()).catch(() => null)}
       flags={flags}
     />

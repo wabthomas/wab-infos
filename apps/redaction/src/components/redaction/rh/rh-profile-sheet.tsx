@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   AtSign,
@@ -116,6 +117,11 @@ export function RhProfileSheet({
   const [coverDataUrl, setCoverDataUrl] = useState<string | null>(details.coverDataUrl);
   const [coverChanged, setCoverChanged] = useState(false);
   const [socialLinks, setSocialLinks] = useState<ProfileSocialLinks>(details.socialLinks);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useBackLayer(open, () => {
     if (photoZoomed) setPhotoZoomed(false);
@@ -128,10 +134,15 @@ export function RhProfileSheet({
       setEntered(false);
       setPhotoZoomed(false);
       setEditing(false);
+      delete document.documentElement.dataset.profileSheetOpen;
       return;
     }
+    document.documentElement.dataset.profileSheetOpen = 'true';
     const frame = window.requestAnimationFrame(() => setEntered(true));
-    return () => window.cancelAnimationFrame(frame);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      delete document.documentElement.dataset.profileSheetOpen;
+    };
   }, [open]);
 
   useEffect(() => {
@@ -144,7 +155,7 @@ export function RhProfileSheet({
     setSocialLinks(details.socialLinks);
   }, [details]);
 
-  if (!open) return null;
+  if (!open || !mounted) return null;
 
   function copyValue(key: string, label: string, value: string) {
     if (!value) return;
@@ -164,6 +175,25 @@ export function RhProfileSheet({
       const optimized = await fileToCoverDataUrl(file);
       setCoverDataUrl(optimized);
       setCoverChanged(true);
+      if (!editing) {
+        const response = await fetchRedaction('/api/redaction/rh/mon-espace/profil', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username,
+            bioInfo,
+            phone,
+            coverPreset,
+            coverDataUrl: optimized,
+            socialLinks,
+          }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || 'Enregistrement impossible.');
+        setCoverChanged(false);
+        toast.success('Couverture mise à jour');
+        router.refresh();
+      }
     } catch (error) {
       toast.error('Erreur image', error instanceof Error ? error.message : undefined);
     }
@@ -209,12 +239,12 @@ export function RhProfileSheet({
 
   const coverClass = COVER_STYLES[coverPreset]?.className ?? COVER_STYLES.wab.className;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label={`Profil de ${details.fullName}`}
-      className={`fixed inset-0 z-[70] flex flex-col bg-background transition-all duration-300 ease-out ${entered ? 'opacity-100 scale-100' : 'opacity-0 scale-[0.96]'}`}
+      className={`fixed inset-0 z-[90] flex flex-col bg-background transition-all duration-300 ease-out ${entered ? 'opacity-100 scale-100' : 'opacity-0 scale-[0.96]'}`}
     >
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-border bg-background/95 px-3 pb-2.5 pt-[max(0.6rem,env(safe-area-inset-top))] backdrop-blur">
         <button
@@ -258,15 +288,13 @@ export function RhProfileSheet({
                   e.target.value = '';
                 }}
               />
-              {editing && (
-                <button
-                  type="button"
-                  onClick={() => coverInputRef.current?.click()}
-                  className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur transition hover:bg-black/75"
-                >
-                  <Camera className="h-3.5 w-3.5" /> Changer la couverture
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => coverInputRef.current?.click()}
+                className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur transition hover:bg-black/75"
+              >
+                <Camera className="h-3.5 w-3.5" /> Changer la couverture
+              </button>
             </div>
 
             <div className="-mt-16 flex flex-col items-center px-5 text-center">
@@ -313,14 +341,21 @@ export function RhProfileSheet({
               <h3 className="mt-3 font-display text-2xl font-bold tracking-tight text-foreground">
                 {details.fullName}
               </h3>
-              <div className="mt-1 flex flex-wrap items-center justify-center gap-2 text-xs">
-                {username && (
-                  <span className="font-semibold text-primary">@{username}</span>
-                )}
+              <div className="mt-1.5 flex flex-wrap items-center justify-center gap-2 text-xs">
                 <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 font-semibold text-primary">
                   <ShieldCheck className="h-3 w-3" /> {details.accountType}
                 </span>
-                <span className="font-mono text-muted-foreground">ID : {details.clientId}</span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 px-2.5 py-0.5 font-mono text-muted-foreground">
+                  ID : {details.clientId}
+                  <button
+                    type="button"
+                    onClick={() => copyValue('clientId', 'ID utilisateur', details.clientId)}
+                    aria-label="Copier l’ID utilisateur"
+                    className="ml-0.5 inline-flex items-center text-foreground transition hover:text-primary"
+                  >
+                    {copiedField === 'clientId' ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+                  </button>
+                </span>
               </div>
 
               {/* Actions rapides façon WhatsApp */}
@@ -625,7 +660,7 @@ export function RhProfileSheet({
           aria-modal="true"
           aria-label={`Photo de ${details.fullName}`}
           onClick={() => setPhotoZoomed(false)}
-          className="fixed inset-0 z-[80] flex flex-col items-center justify-center bg-black/95 p-4 backdrop-blur-sm animate-in fade-in duration-200"
+          className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/95 p-4 backdrop-blur-sm animate-in fade-in duration-200"
         >
           <div className="absolute inset-x-0 top-0 flex items-center justify-between px-4 pt-[max(0.75rem,env(safe-area-inset-top))] text-white">
             <span className="font-display text-base font-bold">{details.fullName}</span>
@@ -662,6 +697,7 @@ export function RhProfileSheet({
           />
         </div>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }

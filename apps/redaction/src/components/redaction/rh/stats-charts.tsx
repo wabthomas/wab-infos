@@ -1,7 +1,10 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
-import { BarChart3, PieChart as PieChartIcon, TrendingUp, WalletCards } from 'lucide-react';
+import { BarChart3, PieChart as PieChartIcon, Play, TrendingUp, WalletCards } from 'lucide-react';
+import { formatMinorUnits } from '@/lib/redaction/rh/money';
+import type { YoutubePerformance } from '@/lib/redaction/rh/youtube-performance';
 import {
   Area,
   AreaChart,
@@ -356,18 +359,27 @@ export function DashboardFinanceChart({
 export function MyRhStatsChartsCard({
   analytics,
   financeEnabled,
+  youtubeEnabled = false,
+  youtubePerformances = [],
 }: {
   analytics: MyDashboardAnalytics;
   financeEnabled: boolean;
+  youtubeEnabled?: boolean;
+  youtubePerformances?: YoutubePerformance[];
 }) {
   const hasUsd = analytics.monthlyFinance.some((m) => m.remunerationsUsd > 0 || m.retraitsUsd > 0);
   const hasCdf = analytics.monthlyFinance.some((m) => m.remunerationsCdf > 0 || m.retraitsCdf > 0);
-  const [tab, setTab] = useState<'activity' | 'finance' | 'breakdown'>('activity');
+  const [tab, setTab] = useState<'activity' | 'finance' | 'breakdown' | 'youtube'>('activity');
   const [currency, setCurrency] = useState<'USD' | 'CDF'>(hasUsd || !hasCdf ? 'USD' : 'CDF');
 
   const total14dPointages = analytics.dailyActivity.reduce((s, d) => s + d.pointages, 0);
   const total14dDeclarations = analytics.dailyActivity.reduce((s, d) => s + d.declarations, 0);
   const totalPrestations = analytics.prestationBreakdown.reduce((s, item) => s + item.value, 0);
+  const viewChart = youtubePerformances
+    .filter((item) => item.views !== null)
+    .sort((a, b) => Number(b.views) - Number(a.views))
+    .slice(0, 5)
+    .map((item) => ({ label: item.title.length > 22 ? `${item.title.slice(0, 21)}…` : item.title, value: Number(item.views) }));
 
   return (
     <section className="rounded-3xl border border-border bg-card p-4 shadow-sm sm:p-5">
@@ -383,12 +395,14 @@ export function MyRhStatsChartsCard({
                 ? `${total14dPointages} pointage(s) · ${total14dDeclarations} déclaration(s) sur 14 jours`
                 : tab === 'finance'
                   ? `Flux mensuels (${currency}) sur 6 mois`
-                  : `${totalPrestations} prestation(s) suivie(s)`}
+                  : tab === 'youtube'
+                    ? `${youtubePerformances.length} vidéo(s) YouTube validée(s)`
+                    : `${totalPrestations} prestation(s) suivie(s)`}
             </p>
           </div>
         </div>
 
-        <div role="tablist" aria-label="Graphiques personnels" className="flex items-center gap-1 rounded-xl bg-muted/70 p-1">
+        <div role="tablist" aria-label="Graphiques personnels" className="flex flex-wrap items-center gap-1 rounded-xl bg-muted/70 p-1">
           <button
             type="button"
             role="tab"
@@ -421,6 +435,18 @@ export function MyRhStatsChartsCard({
             <PieChartIcon className="h-3.5 w-3.5" aria-hidden="true" />
             Statuts
           </button>
+          {youtubeEnabled && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'youtube'}
+              onClick={() => setTab('youtube')}
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${tab === 'youtube' ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+            >
+              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+              YouTube
+            </button>
+          )}
         </div>
       </div>
 
@@ -443,6 +469,52 @@ export function MyRhStatsChartsCard({
         {tab === 'activity' && <DashboardActivityChart data={analytics.dailyActivity} height={195} />}
         {tab === 'finance' && <DashboardFinanceChart data={analytics.monthlyFinance} currency={currency} height={195} />}
         {tab === 'breakdown' && <DashboardDonutChart data={analytics.prestationBreakdown} height={175} />}
+        {tab === 'youtube' && (
+          <div className="space-y-3">
+            {youtubePerformances.length ? (
+              <>
+                <div className="grid grid-cols-3 gap-2">
+                  {([
+                    ['Vues', 'views'],
+                    ['J’aime', 'likes'],
+                    ['Commentaires', 'comments'],
+                  ] as const).map(([label, key]) => (
+                    <div key={key} className="rounded-xl bg-muted/60 p-2.5">
+                      <p className="text-[10px] text-muted-foreground">{label} cumulés</p>
+                      <p className="text-base font-bold tabular-nums">
+                        {youtubePerformances.every((item) => item[key] === null)
+                          ? '—'
+                          : youtubePerformances.reduce((sum, item) => sum + BigInt(item[key] ?? '0'), BigInt(0)).toLocaleString('fr-FR')}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+                {viewChart.length > 0 && <StatsBarChart data={viewChart} horizontal height={Math.max(140, viewChart.length * 32)} />}
+                <div className="flex items-center justify-between pt-1 text-xs">
+                  <span className="text-muted-foreground">
+                    Prime totale :{' '}
+                    <strong className="text-foreground">
+                      {formatMinorUnits(
+                        youtubePerformances.reduce((s, item) => s + BigInt(item.bonusMinor), BigInt(0)),
+                        youtubePerformances[0]?.bonusCurrency ?? 'USD',
+                      )}
+                    </strong>
+                  </span>
+                  <Link href="/mon-rh/youtube" className="font-semibold text-primary hover:underline">
+                    Voir mes vidéos →
+                  </Link>
+                </div>
+              </>
+            ) : (
+              <div className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border bg-muted/20 py-8 text-center">
+                <p className="text-xs text-muted-foreground">Aucune vidéo YouTube validée pour le moment.</p>
+                <Link href="/mon-rh/youtube" className="text-xs font-semibold text-primary hover:underline">
+                  Ouvrir mes vidéos →
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </section>
   );

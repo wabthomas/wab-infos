@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useTheme } from 'next-themes';
 import { Check, Monitor, Moon, Palette, Sparkles, Sun } from 'lucide-react';
+import { syncThemeColorMeta } from '@/components/providers/theme-provider';
 import {
   APP_THEMES,
   APP_THEME_EVENT,
@@ -26,6 +27,7 @@ export function applyAppTheme(id: AppThemeId): void {
   try {
     window.localStorage.setItem(APP_THEME_STORAGE_KEY, id);
   } catch {}
+  syncThemeColorMeta(id);
   window.dispatchEvent(new CustomEvent(APP_THEME_EVENT, { detail: id }));
 }
 
@@ -140,28 +142,30 @@ export function WhatsAppAppearancePicker({ compact = false }: { compact?: boolea
                     : 'border-border bg-card hover:border-primary/40 hover:shadow-sm',
                 )}
               >
-                {/* Mini aperçu interface style WhatsApp */}
+                {/* Mini aperçu interface tech avec barre de statut & carte dégradée */}
                 <div
-                  className="relative mb-2.5 h-24 w-full overflow-hidden rounded-xl border p-2 transition-transform duration-200 group-hover:scale-[1.01]"
-                  style={{ backgroundColor: palette.bg, borderColor: palette.border }}
+                  className="relative mb-2.5 h-28 w-full overflow-hidden rounded-xl border p-2 transition-transform duration-200 group-hover:scale-[1.01]"
+                  style={{
+                    backgroundColor: palette.bg,
+                    backgroundImage: `radial-gradient(circle at 20% 0%, ${palette.primary}38, transparent 60%), radial-gradient(circle at 90% 10%, ${palette.secondary}30, transparent 55%)`,
+                    borderColor: palette.border,
+                  }}
                 >
-                  <div className="flex items-center justify-between pb-1.5" style={{ borderBottom: `1px solid ${palette.border}` }}>
+                  <div className="mb-1.5 flex items-center justify-between px-0.5 text-[7px] font-bold opacity-75" style={{ color: palette.text }}>
+                    <span>9:41</span>
                     <span className="flex items-center gap-1">
-                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: palette.primary }} />
-                      <span className="h-1.5 w-8 rounded-full opacity-75" style={{ backgroundColor: palette.text }} />
-                    </span>
-                    <span className="rounded-full px-1.5 py-0.5 text-[8px] font-bold" style={{ backgroundColor: palette.muted, color: palette.text }}>
-                      {item.badge}
+                      <span className="h-1.5 w-2.5 rounded-sm" style={{ backgroundColor: palette.primary }} />
                     </span>
                   </div>
-                  <div className="mt-2 space-y-1.5">
-                    <div className="w-3/4 rounded-lg px-2 py-1" style={{ backgroundColor: palette.card, border: `1px solid ${palette.border}` }}>
-                      <div className="h-1.5 w-10 rounded-full opacity-80" style={{ backgroundColor: palette.text }} />
-                      <div className="mt-1 h-1 w-14 rounded-full opacity-40" style={{ backgroundColor: palette.text }} />
+                  <div className="mb-1.5 h-7 w-full rounded-lg p-1.5 shadow-sm" style={{ backgroundImage: palette.heroGradient }}>
+                    <div className="h-1.5 w-10 rounded-full bg-white/90" />
+                    <div className="mt-1 h-1 w-6 rounded-full bg-white/60" />
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <div className="flex-1 rounded-lg px-2 py-1" style={{ backgroundColor: palette.card, border: `1px solid ${palette.border}` }}>
+                      <div className="h-1.5 w-9 rounded-full opacity-80" style={{ backgroundColor: palette.text }} />
                     </div>
-                    <div className="ml-auto flex w-2/3 items-center justify-end rounded-lg px-2 py-1" style={{ backgroundColor: palette.primary }}>
-                      <div className="h-1.5 w-10 rounded-full bg-white/90" />
-                    </div>
+                    <span className="h-4 w-6 rounded-md" style={{ backgroundColor: palette.primary }} />
                   </div>
                   {selected && (
                     <span className="absolute bottom-1.5 left-1.5 grid h-5 w-5 place-items-center rounded-full text-white shadow" style={{ backgroundColor: palette.primary }}>

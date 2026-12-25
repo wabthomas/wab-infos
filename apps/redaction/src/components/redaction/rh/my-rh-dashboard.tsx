@@ -26,11 +26,11 @@ import {
 } from 'lucide-react';
 import { RhGreeting } from '@/components/redaction/rh/rh-greeting';
 import { MyRhStatsChartsCard } from './stats-charts';
-import { RH_GRADIENT_HERO } from '@/lib/redaction/rh/brand';
 import type { MyDashboardAnalytics } from '@/lib/redaction/rh/dashboard-stats';
 import { useMyRhPhoto } from '@/lib/redaction/rh/my-photo-client';
 import { formatMinorUnits, type RhCurrency } from '@/lib/redaction/rh/money';
 import type { Balance, Withdrawal } from '@/lib/redaction/rh/withdrawals';
+import type { YoutubePerformance } from '@/lib/redaction/rh/youtube-performance';
 
 const STATUS_LABELS: Record<string, string> = {
   pending: 'En attente',
@@ -63,6 +63,8 @@ export function MyRhDashboard({
   notifications: initialNotifications = [],
   openDisputesCount = 0,
   analytics,
+  youtubeEnabled = false,
+  youtubePerformances = [],
   dailyTasks,
   flags,
 }: {
@@ -83,6 +85,8 @@ export function MyRhDashboard({
   notifications?: RhNotification[];
   openDisputesCount?: number;
   analytics: MyDashboardAnalytics;
+  youtubeEnabled?: boolean;
+  youtubePerformances?: YoutubePerformance[];
   dailyTasks?: { presence: boolean; prestation: boolean } | null;
   flags: {
     financeEnabled: boolean;
@@ -193,18 +197,37 @@ export function MyRhDashboard({
         </div>
       </header>
 
-      {/* Header : Salutation compacte */}
-      <div className="px-1 pt-1">
-        <RhGreeting firstName={person.firstName} className="truncate font-display text-base font-bold tracking-tight text-foreground sm:text-lg" />
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          {person.jobTitle || 'Espace personnel RH'}{person.team ? ` · ${person.team}` : ''}
-        </p>
+      {/* Header : Salutation compacte à gauche + état des tâches du jour à droite */}
+      <div className="flex items-start justify-between gap-3 px-1 pt-1">
+        <div className="min-w-0 flex-1">
+          <RhGreeting firstName={person.firstName} className="truncate font-display text-base font-bold tracking-tight text-foreground sm:text-lg" />
+          <p className="mt-0.5 truncate text-xs text-muted-foreground">
+            {person.jobTitle || 'Espace personnel RH'}{person.team ? ` · ${person.team}` : ''}
+          </p>
+        </div>
+        {dailyMissing && (
+          dailyMissing.length === 0 ? (
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+              <CircleCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              Tâches OK
+            </span>
+          ) : (
+            <Link
+              href={dailyMissing[0].href}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] font-bold text-amber-800 transition hover:bg-amber-500/20 dark:text-amber-200"
+              title={dailyMissing.map((t) => t.label).join(' · ')}
+            >
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+              <span>{dailyMissing.length === 1 ? '1 tâche' : `${dailyMissing.length} tâches`}</span>
+            </Link>
+          )
+        )}
       </div>
 
-      {/* Premier bandeau : design moderne avec dégradé de la charte graphique WAB */}
+      {/* Premier bandeau : design moderne avec dégradé dynamique selon le thème choisi */}
       <section
         aria-label="Synthèse et pointage du jour"
-        className={`relative overflow-hidden rounded-3xl ${RH_GRADIENT_HERO} p-4 text-white shadow-xl sm:p-5`}
+        className="wab-hero-gradient relative overflow-hidden rounded-3xl p-4 text-white shadow-xl transition-all duration-300 sm:p-5"
       >
         <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-white/10 blur-2xl" aria-hidden="true" />
         <div className="pointer-events-none absolute -bottom-12 left-8 h-28 w-28 rounded-full bg-black/15 blur-2xl" aria-hidden="true" />
@@ -345,32 +368,13 @@ export function MyRhDashboard({
         </div>
       </section>
 
-      {/* Graphiques statistiques animés (données réelles du collaborateur) */}
-      <MyRhStatsChartsCard analytics={analytics} financeEnabled={flags.financeEnabled} />
-
-      {dailyMissing &&
-        (dailyMissing.length === 0 ? (
-          <section className="flex items-center gap-2.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.07] p-4 text-sm font-semibold text-emerald-800 dark:text-emerald-300">
-            <CircleCheck className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden /> Vos tâches du jour sont accomplies.
-          </section>
-        ) : (
-          <section className="rounded-2xl border border-amber-500/40 bg-amber-500/[0.08] p-4 text-sm text-amber-900 dark:text-amber-200">
-            <p className="flex items-center gap-2 font-semibold">
-              <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" aria-hidden />
-              {dailyMissing.length === 1 ? '1 tâche du jour restante' : `${dailyMissing.length} tâches du jour restantes`}
-            </p>
-            <p className="mt-1.5 pl-7 text-xs leading-5">
-              {dailyMissing.map((task, index) => (
-                <span key={task.href}>
-                  {index > 0 ? ' · ' : ''}
-                  <Link href={task.href} className="font-semibold underline">
-                    {task.label}
-                  </Link>
-                </span>
-              ))}
-            </p>
-          </section>
-        ))}
+      {/* Graphiques statistiques animés (données réelles du collaborateur + YouTube) */}
+      <MyRhStatsChartsCard
+        analytics={analytics}
+        financeEnabled={flags.financeEnabled}
+        youtubeEnabled={youtubeEnabled}
+        youtubePerformances={youtubePerformances}
+      />
     </div>
   );
 }

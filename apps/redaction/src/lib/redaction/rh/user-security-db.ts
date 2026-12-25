@@ -405,3 +405,151 @@ export async function deleteUserPasskey(principal: RhPrincipal, passkeyId: strin
     [passkeyId, principal.id, principal.email.toLowerCase()],
   );
 }
+
+/** Indique si la double authentification TOTP est activée pour ce compte. */
+export async function getAccountTwoFactorEnabled(accountId: number, email: string): Promise<boolean> {
+  await ensureSecuritySchema();
+  const res = await db().query<{ totp_enabled: boolean }>(
+    `SELECT totp_enabled
+     FROM redaction_rh.user_security_settings
+     WHERE account_id = $1 AND account_email = $2`,
+    [accountId, email.trim().toLowerCase()],
+  );
+  return Boolean(res.rows[0]?.totp_enabled);
+}
+
+/**
+ * Vérifie un code TOTP (6 chiffres) ou consomme un code de secours lors de la connexion 2FA.
+ */
+export async function verifyUserTwoFactorLogin(
+  accountId: number,
+  email: string,
+  code: string,
+): Promise<boolean> {
+  await ensureSecuritySchema();
+  const normalizedEmail = email.trim().toLowerCase();
+  const res = await db().query<{
+    totp_enabled: boolean;
+    totp_secret: string | null;
+    totp_recovery_hashes: string[] | null;
+  }>(
+    `SELECT totp_enabled, totp_secret, totp_recovery_hashes
+     FROM redaction_rh.user_security_settings
+     WHERE account_id = $1 AND account_email = $2`,
+    [accountId, normalizedEmail],
+  );
+  const row = res.rows[0];
+  if (!row?.totp_enabled || !row.totp_secret) return false;
+
+  if (verifyTotpCode(row.totp_secret, code, 1)) {
+    return true;
+  }
+
+  const recoveryHash = hashRecoveryCode(code);
+  const hashes = Array.isArray(row.totp_recovery_hashes) ? row.totp_recovery_hashes : [];
+  if (hashes.includes(recoveryHash)) {
+    const remaining = hashes.filter((h) => h !== recoveryHash);
+    await db().query(
+      `UPDATE redaction_rh.user_security_settings
+       SET totp_recovery_hashes = $3::jsonb, updated_at = now()
+       WHERE account_id = $1 AND account_email = $2`,
+      [accountId, normalizedEmail, JSON.stringify(remaining)],
+    );
+    return true;
+  }
+
+  return false;
+}
+
+export interface StoredPasskeyRecord {
+  id: string;
+  accountId: number;
+  accountEmail: string;
+  credentialId: string;
+  publicKey: string | null;
+  transports: string[];
+}
+
+export async function findPasskeyForVerification(credentialId: string): Promise<StoredPasskeyRecord | null> {
+  await ensureSecuritySchema();
+  const res = await db().query<{
+    id: string;
+    accountId: number;
+    accountEmail: string;
+    credentialId: string;
+    publicKey: string | null;
+    transports: string[] | null;
+  }>(
+    `SELECT id::text AS id,
+            account_id AS "accountId",
+            account_email AS "accountEmail",
+            credential_id AS "credentialId",
+            public_key AS "publicKey",
+            transports
+     FROM redaction_rh.user_passkeys
+     WHERE credential_id = $1
+     LIMIT 1`,
+    [credentialId.trim()],
+  );
+  const row = res.rows[0];
+  if (!row) return null;
+  return {
+    id: row.id,
+    accountId: Number(row.accountId),
+    accountEmail: String(row.accountEmail),
+    credentialId: row.credentialId,
+    publicKey: row.publicKey,
+    transports: Array.isArray(row.transports) ? row.transports : [],
+  };
+}
+
+export async function touchPasskeyLastUsed(passkeyId: string): Promise<void> {
+  await ensureSecuritySchema();
+  await db().query(
+    `UPDATE redaction_rh.user_passkeys SET last_used_at = now() WHERE id = $1::uuid`,
+    [passkeyId],
+  );
+}
+
+export interface AccountLockConfig {
+  lockEnabled: boolean;
+  pinEnabled: boolean;
+  biometricEnabled: boolean;
+  biometricFingerprint: boolean;
+  biometricFaceId: boolean;
+  passkeyCredentials: Array<{ credentialId: string; transports: string[] }>;
+}
+
+/** Retourne les options de déverrouillage après inactivité (PIN, biométrie, passkeys liées). */
+export async function getAccountLockConfig(principal: RhPrincipal): Promise<AccountLockConfig> {
+  const row = await ensureSettingsRow(principal);
+  const passkeys = await db().query<{ credentialId: string; transports: string[] | null }>(
+    `SELECT credential_id AS "credentialId", transports
+     FROM redaction_rh.user_passkeys
+     WHERE account_id = $1 AND account_email = $2 AND public_key IS NOT NULL
+     ORDER BY last_used_at DESC NULLS LAST, created_at DESC`,
+    [principal.id, principal.email.toLowerCase()],
+  );
+  const pinEnabled = Boolean(row.pin_hash);
+  const biometricFingerprint = Boolean(row.biometric_fingerprint);
+  const biometricFaceId = Boolean(row.biometric_face_id);
+  const biometricEnabled = biometricFingerprint || biometricFaceId;
+  return {
+    lockEnabled: pinEnabled || biometricEnabled,
+    pinEnabled,
+    biometricEnabled,
+    biometricFingerprint,
+    biometricFaceId,
+    passkeyCredentials: passkeys.rows.map((p) => ({
+      credentialId: p.credentialId,
+      transports: Array.isArray(p.transports) ? p.transports : [],
+    })),
+  };
+}
+
+export async function verifyAccountUnlockPin(principal: RhPrincipal, pin: string): Promise<boolean> {
+  if (!isValidPinFormat(pin)) return false;
+  const row = await ensureSettingsRow(principal);
+  if (!row.pin_hash || !row.pin_salt) return false;
+  return verifyPinCode(pin, row.pin_hash, row.pin_salt);
+}

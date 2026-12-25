@@ -19,8 +19,10 @@ import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
 import android.net.Uri;
 import android.net.http.SslError;
+import android.hardware.biometrics.BiometricPrompt;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
@@ -1309,7 +1311,7 @@ public class MainActivity extends AppCompatActivity {
                 "  window.__wabInfosThemeObserverAttached = true;" +
                 "  var notify = function(){ if (window.AndroidBridge) { window.AndroidBridge.requestStatusBarSync(); } };" +
                 "  var observer = new MutationObserver(notify);" +
-                "  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] });" +
+                "  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-wab-theme'] });" +
                 "  var mq = window.matchMedia('(prefers-color-scheme: dark)');" +
                 "  if (mq.addEventListener) mq.addEventListener('change', notify);" +
                 "  else if (mq.addListener) mq.addListener(notify);" +
@@ -1924,6 +1926,54 @@ public class MainActivity extends AppCompatActivity {
          * Demande le token FCM natif et le renvoie via event wab-android-fcm-token
          * ({ detail: { token } } ou { detail: { error } }).
          */
+        /** Déclenche la biométrie native Android (empreinte / Face ID) pour déverrouiller l'application. */
+        @android.webkit.JavascriptInterface
+        public boolean authenticateBiometric(String title, String subtitle) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+                return false;
+            }
+            runOnUiThread(() -> {
+                try {
+                    String safeTitle = (title != null && !title.trim().isEmpty())
+                        ? title.trim()
+                        : "Déverrouiller WAB Infos";
+                    String safeSubtitle = (subtitle != null && !subtitle.trim().isEmpty())
+                        ? subtitle.trim()
+                        : "Vérifiez votre identité";
+                    BiometricPrompt prompt = new BiometricPrompt.Builder(MainActivity.this)
+                        .setTitle(safeTitle)
+                        .setSubtitle(safeSubtitle)
+                        .setNegativeButton("Utiliser le code PIN", getMainExecutor(), (dialog, which) ->
+                            dispatchBiometricResultToWeb(false, "Authentification biométrique annulée."))
+                        .build();
+                    prompt.authenticate(
+                        new CancellationSignal(),
+                        getMainExecutor(),
+                        new BiometricPrompt.AuthenticationCallback() {
+                            @Override
+                            public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                                dispatchBiometricResultToWeb(true, null);
+                            }
+
+                            @Override
+                            public void onAuthenticationFailed() {
+                                // L'utilisateur peut réessayer tant que le dialogue reste ouvert.
+                            }
+
+                            @Override
+                            public void onAuthenticationError(int errorCode, CharSequence errString) {
+                                String msg = errString != null ? errString.toString() : "Échec biométrique";
+                                dispatchBiometricResultToWeb(false, msg);
+                            }
+                        }
+                    );
+                } catch (Throwable err) {
+                    dispatchBiometricResultToWeb(false, "Biométrie indisponible sur cet appareil.");
+                }
+            });
+            return true;
+        }
+
         @android.webkit.JavascriptInterface
         public void requestFcmToken() {
             runOnUiThread(MainActivity.this::fetchFcmTokenForWeb);
@@ -1947,6 +1997,15 @@ public class MainActivity extends AppCompatActivity {
                 }
             });
         }
+    }
+
+    private void dispatchBiometricResultToWeb(boolean ok, String message) {
+        if (webView == null) return;
+        String safeMsg = message == null
+            ? "null"
+            : "'" + message.replace("\\", "\\\\").replace("'", "\\'") + "'";
+        String script = "if (typeof window.__wabBiometricResult === 'function') { window.__wabBiometricResult(" + ok + ", " + safeMsg + "); }";
+        webView.evaluateJavascript(script, null);
     }
 
     private static class GoogleNativeConfig {

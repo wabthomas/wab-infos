@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useToast } from '@/components/ui/toast';
 import { fetchRedaction } from '@/lib/redaction/public-path';
+import { arrayBufferToBase64Url } from '@/lib/redaction/webauthn-client';
 import type { UserPasskeySummary, UserSecuritySummary } from '@/lib/redaction/rh/user-security-db';
 
 const TIMEZONE_OPTIONS = [
@@ -42,6 +43,9 @@ async function postSecurityAction<T = { ok: boolean; security?: UserSecuritySumm
   });
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) throw new Error(data.error || 'Opération impossible.');
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('wab-lock-config-updated'));
+  }
   return data;
 }
 
@@ -757,11 +761,18 @@ export function PasskeysSettingsView({ initial }: { initial: UserSecuritySummary
       if (!cred) throw new Error('Enregistrement annulé.');
       const response = cred.response as AuthenticatorAttestationResponse;
       const transports = typeof response.getTransports === 'function' ? response.getTransports() : [];
+      const spkiBuffer = typeof response.getPublicKey === 'function' ? response.getPublicKey() : null;
+      const spkiAlg =
+        typeof response.getPublicKeyAlgorithm === 'function' ? response.getPublicKeyAlgorithm() : -7;
+      const encodedPublicKey = spkiBuffer
+        ? JSON.stringify({ spki: arrayBufferToBase64Url(spkiBuffer), alg: spkiAlg })
+        : undefined;
 
       const regRes = await postSecurityAction<{ ok: boolean; security: UserSecuritySummary }>({
         action: 'passkey_register',
         challenge: challengeRes.challenge,
         credentialId: cred.id,
+        publicKey: encodedPublicKey,
         transports,
         label: label.trim() || 'Appareil actuel',
         deviceInfo: navigator.platform || 'Navigateur',

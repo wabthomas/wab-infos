@@ -1,6 +1,7 @@
 'use client';
 
 import { fetchRedaction } from '@/lib/redaction/public-path';
+import { performPasskeyAssertion } from '@/lib/redaction/webauthn-client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -10,6 +11,8 @@ import {
   Check,
   Eye,
   EyeOff,
+  Fingerprint,
+  KeyRound,
   Loader2,
   Lock,
   LogIn,
@@ -17,6 +20,7 @@ import {
   MessageCircle,
   Newspaper,
   Phone,
+  ShieldCheck,
 } from 'lucide-react';
 import { siteConfig } from '@/config/site';
 import { SiteLogo } from '@/components/brand/site-logo';
@@ -181,6 +185,11 @@ export function RedactionLoginForm() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [passkeyLoading, setPasskeyLoading] = useState(false);
+  const [twoFactorChallenge, setTwoFactorChallenge] = useState('');
+  const [twoFactorEmail, setTwoFactorEmail] = useState('');
+  const [twoFactorCode, setTwoFactorCode] = useState('');
+  const [twoFactorLoading, setTwoFactorLoading] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
   const googleEnabled = isGoogleAuthEnabled();
 
@@ -248,9 +257,14 @@ export function RedactionLoginForm() {
         credentials: 'same-origin',
       });
 
-      let data: { error?: string } = {};
+      let data: { error?: string; requiresTwoFactor?: boolean; challengeToken?: string; email?: string } = {};
       try {
-        data = (await res.json()) as { error?: string };
+        data = (await res.json()) as {
+          error?: string;
+          requiresTwoFactor?: boolean;
+          challengeToken?: string;
+          email?: string;
+        };
       } catch {
         setError('Réponse serveur invalide');
         return;
@@ -261,12 +275,85 @@ export function RedactionLoginForm() {
         return;
       }
 
+      if (data.requiresTwoFactor && data.challengeToken) {
+        setTwoFactorChallenge(data.challengeToken);
+        setTwoFactorEmail(data.email || identifier.trim());
+        setTwoFactorCode('');
+        return;
+      }
+
       window.location.assign('/');
       router.refresh();
     } catch {
       setError('Erreur réseau');
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleTwoFactorSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!twoFactorChallenge || !twoFactorCode.trim()) return;
+    setError('');
+    setTwoFactorLoading(true);
+    try {
+      const res = await fetchRedaction('/api/redaction/auth/login/2fa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          challengeToken: twoFactorChallenge,
+          code: twoFactorCode.trim(),
+        }),
+        credentials: 'same-origin',
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setError(data.error ?? 'Code 2FA invalide');
+        return;
+      }
+      window.location.assign('/');
+      router.refresh();
+    } catch {
+      setError('Erreur réseau');
+    } finally {
+      setTwoFactorLoading(false);
+    }
+  }
+
+  async function handlePasskeyLogin() {
+    setError('');
+    setWaNotice('');
+    setPasskeyLoading(true);
+    try {
+      const chalRes = await fetchRedaction('/api/redaction/auth/passkey/challenge', {
+        method: 'POST',
+        credentials: 'same-origin',
+      });
+      const chalData = (await chalRes.json().catch(() => ({}))) as { challenge?: string; error?: string };
+      if (!chalRes.ok || !chalData.challenge) {
+        throw new Error(chalData.error || 'Défi Passkey indisponible.');
+      }
+      const assertion = await performPasskeyAssertion({ challenge: chalData.challenge });
+      const verifyRes = await fetchRedaction('/api/redaction/auth/passkey/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          challenge: chalData.challenge,
+          ...assertion,
+          remember,
+        }),
+      });
+      const verifyData = (await verifyRes.json().catch(() => ({}))) as { error?: string };
+      if (!verifyRes.ok) {
+        throw new Error(verifyData.error || 'Passkey refusée.');
+      }
+      window.location.assign('/');
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Connexion Passkey impossible');
+    } finally {
+      setPasskeyLoading(false);
     }
   }
 
@@ -394,7 +481,7 @@ export function RedactionLoginForm() {
     }
   }
 
-  const busy = loading || googleLoading || waLoading;
+  const busy = loading || googleLoading || waLoading || passkeyLoading || twoFactorLoading;
 
   return (
     <div className={`wab-page-fade-in relative flex min-h-[100dvh] flex-col overflow-hidden ${LOGIN_HERO}`}>
@@ -434,27 +521,97 @@ export function RedactionLoginForm() {
               </div>
             )}
 
-            {googleEnabled ? (
-              <>
+            {twoFactorChallenge ? (
+              <form onSubmit={handleTwoFactorSubmit} className="mt-5 space-y-4">
+                <div className="flex items-start gap-3 rounded-2xl border border-primary/20 bg-primary/5 p-3.5 text-sm">
+                  <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
+                  <div>
+                    <p className="font-semibold text-foreground">Vérification en deux étapes (2FA)</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Entrez le code à 6 chiffres de votre application d&apos;authentification ou un code de secours pour{' '}
+                      <span className="font-semibold text-foreground">{twoFactorEmail}</span>.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="twofactor-code" className="text-sm font-semibold text-foreground">
+                    Code 2FA ou code de secours
+                  </label>
+                  <div className="relative">
+                    <KeyRound className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                    <input
+                      id="twofactor-code"
+                      type="text"
+                      autoComplete="one-time-code"
+                      required
+                      autoFocus
+                      value={twoFactorCode}
+                      onChange={(e) => setTwoFactorCode(e.target.value.toUpperCase().slice(0, 12))}
+                      className="h-12 w-full rounded-xl border border-border bg-background pl-10 pr-4 text-center text-base font-bold tracking-[0.25em] outline-none transition-colors placeholder:font-normal placeholder:tracking-normal placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/15"
+                      placeholder="123456 ou XXXX-XXXX"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={busy || twoFactorCode.trim().length < 6}
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-[0_12px_28px_-14px_rgba(196,30,58,0.85)] transition hover:bg-primary/90 disabled:opacity-70"
+                >
+                  {twoFactorLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ShieldCheck className="h-4 w-4" aria-hidden />}
+                  {twoFactorLoading ? 'Validation…' : 'Confirmer et accéder'}
+                </button>
+
                 <button
                   type="button"
-                  onClick={handleGoogleLogin}
                   disabled={busy}
-                  className="mt-5 flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-border bg-background text-sm font-semibold text-foreground shadow-sm transition-colors hover:border-primary/30 hover:bg-muted disabled:opacity-70"
+                  onClick={() => {
+                    setTwoFactorChallenge('');
+                    setTwoFactorCode('');
+                    setError('');
+                  }}
+                  className="flex h-10 w-full items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
                 >
-                  {googleLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <GoogleGlyph className="h-5 w-5" />}
-                  Continuer avec Google
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+                  Retour à la connexion
                 </button>
+              </form>
+            ) : (
+              <>
+                <div className="mt-5 space-y-2.5">
+                  {googleEnabled ? (
+                    <button
+                      type="button"
+                      onClick={handleGoogleLogin}
+                      disabled={busy}
+                      className="flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-border bg-background text-sm font-semibold text-foreground shadow-sm transition-colors hover:border-primary/30 hover:bg-muted disabled:opacity-70"
+                    >
+                      {googleLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <GoogleGlyph className="h-5 w-5" />}
+                      Continuer avec Google
+                    </button>
+                  ) : null}
+
+                  <button
+                    type="button"
+                    onClick={() => void handlePasskeyLogin()}
+                    disabled={busy}
+                    className="flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-muted/35 text-sm font-semibold text-foreground transition-colors hover:border-primary/35 hover:bg-muted disabled:opacity-70"
+                  >
+                    {passkeyLoading ? (
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                    ) : (
+                      <Fingerprint className="h-4 w-4 text-primary" aria-hidden />
+                    )}
+                    {passkeyLoading ? 'Vérification Passkey…' : 'Se connecter avec une Passkey'}
+                  </button>
+                </div>
 
                 <div className="my-5 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                   <span className="h-px flex-1 bg-border" />
                   ou avec vos identifiants
                   <span className="h-px flex-1 bg-border" />
                 </div>
-              </>
-            ) : (
-              <div className="mt-5" />
-            )}
 
             <div role="tablist" aria-label="Méthode de connexion" className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-muted/60 p-1">
               <button
@@ -656,6 +813,8 @@ export function RedactionLoginForm() {
                   </button>
                 </div>
               </form>
+            )}
+              </>
             )}
 
             <p className="mt-5 text-center text-xs leading-relaxed text-muted-foreground">

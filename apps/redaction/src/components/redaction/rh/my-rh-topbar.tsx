@@ -9,6 +9,34 @@ import type { RhNotification } from '@/lib/redaction/rh/notifications';
 import { useMyRhPhoto } from '@/lib/redaction/rh/my-photo-client';
 import { useBackLayer } from '@/lib/redaction/rh/back-navigation';
 
+export function MobileTopbarLogoutButton() {
+  const router = useRouter();
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  async function logout() {
+    setLoggingOut(true);
+    try {
+      await fetchRedaction('/api/redaction/auth/logout', { method: 'POST' });
+    } finally {
+      router.replace('/login');
+      router.refresh();
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => void logout()}
+      disabled={loggingOut}
+      aria-label="Se déconnecter"
+      title="Se déconnecter"
+      className="inline-flex h-10 w-10 items-center justify-center rounded-full text-rose-600 transition hover:bg-rose-500/10 disabled:opacity-50 dark:text-rose-400"
+    >
+      <LogOut className="h-5 w-5" aria-hidden="true" />
+    </button>
+  );
+}
+
 export function MyRhTopbarActions({ tone = 'default', bellOnly = false }: { tone?: 'default' | 'inverse'; /** En-tête d’écran : cloche seule, compacte. */ bellOnly?: boolean } = {}) {
   const router = useRouter();
   const pathname = usePathname();

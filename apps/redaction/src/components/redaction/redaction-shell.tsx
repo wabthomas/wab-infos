@@ -28,7 +28,7 @@ import {
 import { cn } from '@/lib/utils';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { ManagementBell, ManagementNotificationsContext, useManagementNotifications } from '@/components/redaction/rh/management-bell';
-import { MyRhTopbarActions } from '@/components/redaction/rh/my-rh-topbar';
+import { MobileTopbarLogoutButton, MyRhTopbarActions } from '@/components/redaction/rh/my-rh-topbar';
 import { RhChatFab } from '@/components/redaction/rh/rh-chat-fab';
 import { RhMobileHeader } from '@/components/redaction/rh/rh-mobile-header';
 import { AdminRhSidebarNav } from '@/components/redaction/rh/admin-rh-sidebar';
@@ -39,6 +39,7 @@ import { RH_GRADIENT_BAR } from '@/lib/redaction/rh/brand';
 import { goBackRh, installNativeBackHandler, noteInAppNavigation, seedParentHistory } from '@/lib/redaction/rh/back-navigation';
 import { useMyRhPhoto } from '@/lib/redaction/rh/my-photo-client';
 import { RedactionPushBanner } from '@/components/redaction/redaction-push-setup';
+import { AppInactivityLock } from '@/components/redaction/app-inactivity-lock';
 import {
   RedactionNotificationsBell,
   useRedactionNotifications,
@@ -837,7 +838,13 @@ export function RedactionShell({
         {rhSubHeader && rhScreen && <RhMobileHeader
           title={rhScreen.title}
           onBack={rhScreen.showBack ? () => goBackRh(rhScreen.parent, (href) => router.push(href)) : undefined}
-          actions={inMyRh ? <MyRhTopbarActions bellOnly /> : <ManagementBell state={managementNotifications} />}
+          actions={
+            pathname === '/mon-rh/plus' || pathname === '/rh/plus'
+              ? <MobileTopbarLogoutButton />
+              : inMyRh
+                ? <MyRhTopbarActions bellOnly />
+                : <ManagementBell state={managementNotifications} />
+          }
         />}
         <header className={cn('redaction-mobile-header z-40 shrink-0 border-b border-border bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 pt-[max(0.75rem,env(safe-area-inset-top))] lg:hidden', inChat && `border-transparent ${RH_GRADIENT_BAR} text-white`, inChat && chatConversation && 'hidden', inProfile && 'hidden', inMyRhHome && 'hidden', inRhHome && 'hidden', rhSubHeader && 'hidden')}>
             <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
@@ -970,6 +977,7 @@ export function RedactionShell({
           </div>
         </nav>
       </div>
+      <AppInactivityLock />
     </div>
   );
 }
