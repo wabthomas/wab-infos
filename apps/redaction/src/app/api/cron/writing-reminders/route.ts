@@ -3,6 +3,7 @@ import {
   sendWritingReminders,
   type WritingReminderSlot,
 } from '@/lib/redaction/web-push';
+import { sendFestiveWishPushIfNeeded } from '@/lib/redaction/rh/festive-push';
 import { hasValidInternalSecret } from '@/lib/redaction/security/rate-limit';
 
 export const dynamic = 'force-dynamic';
@@ -26,8 +27,11 @@ export async function POST(request: Request) {
   try {
     const url = new URL(request.url);
     const slot = resolveSlot(url.searchParams.get('slot'));
-    const result = await sendWritingReminders(slot);
-    return NextResponse.json({ ok: true, ...result });
+    const [result, festive] = await Promise.all([
+      sendWritingReminders(slot),
+      sendFestiveWishPushIfNeeded().catch(() => null),
+    ]);
+    return NextResponse.json({ ok: true, ...result, festive });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Writing reminders failed';
     return NextResponse.json({ error: message }, { status: 500 });

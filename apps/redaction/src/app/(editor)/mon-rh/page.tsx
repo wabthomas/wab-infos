@@ -17,12 +17,14 @@ import { getProfileExtras } from '@/lib/redaction/rh/profile-extras-db';
 import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
 import { myYoutubePerformances } from '@/lib/redaction/rh/youtube-performance-db';
 import { youtubePerformanceEnabled } from '@/lib/redaction/rh/youtube-performance-server';
+import { sendFestiveWishPushIfNeeded } from '@/lib/redaction/rh/festive-push';
 
 export const dynamic = 'force-dynamic';
 
 export default async function MyRhPage() {
   const principal = await requireRhPrincipal().catch(() => null);
   if (!principal) redirect('/profil');
+  void sendFestiveWishPushIfNeeded().catch(() => undefined);
   const person = await getMyCollaborator(principal).catch(() => null);
   if (!person) redirect('/profil');
 

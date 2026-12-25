@@ -51,10 +51,16 @@ test('Profil mobile : écran aligné sur « Mon compte » RH (top header, thème
   assert.match(page, /bg-blue-500\/10 text-blue-700/);
   assert.doesNotMatch(page, /StatTile/);
   assert.match(page, /<div id="notifications"[^>]*><ProfilePushSettings \/>/);
-  // Déconnexion déplacée dans la topbar Profil + Thème & apparence en toggle repliable.
+  // Déconnexion déplacée dans la topbar Profil + Thème & apparence en toggle repliable + Paramètres du site sans bouton flottant.
   assert.doesNotMatch(page, /ProfileLogoutButton/);
   assert.match(page, /ProfileThemeToggle/);
+  assert.match(page, /href="\/parametres"/);
   assert.match(themeToggle, /aria-expanded=\{open\}/);
   assert.match(shell, /\{inProfile && <RhMobileHeader/);
   assert.match(shell, /actions=\{<MobileTopbarLogoutButton \/>\}/);
+  assert.doesNotMatch(shell, /aria-label="Paramètres du site"/);
+
+  const festivePush = await src('lib/redaction/rh/festive-push.ts');
+  assert.match(festivePush, /festive_wish_push_log/);
+  assert.match(festivePush, /notifyAllEditors/);
 });

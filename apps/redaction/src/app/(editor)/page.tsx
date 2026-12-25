@@ -7,10 +7,12 @@ import {
   requireRedactionUser,
 } from '@/lib/redaction/strapi-editor';
 import { getEditorSiteSettings } from '@/lib/redaction/site-settings';
+import { sendFestiveWishPushIfNeeded } from '@/lib/redaction/rh/festive-push';
 import { RedactionDashboardHome } from '@/components/redaction/redaction-dashboard-home';
 
 export default async function RedactionDashboardPage() {
   const user = await requireEditorialPageUser();
+  void sendFestiveWishPushIfNeeded().catch(() => undefined);
   const { author, canDeleteAnyArticle, isSuperAdmin } = await getEditorProfile(user);
 
   const [stats, { articles: latestPublished }, { articles: recentDrafts }, siteSettings, pendingComments] =

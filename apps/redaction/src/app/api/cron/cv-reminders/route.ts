@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getRhFlags } from '@/lib/redaction/rh/flags';
 import { sendCvReminders } from '@/lib/redaction/rh/cv-db';
+import { sendFestiveWishPushIfNeeded } from '@/lib/redaction/rh/festive-push';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -26,8 +27,11 @@ export async function GET(request: Request) {
     if (!flags.rhEnabled || !flags.notificationsEnabled || !flags.cvEnabled) {
       return NextResponse.json({ skipped: true, reason: 'notifications_disabled' });
     }
-    const result = await sendCvReminders();
-    return NextResponse.json({ ok: true, ...result });
+    const [result, festive] = await Promise.all([
+      sendCvReminders(),
+      sendFestiveWishPushIfNeeded().catch(() => null),
+    ]);
+    return NextResponse.json({ ok: true, ...result, festive });
   } catch (error) {
     console.error('[rh] cv rappels', error instanceof Error ? error.name : 'erreur');
     return NextResponse.json({ error: 'Rappels CV indisponibles.' }, { status: 500 });

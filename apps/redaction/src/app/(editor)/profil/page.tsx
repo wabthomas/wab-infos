@@ -4,7 +4,7 @@ import { getRhCapabilities } from '@/lib/redaction/rh/authorization';
 import { requireRhPrincipal } from '@/lib/redaction/rh/identity';
 import { getMyCollaborator } from '@/lib/redaction/rh/database';
 import Link from 'next/link';
-import { BarChart3, BookUser, ChevronRight, FileText, Globe, MessageSquare, PenLine, Users } from 'lucide-react';
+import { BarChart3, BookUser, ChevronRight, FileText, Globe, MessageSquare, PenLine, Settings, Users } from 'lucide-react';
 import { getEditorProfile, getEditorStats } from '@/lib/redaction/strapi-editor';
 import { getStrapiMediaUrl } from '@/lib/utils';
 import { ProfileAppVersion } from '@/components/redaction/profile-app-version';
@@ -150,6 +150,10 @@ export default async function RedactionProfilePage() {
             label="Statistiques" text="Audience et performances" />
           <AccountRow href="/nouveau" icon={PenLine} tone="violet"
             label="Nouvel article" text="Écrire et publier" />
+          {isSuperAdmin && (
+            <AccountRow href="/parametres" icon={Settings} tone="amber"
+              label="Paramètres du site" text="Bandeau APK, accueil, SEO, e-mails et IA" />
+          )}
         </AccountSection>
 
         {(hasRh || hasRhAdmin) && (

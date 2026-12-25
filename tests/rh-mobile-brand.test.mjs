@@ -64,9 +64,10 @@ test('C : salutation selon l’heure de l’appareil', async () => {
   assert.equal(greetingText(9, 'Thomas'), 'Bonjour, Thomas');
   assert.equal(greetingText(20, '  '), 'Bonsoir');
   assert.equal(seasonalWishForDate(new Date(2026, 11, 25)), 'Joyeux Noël');
-  assert.equal(smartGreetingText(new Date(2026, 11, 25, 10, 0), 'Thomas'), 'Joyeux Noël, Thomas');
-  assert.equal(smartGreetingText(new Date(2027, 0, 1, 9, 0), 'Thomas'), 'Bonne et heureuse année, Thomas');
+  assert.equal(smartGreetingText(new Date(2026, 11, 25, 10, 0), 'Thomas'), 'Joyeux Noël, Thomas 🤶');
+  assert.equal(smartGreetingText(new Date(2027, 0, 1, 9, 0), 'Thomas'), 'Bonne et heureuse année, Thomas 🎉');
   assert.equal(seasonalWishForDate(new Date(2026, 3, 5)), 'Joyeuses Pâques');
+  assert.equal(smartGreetingText(new Date(2026, 3, 5, 9, 0), 'Thomas'), 'Joyeuses Pâques, Thomas 🐣');
   assert.equal(seasonalWishForDate(new Date(2026, 6, 14)), null);
   const [myHome, greeting, editorialHome] = await Promise.all([
     src('components/redaction/rh/my-rh-dashboard.tsx'),

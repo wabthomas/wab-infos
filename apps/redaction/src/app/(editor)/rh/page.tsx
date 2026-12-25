@@ -15,12 +15,14 @@ import {
   listWithdrawalsToProcess,
 } from '@/lib/redaction/rh/database';
 import { youtubePerformanceEnabled } from '@/lib/redaction/rh/youtube-performance-server';
+import { sendFestiveWishPushIfNeeded } from '@/lib/redaction/rh/festive-push';
 import { getRhFlags } from '@/lib/redaction/rh/flags';
 import type { RhCurrency } from '@/lib/redaction/rh/money';
 
 export const dynamic = 'force-dynamic';
 
 export default async function RhPage() {
+  void sendFestiveWishPushIfNeeded().catch(() => undefined);
   let capabilities;
   try {
     capabilities = await getRhCapabilities();

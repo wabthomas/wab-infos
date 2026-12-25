@@ -36,40 +36,135 @@ export function easterSunday(year: number): { month: number; day: number } {
   const k = c % 4;
   const l = (32 + 2 * e + 2 * i - h - k) % 7;
   const m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const month = Math.floor((h + l - 7 * m + 114) / 31) - 1; // 0-indexed
+  const month = Math.floor((h + l - 7 * m + 114) / 31) - 1;
   const day = ((h + l - 7 * m + 114) % 31) + 1;
   return { month, day };
 }
 
-/** Retourne un vœu festif lors des grandes célébrations, sinon null. */
-export function seasonalWishForDate(date: Date): string | null {
+export interface SeasonalWishDetails {
+  key: string;
+  wish: string;
+  emoji: string;
+  title: string;
+  message: string;
+}
+
+/** Détails complets (vœu, icône emoji, notification push) pour les grandes célébrations, sinon null. */
+export function seasonalWishDetailsForDate(date: Date): SeasonalWishDetails | null {
   const year = date.getFullYear();
-  const month = date.getMonth(); // 0 = Janvier, 11 = Décembre
+  const month = date.getMonth();
   const day = date.getDate();
 
-  if (month === 11 && day >= 24 && day <= 26) return 'Joyeux Noël';
-  if (month === 11 && day === 31) return 'Bon réveillon';
-  if (month === 0 && day >= 1 && day <= 7) return 'Bonne et heureuse année';
-  if (month === 1 && day === 14) return 'Bonne Saint-Valentin';
-  if (month === 2 && day === 8) return 'Bonne journée des droits des femmes';
-  if (month === 4 && day === 1) return 'Bonne fête du Travail';
-  if (month === 5 && day === 30) return 'Bonne fête de l’Indépendance';
-  if (month === 7 && day === 1) return 'Bonne fête des Parents';
+  if (month === 11 && day >= 24 && day <= 26) {
+    return {
+      key: `${year}-christmas`,
+      wish: 'Joyeux Noël',
+      emoji: '🤶',
+      title: 'Joyeux Noël 🤶',
+      message: 'Toute la famille WAB-INFOS vous souhaite un merveilleux Noël rempli de joie, de paix et de réussite !',
+    };
+  }
+  if (month === 11 && day === 31) {
+    return {
+      key: `${year}-new-year-eve`,
+      wish: 'Bon réveillon',
+      emoji: '🥂',
+      title: 'Bon réveillon 🥂',
+      message: 'Très belle soirée de Saint-Sylvestre à toute l’équipe WAB-INFOS !',
+    };
+  }
+  if (month === 0 && day >= 1 && day <= 7) {
+    return {
+      key: `${year}-new-year`,
+      wish: 'Bonne et heureuse année',
+      emoji: '🎉',
+      title: `Bonne et heureuse année ${year} 🎉`,
+      message: `WAB-INFOS vous présente ses meilleurs vœux de santé, de succès et d’inspiration pour ${year} !`,
+    };
+  }
+  if (month === 1 && day === 14) {
+    return {
+      key: `${year}-valentine`,
+      wish: 'Bonne Saint-Valentin',
+      emoji: '❤️',
+      title: 'Bonne Saint-Valentin ❤️',
+      message: 'Belle journée placée sous le signe du partage, de l’amitié et de la bienveillance !',
+    };
+  }
+  if (month === 2 && day === 8) {
+    return {
+      key: `${year}-womens-day`,
+      wish: 'Bonne journée des droits des femmes',
+      emoji: '💐',
+      title: 'Bonne journée des droits des femmes 💐',
+      message: 'WAB-INFOS célèbre l’engagement, le talent et le leadership de toutes les femmes !',
+    };
+  }
+  if (month === 4 && day === 1) {
+    return {
+      key: `${year}-labor-day`,
+      wish: 'Bonne fête du Travail',
+      emoji: '💼',
+      title: 'Bonne fête du Travail 💼',
+      message: 'Merci à toute l’équipe WAB-INFOS pour votre travail et votre engagement au quotidien !',
+    };
+  }
+  if (month === 5 && day === 30) {
+    return {
+      key: `${year}-independence`,
+      wish: 'Bonne fête de l’Indépendance',
+      emoji: '🇨🇩',
+      title: 'Bonne fête de l’Indépendance 🇨🇩',
+      message: 'Excellente fête nationale du 30 juin à toute la communauté WAB-INFOS !',
+    };
+  }
+  if (month === 7 && day === 1) {
+    return {
+      key: `${year}-parents-day`,
+      wish: 'Bonne fête des Parents',
+      emoji: '💐',
+      title: 'Bonne fête des Parents 💐',
+      message: 'Très belle fête à tous les parents de la grande famille WAB-INFOS !',
+    };
+  }
 
   const easter = easterSunday(year);
   const easterDate = new Date(year, easter.month, easter.day);
   const currentMid = new Date(year, month, day);
   const diffDays = Math.round((currentMid.getTime() - easterDate.getTime()) / 86_400_000);
-  if (diffDays === 0 || diffDays === 1) return 'Joyeuses Pâques';
-  if (diffDays === 49 || diffDays === 50) return 'Joyeuse Pentecôte';
+  if (diffDays === 0 || diffDays === 1) {
+    return {
+      key: `${year}-easter`,
+      wish: 'Joyeuses Pâques',
+      emoji: '🐣',
+      title: 'Joyeuses Pâques 🐣',
+      message: 'Toute l’équipe WAB-INFOS vous souhaite de très joyeuses fêtes de Pâques !',
+    };
+  }
+  if (diffDays === 49 || diffDays === 50) {
+    return {
+      key: `${year}-pentecost`,
+      wish: 'Joyeuse Pentecôte',
+      emoji: '🕊️',
+      title: 'Joyeuse Pentecôte 🕊️',
+      message: 'Très belle fête de Pentecôte à vous et à vos proches !',
+    };
+  }
 
   return null;
 }
 
-/** Salutation dynamique : vœu lors des fêtes (Noël, Nouvel An, Pâques…), sinon selon l’heure. */
+/** Retourne un vœu festif lors des grandes célébrations, sinon null. */
+export function seasonalWishForDate(date: Date): string | null {
+  return seasonalWishDetailsForDate(date)?.wish ?? null;
+}
+
+/** Salutation dynamique : vœu + icône après le nom lors des fêtes (ex. Joyeux Noël, Thomas 🤶), sinon selon l’heure. */
 export function smartGreetingText(date: Date, firstName?: string | null): string {
-  const wish = seasonalWishForDate(date);
-  const base = wish ?? greetingFor(date.getHours());
+  const details = seasonalWishDetailsForDate(date);
   const name = firstName?.trim();
-  return name ? `${base}, ${name}` : base;
+  if (details) {
+    return name ? `${details.wish}, ${name} ${details.emoji}` : `${details.wish} ${details.emoji}`;
+  }
+  return greetingText(date.getHours(), name);
 }

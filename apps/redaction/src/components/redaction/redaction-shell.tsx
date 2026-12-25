@@ -914,16 +914,6 @@ export function RedactionShell({
           </div>
         </main>
 
-        {isSuperAdmin ? (
-          <Link
-            href="/parametres"
-            className={`${inChat || rhScreen?.showFab === false ? 'hidden' : 'flex'} fixed ${rhBarHidden ? 'bottom-[calc(1rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(6.25rem+env(safe-area-inset-bottom))]'} left-4 z-50 h-12 w-12 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-lg lg:hidden`}
-            aria-label="Paramètres du site"
-          >
-            <Settings className="h-5 w-5" />
-          </Link>
-        ) : null}
-
         {!rhOnly && !inRh && !inMyRh && <Link
           href="/nouveau"
           className="fixed bottom-[calc(6.25rem+env(safe-area-inset-bottom))] right-4 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 transition-transform active:scale-95 lg:hidden"
