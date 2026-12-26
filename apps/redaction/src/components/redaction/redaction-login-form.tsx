@@ -494,40 +494,42 @@ export function RedactionLoginForm() {
       <div className="pointer-events-none absolute -left-24 -top-24 h-[26rem] w-[26rem] rounded-full bg-white/10 blur-3xl" aria-hidden />
       <div className="pointer-events-none absolute -bottom-32 -right-24 h-[30rem] w-[30rem] rounded-full bg-[#0b1220]/50 blur-3xl" aria-hidden />
 
-      <div className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] z-20">
+      <div className="absolute right-4 top-[max(0.75rem,env(safe-area-inset-top))] z-20">
         <ThemeToggle tone="inverse" />
       </div>
 
-      <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-10 sm:px-6 lg:py-14">
+      <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-10 max-sm:py-4 max-sm:pt-[max(2.5rem,env(safe-area-inset-top))] max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 lg:py-14">
         <div className="w-full max-w-[28rem]">
-          <div className="mb-7 flex flex-col items-center text-center">
-            <div className="relative flex h-28 w-28 items-center justify-center">
+          <div className="mb-6 max-sm:mb-4 flex flex-col items-center text-center">
+            <div className="relative flex h-24 w-24 max-sm:h-[4.25rem] max-sm:w-[4.25rem] items-center justify-center">
               <span aria-hidden="true" className="absolute inset-0 rounded-full bg-white shadow-lg shadow-black/20" />
-              <SiteLogo variant="color" className="relative h-16 w-auto max-w-none rounded-none sm:h-[4.5rem]" priority />
+              <SiteLogo variant="color" className="relative h-14 max-sm:h-10 w-auto max-w-none rounded-none sm:h-16" priority />
             </div>
-            <h1 className="font-display mt-5 text-[1.8rem] font-bold leading-tight tracking-tight text-white sm:text-[2rem]">
+            <h1 className="font-display mt-4 max-sm:mt-3 text-[1.75rem] max-sm:text-[1.35rem] font-bold leading-tight tracking-tight text-white sm:text-[2rem]">
               Connexion à la rédaction
             </h1>
+            <p className="mt-1 text-xs font-medium text-white/75">
+              Espace éditorial, Mon RH &amp; administration
+            </p>
           </div>
 
-          <div className="rounded-3xl border border-white/15 bg-card p-6 shadow-[0_36px_80px_-40px_rgba(3,7,18,0.9)] sm:p-8">
-
+          <div className="rounded-3xl border border-white/15 bg-card p-6 max-sm:p-4 shadow-[0_36px_80px_-40px_rgba(3,7,18,0.9)] sm:p-7">
             {error && (
-              <div role="alert" className="mt-5 flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-400">
+              <div role="alert" className="mb-4 flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-700 dark:text-red-400">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
                 <span>{error}</span>
               </div>
             )}
 
             {waNotice && !error && (
-              <div role="status" className="mt-5 flex items-start gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-300">
+              <div role="status" className="mb-4 flex items-start gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-sm text-emerald-800 dark:text-emerald-300">
                 <Check className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
                 <span>{waNotice}</span>
               </div>
             )}
 
             {twoFactorChallenge ? (
-              <form onSubmit={handleTwoFactorSubmit} className="mt-5 space-y-4">
+              <form onSubmit={handleTwoFactorSubmit} className="space-y-4">
                 <div className="flex items-start gap-3 rounded-2xl border border-primary/20 bg-primary/5 p-3.5 text-sm">
                   <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
                   <div>
@@ -553,7 +555,7 @@ export function RedactionLoginForm() {
                       autoFocus
                       value={twoFactorCode}
                       onChange={(e) => setTwoFactorCode(e.target.value.toUpperCase().slice(0, 12))}
-                      className="h-12 w-full rounded-xl border border-border bg-background pl-10 pr-4 text-center text-base font-bold tracking-[0.25em] outline-none transition-colors placeholder:font-normal placeholder:tracking-normal placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/15"
+                      className="h-11 sm:h-12 w-full rounded-xl border border-border bg-background pl-10 pr-4 text-center text-base font-bold tracking-[0.25em] outline-none transition-colors placeholder:font-normal placeholder:tracking-normal placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/15"
                       placeholder="123456 ou XXXX-XXXX"
                     />
                   </div>
@@ -562,7 +564,7 @@ export function RedactionLoginForm() {
                 <button
                   type="submit"
                   disabled={busy || twoFactorCode.trim().length < 6}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-[0_12px_28px_-14px_rgba(196,30,58,0.85)] transition hover:bg-primary/90 disabled:opacity-70"
+                  className="flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-[0_12px_28px_-14px_rgba(196,30,58,0.85)] transition hover:bg-primary/90 disabled:opacity-70"
                 >
                   {twoFactorLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ShieldCheck className="h-4 w-4" aria-hidden />}
                   {twoFactorLoading ? 'Validation…' : 'Confirmer et accéder'}
@@ -576,7 +578,7 @@ export function RedactionLoginForm() {
                     setTwoFactorCode('');
                     setError('');
                   }}
-                  className="flex h-10 w-full items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                  className="flex h-9 w-full items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
                   Retour à la connexion
@@ -584,15 +586,223 @@ export function RedactionLoginForm() {
               </form>
             ) : (
               <>
-                <div className="mt-5 space-y-2.5">
+                <div role="tablist" aria-label="Méthode de connexion" className="mb-4 max-sm:mb-3 grid grid-cols-2 gap-1.5 rounded-xl bg-muted/60 p-1">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={authMode === 'email'}
+                    onClick={() => {
+                      setAuthMode('email');
+                      setError('');
+                      setWaNotice('');
+                    }}
+                    className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                      authMode === 'email'
+                        ? 'bg-card text-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <Mail className="h-3.5 w-3.5" aria-hidden />
+                    E-mail
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={authMode === 'whatsapp'}
+                    onClick={() => {
+                      setAuthMode('whatsapp');
+                      setError('');
+                    }}
+                    className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                      authMode === 'whatsapp'
+                        ? 'bg-card text-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" aria-hidden />
+                    WhatsApp
+                  </button>
+                </div>
+
+                {authMode === 'email' ? (
+                  <form onSubmit={handleSubmit} className="space-y-3.5 max-sm:space-y-3">
+                    <div className="space-y-1">
+                      <label htmlFor="identifier" className="text-xs sm:text-sm font-semibold text-foreground">Adresse e-mail</label>
+                      <div className="relative">
+                        <Mail className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                        <input
+                          id="identifier"
+                          type="email"
+                          autoComplete="email"
+                          required
+                          value={identifier}
+                          onChange={(e) => setIdentifier(e.target.value)}
+                          className="h-11 sm:h-12 w-full rounded-xl border border-border bg-background pl-10 pr-4 text-sm sm:text-base outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/15"
+                          placeholder="prenom@wab-infos.com"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="password" className="text-xs sm:text-sm font-semibold text-foreground">Mot de passe</label>
+                      <div className="relative">
+                        <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                        <input
+                          id="password"
+                          type={showPassword ? 'text' : 'password'}
+                          autoComplete="current-password"
+                          required
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          className="h-11 sm:h-12 w-full rounded-xl border border-border bg-background pl-10 pr-12 text-sm sm:text-base outline-none transition-colors focus:border-primary focus:ring-4 focus:ring-primary/15"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((v) => !v)}
+                          aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                          className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                          {showPassword ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <label className="flex cursor-pointer items-center gap-2 py-0.5 text-xs sm:text-sm text-muted-foreground">
+                      <input
+                        type="checkbox"
+                        checked={remember}
+                        onChange={(e) => setRemember(e.target.checked)}
+                        className="h-4 w-4 rounded border-border accent-primary"
+                      />
+                      Rester connecté sur cet appareil
+                    </label>
+
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-[0_12px_28px_-14px_rgba(196,30,58,0.85)] transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70"
+                    >
+                      {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <LogIn className="h-4 w-4" aria-hidden />}
+                      {loading ? 'Connexion…' : 'Se connecter'}
+                    </button>
+                  </form>
+                ) : waStep === 'phone' ? (
+                  <form onSubmit={requestWhatsAppCode} className="space-y-3.5 max-sm:space-y-3">
+                    <div className="space-y-1">
+                      <label htmlFor="whatsapp-phone" className="text-xs sm:text-sm font-semibold text-foreground">
+                        Numéro WhatsApp (fiche RH)
+                      </label>
+                      <div className="relative">
+                        <Phone className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                        <input
+                          id="whatsapp-phone"
+                          type="tel"
+                          autoComplete="tel"
+                          required
+                          value={waPhone}
+                          onChange={(e) => setWaPhone(e.target.value)}
+                          className="h-11 sm:h-12 w-full rounded-xl border border-border bg-background pl-10 pr-4 text-sm sm:text-base outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/15"
+                          placeholder="+243991234567"
+                        />
+                      </div>
+                      <p className="text-[11px] leading-relaxed text-muted-foreground">
+                        Un code à 6 chiffres sera envoyé sur votre numéro WhatsApp enregistré dans Mon RH.
+                      </p>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={busy || !waPhone.trim()}
+                      className="flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-[0_12px_28px_-14px_rgba(196,30,58,0.85)] transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70"
+                    >
+                      {waLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <MessageCircle className="h-4 w-4" aria-hidden />}
+                      {waLoading ? 'Envoi du code…' : 'Recevoir le code sur WhatsApp'}
+                    </button>
+                  </form>
+                ) : (
+                  <form onSubmit={verifyWhatsAppCode} className="space-y-3.5 max-sm:space-y-3">
+                    <div className="rounded-xl border border-border bg-muted/40 px-3.5 py-2 text-xs text-muted-foreground">
+                      Destination : <span className="font-semibold text-foreground">{waMaskedPhone || waPhone}</span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="whatsapp-code" className="text-xs sm:text-sm font-semibold text-foreground">
+                        Code de confirmation (6 chiffres)
+                      </label>
+                      <input
+                        id="whatsapp-code"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        required
+                        value={waCode}
+                        onChange={(e) => setWaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        className="h-11 sm:h-12 w-full rounded-xl border border-border bg-background px-4 text-center text-lg font-bold tracking-[0.35em] outline-none transition-colors placeholder:tracking-normal placeholder:font-normal placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/15"
+                        placeholder="000000"
+                      />
+                    </div>
+
+                    <label className="flex cursor-pointer items-center gap-2 py-0.5 text-xs sm:text-sm text-muted-foreground">
+                      <input
+                        type="checkbox"
+                        checked={remember}
+                        onChange={(e) => setRemember(e.target.checked)}
+                        className="h-4 w-4 rounded border-border accent-primary"
+                      />
+                      Rester connecté sur cet appareil
+                    </label>
+
+                    <button
+                      type="submit"
+                      disabled={busy || waCode.length !== 6}
+                      className="flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-[0_12px_28px_-14px_rgba(196,30,58,0.85)] transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70"
+                    >
+                      {waLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <LogIn className="h-4 w-4" aria-hidden />}
+                      {waLoading ? 'Vérification…' : 'Valider et se connecter'}
+                    </button>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
+                      <button
+                        type="button"
+                        disabled={busy || waCooldown > 0}
+                        onClick={() => void requestWhatsAppCode()}
+                        className="font-semibold text-primary hover:underline disabled:text-muted-foreground disabled:no-underline"
+                      >
+                        {waCooldown > 0 ? `Renvoyer dans ${waCooldown} s` : 'Renvoyer le code'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setWaStep('phone');
+                          setWaCode('');
+                          setError('');
+                          setWaNotice('');
+                        }}
+                        className="text-muted-foreground hover:text-foreground hover:underline"
+                      >
+                        Changer de numéro
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                <div className="my-4 max-sm:my-3 flex items-center gap-3 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  <span className="h-px flex-1 bg-border" />
+                  accès rapide
+                  <span className="h-px flex-1 bg-border" />
+                </div>
+
+                <div className="space-y-2 rounded-2xl border border-border/70 bg-muted/25 p-2.5 sm:p-3">
                   {googleEnabled ? (
                     <button
                       type="button"
                       onClick={handleGoogleLogin}
                       disabled={busy}
-                      className="flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-border bg-background text-sm font-semibold text-foreground shadow-sm transition-colors hover:border-primary/30 hover:bg-muted disabled:opacity-70"
+                      className="flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-background text-sm font-semibold text-foreground shadow-sm transition-colors hover:border-primary/30 hover:bg-muted disabled:opacity-70"
                     >
-                      {googleLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <GoogleGlyph className="h-5 w-5" />}
+                      {googleLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <GoogleGlyph className="h-4 w-4 sm:h-5 sm:w-5" />}
                       Continuer avec Google
                     </button>
                   ) : null}
@@ -601,7 +811,7 @@ export function RedactionLoginForm() {
                     type="button"
                     onClick={() => void handlePasskeyLogin()}
                     disabled={busy}
-                    className="flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-muted/35 text-sm font-semibold text-foreground transition-colors hover:border-primary/35 hover:bg-muted disabled:opacity-70"
+                    className="flex h-10 sm:h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-background/85 text-xs sm:text-sm font-semibold text-foreground transition-colors hover:border-primary/35 hover:bg-muted disabled:opacity-70"
                   >
                     {passkeyLoading ? (
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
@@ -611,218 +821,10 @@ export function RedactionLoginForm() {
                     {passkeyLoading ? 'Vérification Passkey…' : 'Se connecter avec une Passkey'}
                   </button>
                 </div>
-
-                <div className="my-5 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                  <span className="h-px flex-1 bg-border" />
-                  ou avec vos identifiants
-                  <span className="h-px flex-1 bg-border" />
-                </div>
-
-            <div role="tablist" aria-label="Méthode de connexion" className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-muted/60 p-1">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={authMode === 'email'}
-                onClick={() => {
-                  setAuthMode('email');
-                  setError('');
-                  setWaNotice('');
-                }}
-                className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
-                  authMode === 'email'
-                    ? 'bg-card text-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <Mail className="h-3.5 w-3.5" aria-hidden />
-                E-mail
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={authMode === 'whatsapp'}
-                onClick={() => {
-                  setAuthMode('whatsapp');
-                  setError('');
-                }}
-                className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
-                  authMode === 'whatsapp'
-                    ? 'bg-card text-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <MessageCircle className="h-3.5 w-3.5" aria-hidden />
-                WhatsApp
-              </button>
-            </div>
-
-            {authMode === 'email' ? (
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="space-y-1.5">
-                  <label htmlFor="identifier" className="text-sm font-semibold text-foreground">Adresse e-mail</label>
-                  <div className="relative">
-                    <Mail className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                    <input
-                      id="identifier"
-                      type="email"
-                      autoComplete="email"
-                      required
-                      value={identifier}
-                      onChange={(e) => setIdentifier(e.target.value)}
-                      className="h-12 w-full rounded-xl border border-border bg-background pl-10 pr-4 text-base outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/15"
-                      placeholder="prenom@wab-infos.com"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="password" className="text-sm font-semibold text-foreground">Mot de passe</label>
-                  <div className="relative">
-                    <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                    <input
-                      id="password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="current-password"
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className="h-12 w-full rounded-xl border border-border bg-background pl-10 pr-12 text-base outline-none transition-colors focus:border-primary focus:ring-4 focus:ring-primary/15"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-                      className="absolute right-1.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                    >
-                      {showPassword ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
-                    </button>
-                  </div>
-                </div>
-
-                <label className="flex cursor-pointer items-center gap-2.5 py-0.5 text-sm text-muted-foreground">
-                  <input
-                    type="checkbox"
-                    checked={remember}
-                    onChange={(e) => setRemember(e.target.checked)}
-                    className="h-[1.1rem] w-[1.1rem] rounded border-border accent-primary"
-                  />
-                  Rester connecté sur cet appareil
-                </label>
-
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-[0_12px_28px_-14px_rgba(196,30,58,0.85)] transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70"
-                >
-                  {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <LogIn className="h-4 w-4" aria-hidden />}
-                  {loading ? 'Connexion…' : 'Se connecter'}
-                </button>
-              </form>
-            ) : waStep === 'phone' ? (
-              <form onSubmit={requestWhatsAppCode} className="space-y-4">
-                <div className="space-y-1.5">
-                  <label htmlFor="whatsapp-phone" className="text-sm font-semibold text-foreground">
-                    Numéro WhatsApp (fiche RH)
-                  </label>
-                  <div className="relative">
-                    <Phone className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                    <input
-                      id="whatsapp-phone"
-                      type="tel"
-                      autoComplete="tel"
-                      required
-                      value={waPhone}
-                      onChange={(e) => setWaPhone(e.target.value)}
-                      className="h-12 w-full rounded-xl border border-border bg-background pl-10 pr-4 text-base outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/15"
-                      placeholder="+243991234567"
-                    />
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Un code de confirmation à 6 chiffres sera envoyé sur le numéro WhatsApp enregistré dans votre compte RH.
-                  </p>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={busy || !waPhone.trim()}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-[0_12px_28px_-14px_rgba(196,30,58,0.85)] transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70"
-                >
-                  {waLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <MessageCircle className="h-4 w-4" aria-hidden />}
-                  {waLoading ? 'Envoi du code…' : 'Recevoir le code sur WhatsApp'}
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={verifyWhatsAppCode} className="space-y-4">
-                <div className="rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
-                  Destination : <span className="font-semibold text-foreground">{waMaskedPhone || waPhone}</span>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="whatsapp-code" className="text-sm font-semibold text-foreground">
-                    Code de confirmation (6 chiffres)
-                  </label>
-                  <input
-                    id="whatsapp-code"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={6}
-                    required
-                    value={waCode}
-                    onChange={(e) => setWaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    className="h-12 w-full rounded-xl border border-border bg-background px-4 text-center text-lg font-bold tracking-[0.35em] outline-none transition-colors placeholder:tracking-normal placeholder:font-normal placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/15"
-                    placeholder="000000"
-                  />
-                </div>
-
-                <label className="flex cursor-pointer items-center gap-2.5 py-0.5 text-sm text-muted-foreground">
-                  <input
-                    type="checkbox"
-                    checked={remember}
-                    onChange={(e) => setRemember(e.target.checked)}
-                    className="h-[1.1rem] w-[1.1rem] rounded border-border accent-primary"
-                  />
-                  Rester connecté sur cet appareil
-                </label>
-
-                <button
-                  type="submit"
-                  disabled={busy || waCode.length !== 6}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-[0_12px_28px_-14px_rgba(196,30,58,0.85)] transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70"
-                >
-                  {waLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <LogIn className="h-4 w-4" aria-hidden />}
-                  {waLoading ? 'Vérification…' : 'Valider et se connecter'}
-                </button>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-                  <button
-                    type="button"
-                    disabled={busy || waCooldown > 0}
-                    onClick={() => void requestWhatsAppCode()}
-                    className="font-semibold text-primary hover:underline disabled:text-muted-foreground disabled:no-underline"
-                  >
-                    {waCooldown > 0 ? `Renvoyer dans ${waCooldown} s` : 'Renvoyer le code'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      setWaStep('phone');
-                      setWaCode('');
-                      setError('');
-                      setWaNotice('');
-                    }}
-                    className="text-muted-foreground hover:text-foreground hover:underline"
-                  >
-                    Changer de numéro
-                  </button>
-                </div>
-              </form>
-            )}
               </>
             )}
 
-            <p className="mt-5 text-center text-xs leading-relaxed text-muted-foreground">
+            <p className="mt-4 max-sm:mt-3 text-center text-[11px] leading-relaxed text-muted-foreground">
               Même e-mail que votre compte de{' '}
               <a href={`${siteConfig.cmsUrl}/admin`} className="font-semibold text-primary underline-offset-2 hover:underline">
                 l’admin CMS
@@ -831,14 +833,14 @@ export function RedactionLoginForm() {
             </p>
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-white/60">
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-white/70">
             <a href={siteConfig.url} className="inline-flex items-center gap-1.5 transition-colors hover:text-white">
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
               Retour au site
             </a>
           </div>
 
-          <div className="mt-6">
+          <div className="mt-4">
             <PwaInstallBanner variant="redaction" placement="inline" />
           </div>
         </div>
