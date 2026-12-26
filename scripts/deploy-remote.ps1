@@ -130,7 +130,7 @@ try {
       Restart-RemotePassenger -SshHost $sshHost -RemoteBase $remoteBase -AppRelativePath 'apps/web'
       Send-File -SshHost $sshHost -LocalPath (Join-Path $RepoRoot 'scripts/restart-web-node.sh') -RemotePath "$remoteBase/scripts/restart-web-node.sh"
       Invoke-Remote -SshHost $sshHost -Command "tr -d '\r' < $remoteBase/scripts/restart-web-node.sh | bash -s $remoteBase/apps/web"
-      $apkPushCmd = "sleep 2 && SECRET=`$(grep -h -m1 '^REVALIDATION_SECRET=' $remoteBase/apps/web/.env* 2>/dev/null | head -n1 | cut -d= -f2- | tr -d '\042\047\r') && [ -n `$SECRET ] && curl -sS -m 15 -X POST https://wab-infos.com/api/cron/apk-push -H x-revalidation-secret:`$SECRET || true"
+      $apkPushCmd = "sleep 6 && SECRET=`$(grep -h -m1 '^REVALIDATION_SECRET=' $remoteBase/apps/web/.env* 2>/dev/null | head -n1 | cut -d= -f2- | tr -d '\042\047\r') && [ -n `$SECRET ] && curl -sS --retry 3 --retry-delay 3 -m 15 -X POST https://wab-infos.com/api/cron/apk-push -H x-revalidation-secret:`$SECRET || true"
       Invoke-Remote -SshHost $sshHost -Command $apkPushCmd
       Write-Host 'Deploiement web termine (processus node recharge).' -ForegroundColor Green
     }
