@@ -81,7 +81,8 @@ const manifest = {
   apkUrlLatest: `${downloadsOrigin}/downloads/${apkFileName}`,
   releaseNotes:
     product === 'redaction'
-      ? 'Application native Wab-Redaction — correctifs clavier, images et mises à jour.'
+      ? (process.env.READER_ANDROID_RELEASE_NOTES?.trim() ||
+        'Application native Wab-Redaction — mise à jour directe dans l’app (1 à 100%) et améliorations de sécurité.')
       : undefined,
   releasedAt: new Date().toISOString(),
 };

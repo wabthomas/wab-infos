@@ -1,8 +1,8 @@
 {
-  "versionCode": 23,
-  "versionName": "1.0.22",
-  "apkUrl": "https://wab-infos.com/downloads/wab-redaction.apk?v=23",
+  "versionCode": 24,
+  "versionName": "1.0.23",
+  "apkUrl": "https://wab-infos.com/downloads/wab-redaction.apk?v=24",
   "apkUrlLatest": "https://wab-infos.com/downloads/wab-redaction.apk",
-  "releaseNotes": "Application native Wab-Redaction — correctifs clavier, images et mises à jour.",
-  "releasedAt": "2026-12-25T09:29:50.215Z"
+  "releaseNotes": "Application native Wab-Redaction — mise à jour directe dans l’app (1 à 100%) et améliorations de sécurité.",
+  "releasedAt": "2026-12-26T23:13:38.887Z"
 }

@@ -85,11 +85,26 @@ export async function savePushSubscription(
 }
 
 export async function listPushSubscriptions(): Promise<StoredSubscription[]> {
-  const response = await strapiAdminFetch<{ data: StoredSubscription[] }>(
-    '/editor-push-subscriptions',
-    { pagination: { pageSize: 100 } }
-  );
-  return response.data;
+  const subscriptions: StoredSubscription[] = [];
+  for (let page = 1; page <= 100; page++) {
+    const response = await strapiAdminFetch<{
+      data: StoredSubscription[];
+      meta?: { pagination?: { pageCount?: number } };
+    }>('/editor-push-subscriptions', {
+      pagination: { page, pageSize: 100 },
+      fields: ['documentId', 'fcmToken'],
+    });
+    const rows = response.data || [];
+    subscriptions.push(...rows.filter((row) => row.fcmToken));
+    if (
+      response.meta?.pagination?.pageCount != null
+        ? page >= response.meta.pagination.pageCount
+        : rows.length < 100
+    ) {
+      break;
+    }
+  }
+  return subscriptions;
 }
 
 export async function listPushSubscriptionsDetailed(): Promise<

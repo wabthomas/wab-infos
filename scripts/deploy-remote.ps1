@@ -1,4 +1,4 @@
-﻿# Deploiement Wab-infos -> N0C via SSH (Windows).
+# Deploiement Wab-infos -> N0C via SSH (Windows).
 # Usage:
 #   npm run deploy:web
 #   npm run deploy:redaction
@@ -130,6 +130,7 @@ try {
       Restart-RemotePassenger -SshHost $sshHost -RemoteBase $remoteBase -AppRelativePath 'apps/web'
       Send-File -SshHost $sshHost -LocalPath (Join-Path $RepoRoot 'scripts/restart-web-node.sh') -RemotePath "$remoteBase/scripts/restart-web-node.sh"
       Invoke-Remote -SshHost $sshHost -Command "tr -d '\r' < $remoteBase/scripts/restart-web-node.sh | bash -s $remoteBase/apps/web"
+      Invoke-Remote -SshHost $sshHost -Command "sleep 2 && SECRET=`$(sed -n 's/^REVALIDATION_SECRET=//p' $remoteBase/apps/web/.env* 2>/dev/null | head -n1 | tr -d '\"\r'); [ -n `"`$SECRET`" ] && curl -sS -m 15 -X POST 'https://wab-infos.com/api/cron/apk-push' -H `"x-revalidation-secret: `$SECRET`" || true"
       Write-Host 'Deploiement web termine (processus node recharge).' -ForegroundColor Green
     }
     'redaction' {

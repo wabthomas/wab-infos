@@ -1753,6 +1753,18 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    public void emitApkUpdateError(String message) {
+        runOnUiThread(() -> {
+            if (webView == null) return;
+            try {
+                String safeMsg = message == null
+                    ? "null"
+                    : "'" + message.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ").replace("\r", " ") + "'";
+                webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('wab-apk-download-error',{detail:{message:" + safeMsg + "}}));", null);
+            } catch (Exception ignored) { }
+        });
+    }
+
     private class NativeBridge {
 
         @android.webkit.JavascriptInterface

@@ -60,16 +60,29 @@ public class UpdateManager {
         activityRef = null;
     }
 
-    private static int lastReportedProgress = -1;
+    private static int lastReportedProgress = 0;
+
+    private static void resetProgress() {
+        lastReportedProgress = 0;
+    }
 
     private static void reportProgress(int percent) {
+        int clamped = Math.max(1, Math.min(100, percent));
+        if (clamped <= lastReportedProgress) return;
+        lastReportedProgress = clamped;
         Activity activity = activityRef == null ? null : activityRef.get();
-        if (activity instanceof MainActivity) ((MainActivity) activity).emitApkUpdateProgress(percent);
+        if (activity instanceof MainActivity) ((MainActivity) activity).emitApkUpdateProgress(clamped);
     }
 
     private static void reportInstalling() {
+        reportProgress(100);
         Activity activity = activityRef == null ? null : activityRef.get();
         if (activity instanceof MainActivity) ((MainActivity) activity).emitApkInstalling();
+    }
+
+    private static void reportDownloadError(String message) {
+        Activity activity = activityRef == null ? null : activityRef.get();
+        if (activity instanceof MainActivity) ((MainActivity) activity).emitApkUpdateError(message);
     }
 
     public static JSONObject getLocalVersionJson(Context context) throws Exception {
@@ -231,11 +244,9 @@ public class UpdateManager {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 && !activity.getPackageManager().canRequestPackageInstalls()) {
-            Toast.makeText(
-                    activity,
-                    activity.getString(R.string.update_install_permission),
-                    Toast.LENGTH_LONG
-            ).show();
+            String permMessage = activity.getString(R.string.update_install_permission);
+            Toast.makeText(activity, permMessage, Toast.LENGTH_LONG).show();
+            reportDownloadError(permMessage);
             try {
                 Intent settingsIntent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
                 settingsIntent.setData(Uri.parse("package:" + activity.getPackageName()));
@@ -251,6 +262,8 @@ public class UpdateManager {
             return;
         }
 
+        resetProgress();
+        reportProgress(1);
         Toast.makeText(activity, R.string.downloading_update, Toast.LENGTH_SHORT).show();
         final Context appContext = activity.getApplicationContext();
         final String urlToFetch = apkUrl.trim();
@@ -270,6 +283,7 @@ public class UpdateManager {
                             installApk(appContext, readyFile);
                         } catch (Exception e) {
                             Log.e(TAG, "Installation hors activité impossible", e);
+                            reportDownloadError(appContext.getString(R.string.update_install_failed));
                             Toast.makeText(appContext, R.string.update_install_failed, Toast.LENGTH_LONG).show();
                         }
                     });
@@ -280,8 +294,10 @@ public class UpdateManager {
                     //noinspection ResultOfMethodCallIgnored
                     apkFile.delete();
                 }
+                String errMessage = appContext.getString(R.string.update_install_failed);
+                reportDownloadError(errMessage);
                 new Handler(Looper.getMainLooper()).post(() ->
-                        Toast.makeText(appContext, R.string.update_install_failed, Toast.LENGTH_LONG).show()
+                        Toast.makeText(appContext, errMessage, Toast.LENGTH_LONG).show()
                 );
             } finally {
                 DOWNLOAD_IN_PROGRESS.set(false);
@@ -351,11 +367,11 @@ public class UpdateManager {
                 out.write(buffer, 0, read);
                 total += read;
                 if (contentLength > 0) {
-                    int percent = (int) Math.min(100L, (total * 100L) / contentLength);
-                    if (percent >= lastReportedProgress + 2 || percent == 100) {
-                        lastReportedProgress = percent;
-                        reportProgress(percent);
-                    }
+                    int percent = Math.max(1, (int) Math.min(100L, (total * 100L) / contentLength));
+                    reportProgress(percent);
+                } else {
+                    int approx = Math.min(95, (int) Math.max(1L, (total * 95L) / (10L * 1024L * 1024L)));
+                    reportProgress(approx);
                 }
             }
             out.flush();
@@ -365,6 +381,7 @@ public class UpdateManager {
             if (total < 50_000L) {
                 throw new IllegalStateException("Fichier APK trop petit (" + total + " octets)");
             }
+            reportProgress(100);
         } finally {
             connection.disconnect();
         }

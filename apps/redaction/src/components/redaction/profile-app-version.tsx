@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { getAndroidWebViewBridge, isNativeCapacitorFromUserAgent } from '@wab-infos/shared';
 import { getInstalledAppVersion } from '@wab-infos/shared/capacitor-app-update';
+import { Download } from 'lucide-react';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 
 type RemoteVersion = {
@@ -44,16 +45,27 @@ export function ProfileAppVersion() {
     remote.versionCode > installed.versionCode;
 
   return (
-    <p className="text-center text-[11px] font-medium text-muted-foreground">
-      {isApk ? (
-        <>
-          APK Wab Rédaction v{installed?.versionName ?? versionName}
-          {installed ? ` (${installed.versionCode})` : null}
-          {updateAvailable ? ` · mise à jour ${remote?.versionName} disponible` : null}
-        </>
-      ) : (
-        <>Dernière APK rédaction v{versionName}</>
-      )}
-    </p>
+    <div className="flex flex-col items-center gap-2">
+      <p className="text-center text-[11px] font-medium text-muted-foreground">
+        {isApk ? (
+          <>
+            APK Wab Rédaction v{installed?.versionName ?? versionName}
+            {installed ? ` (${installed.versionCode})` : null}
+          </>
+        ) : (
+          <>Dernière APK rédaction v{versionName}</>
+        )}
+      </p>
+      {updateAvailable ? (
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('wab-open-apk-update'))}
+          className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm transition hover:bg-primary/90 active:scale-[0.98]"
+        >
+          <Download className="h-3.5 w-3.5" aria-hidden />
+          Mettre à jour vers v{remote?.versionName}
+        </button>
+      ) : null}
+    </div>
   );
 }
