@@ -586,44 +586,6 @@ export function RedactionLoginForm() {
               </form>
             ) : (
               <>
-                <div role="tablist" aria-label="Méthode de connexion" className="mb-4 max-sm:mb-3 grid grid-cols-2 gap-1.5 rounded-xl bg-muted/60 p-1">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={authMode === 'email'}
-                    onClick={() => {
-                      setAuthMode('email');
-                      setError('');
-                      setWaNotice('');
-                    }}
-                    className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
-                      authMode === 'email'
-                        ? 'bg-card text-foreground shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    <Mail className="h-3.5 w-3.5" aria-hidden />
-                    E-mail
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={authMode === 'whatsapp'}
-                    onClick={() => {
-                      setAuthMode('whatsapp');
-                      setError('');
-                    }}
-                    className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
-                      authMode === 'whatsapp'
-                        ? 'bg-card text-foreground shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    <MessageCircle className="h-3.5 w-3.5" aria-hidden />
-                    WhatsApp
-                  </button>
-                </div>
-
                 {authMode === 'email' ? (
                   <form onSubmit={handleSubmit} className="space-y-3.5 max-sm:space-y-3">
                     <div className="space-y-1">
@@ -688,6 +650,25 @@ export function RedactionLoginForm() {
                   </form>
                 ) : waStep === 'phone' ? (
                   <form onSubmit={requestWhatsAppCode} className="space-y-3.5 max-sm:space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                        <MessageCircle className="h-3.5 w-3.5" aria-hidden />
+                        Connexion par WhatsApp
+                      </span>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setAuthMode('email');
+                          setError('');
+                          setWaNotice('');
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+                      >
+                        <ArrowLeft className="h-3 w-3" aria-hidden />
+                        E-mail
+                      </button>
+                    </div>
                     <div className="space-y-1">
                       <label htmlFor="whatsapp-phone" className="text-xs sm:text-sm font-semibold text-foreground">
                         Numéro WhatsApp (fiche RH)
@@ -795,17 +776,48 @@ export function RedactionLoginForm() {
                 </div>
 
                 <div className="space-y-2 rounded-2xl border border-border/70 bg-muted/25 p-2.5 sm:p-3">
-                  {googleEnabled ? (
+                  <div className="flex items-center gap-2">
+                    {googleEnabled ? (
+                      <button
+                        type="button"
+                        onClick={handleGoogleLogin}
+                        disabled={busy}
+                        className="flex h-11 min-w-0 flex-1 items-center justify-center gap-2.5 rounded-xl border border-border bg-background px-3 text-sm font-semibold text-foreground shadow-sm transition-colors hover:border-primary/30 hover:bg-muted disabled:opacity-70"
+                      >
+                        {googleLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <GoogleGlyph className="h-4 w-4 sm:h-5 sm:w-5" />}
+                        <span className="truncate">Continuer avec Google</span>
+                      </button>
+                    ) : null}
+
                     <button
                       type="button"
-                      onClick={handleGoogleLogin}
                       disabled={busy}
-                      className="flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-background text-sm font-semibold text-foreground shadow-sm transition-colors hover:border-primary/30 hover:bg-muted disabled:opacity-70"
+                      aria-label={authMode === 'whatsapp' ? 'Se connecter par e-mail' : 'Se connecter avec WhatsApp'}
+                      title={authMode === 'whatsapp' ? 'Utiliser l’e-mail' : 'Connexion avec WhatsApp'}
+                      aria-pressed={authMode === 'whatsapp'}
+                      onClick={() => {
+                        setError('');
+                        setWaNotice('');
+                        setAuthMode((mode) => (mode === 'whatsapp' ? 'email' : 'whatsapp'));
+                      }}
+                      className={`flex h-11 items-center justify-center gap-2 rounded-xl border transition-colors disabled:opacity-70 ${
+                        googleEnabled ? 'w-11 shrink-0' : 'flex-1 px-3 text-sm font-semibold'
+                      } ${
+                        authMode === 'whatsapp'
+                          ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : 'border-border bg-background text-emerald-600 shadow-sm hover:border-emerald-500/40 hover:bg-emerald-500/10 dark:text-emerald-400'
+                      }`}
                     >
-                      {googleLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <GoogleGlyph className="h-4 w-4 sm:h-5 sm:w-5" />}
-                      Continuer avec Google
+                      {authMode === 'whatsapp' && !googleEnabled ? (
+                        <Mail className="h-4 w-4" aria-hidden />
+                      ) : (
+                        <MessageCircle className="h-5 w-5" aria-hidden />
+                      )}
+                      {!googleEnabled ? (
+                        <span>{authMode === 'whatsapp' ? 'E-mail' : 'WhatsApp'}</span>
+                      ) : null}
                     </button>
-                  ) : null}
+                  </div>
 
                   <button
                     type="button"
