@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { incrementArticleViews } from '@/lib/strapi';
-import { forwardTrafficHit } from '@/app/api/traffic/route';
+import { forwardTrafficHit } from '@/lib/traffic-server';
 import {
   checkRateLimit,
   clientAddressFromHeaders,
