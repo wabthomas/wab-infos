@@ -51,6 +51,7 @@ public class UpdateManager {
     private static final ExecutorService DOWNLOAD_EXECUTOR = Executors.newSingleThreadExecutor();
     private static final AtomicBoolean DOWNLOAD_IN_PROGRESS = new AtomicBoolean(false);
     private static WeakReference<Activity> activityRef;
+    private static String pendingApkUrlAfterPermission;
 
     public static void bindActivity(Activity activity) {
         activityRef = new WeakReference<>(activity);
@@ -153,6 +154,17 @@ public class UpdateManager {
         PlayInAppUpdateHelper.registerLauncher(activity);
     }
 
+    public static void resumePendingInstallAfterPermission(Activity activity) {
+        if (activity == null || pendingApkUrlAfterPermission == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && !activity.getPackageManager().canRequestPackageInstalls()) {
+            return;
+        }
+        String url = pendingApkUrlAfterPermission;
+        pendingApkUrlAfterPermission = null;
+        downloadAndInstall(activity, url);
+    }
+
     public static void resumePlayInAppUpdateIfNeeded(AppCompatActivity activity) {
         if (shouldUsePlayStoreUpdate(activity)) {
             PlayInAppUpdateHelper.resumeIfFlexibleUpdateDownloaded(activity);
@@ -245,15 +257,26 @@ public class UpdateManager {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 && !activity.getPackageManager().canRequestPackageInstalls()) {
             String permMessage = activity.getString(R.string.update_install_permission);
-            Toast.makeText(activity, permMessage, Toast.LENGTH_LONG).show();
-            reportDownloadError(permMessage);
-            try {
-                Intent settingsIntent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
-                settingsIntent.setData(Uri.parse("package:" + activity.getPackageName()));
-                activity.startActivity(settingsIntent);
-            } catch (Exception e) {
-                Log.w(TAG, "Impossible d'ouvrir les paramètres d'installation", e);
-            }
+            new AlertDialog.Builder(activity)
+                    .setTitle(R.string.update_dialog_title)
+                    .setMessage(permMessage)
+                    .setCancelable(true)
+                    .setOnCancelListener(d -> reportDownloadError(permMessage))
+                    .setNegativeButton(R.string.update_later, (d, w) -> reportDownloadError(permMessage))
+                    .setPositiveButton("Autoriser", (d, w) -> {
+                        pendingApkUrlAfterPermission = apkUrl.trim();
+                        reportDownloadError(permMessage);
+                        try {
+                            Intent settingsIntent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
+                            settingsIntent.setData(Uri.parse("package:" + activity.getPackageName()));
+                            activity.startActivity(settingsIntent);
+                        } catch (Exception e) {
+                            pendingApkUrlAfterPermission = null;
+                            Log.w(TAG, "Impossible d'ouvrir les paramètres d'installation", e);
+                            Toast.makeText(activity, permMessage, Toast.LENGTH_LONG).show();
+                        }
+                    })
+                    .show();
             return;
         }
 

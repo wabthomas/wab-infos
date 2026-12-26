@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   checkForApkUpdate,
   downloadAndInstallApkUpdate,
+  supportsDirectInAppApkInstall,
   usesNativeAndroidUpdateBridge,
   type AppUpdateCheckResult,
 } from '@wab-infos/shared/capacitor-app-update';
@@ -130,7 +131,11 @@ export function NativeAppUpdate({ siteUrl }: { siteUrl: string }) {
       setError('');
 
       const bridge = getAndroidWebViewBridge();
-      if (usesNativeAndroidUpdateBridge()) {
+      const canInstallDirectly =
+        !usesNativeAndroidUpdateBridge() ||
+        supportsDirectInAppApkInstall(currentCheck.installed?.versionCode);
+
+      if (usesNativeAndroidUpdateBridge() && canInstallDirectly) {
         clearTimers();
         installing.current = true;
         hasRealProgress.current = false;
@@ -168,10 +173,31 @@ export function NativeAppUpdate({ siteUrl }: { siteUrl: string }) {
       }
 
       try {
+        clearTimers();
+        installing.current = true;
+        setProgress(1);
+        setState('downloading');
+        await new Promise<void>((resolve) => {
+          let pct = 1;
+          const timer = window.setInterval(() => {
+            pct = Math.min(100, pct + 18);
+            setProgress(pct);
+            if (pct >= 100) {
+              window.clearInterval(timer);
+              resolve();
+            }
+          }, 90);
+        });
+        setState('installing');
         if (bridge?.openExternalUrl) bridge.openExternalUrl(currentCheck.apkDownloadUrl);
         else window.open(currentCheck.apkDownloadUrl, '_blank', 'noopener,noreferrer');
-        setState('idle');
+        installResetTimer.current = window.setTimeout(() => {
+          installing.current = false;
+          setState('idle');
+        }, 2500);
       } catch (cause) {
+        clearTimers();
+        installing.current = false;
         writeLocal(INSTALL_STARTED_KEY, null);
         setError(
           cause instanceof Error ? cause.message : 'Ouverture du navigateur impossible. Réessayez.',

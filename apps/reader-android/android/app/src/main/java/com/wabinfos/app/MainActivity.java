@@ -1699,6 +1699,7 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         ensureSystemBarsVisible();
         UpdateManager.resumePlayInAppUpdateIfNeeded(this);
+        UpdateManager.resumePendingInstallAfterPermission(this);
         webView.onResume();
         String activeUrl = webView.getUrl() != null ? webView.getUrl() : pendingRestoreUrl;
         refreshRhScreenshotProtection(activeUrl);
@@ -1905,6 +1906,11 @@ public class MainActivity extends AppCompatActivity {
         @android.webkit.JavascriptInterface
         public boolean isInstalledFromPlayStore() {
             return UpdateManager.shouldUsePlayStoreUpdate(MainActivity.this);
+        }
+
+        @android.webkit.JavascriptInterface
+        public boolean canInstallPackagesInApp() {
+            return "WabRedactionNative".equals(BuildConfig.UA_MARKER);
         }
 
         @android.webkit.JavascriptInterface

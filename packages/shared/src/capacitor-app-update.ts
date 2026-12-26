@@ -33,6 +33,7 @@ interface AppUpdatePlugin {
 type AndroidUpdateBridge = {
   getAppVersionJson?: () => string;
   downloadAndInstallApkUpdate?: (url: string) => void;
+  canInstallPackagesInApp?: () => boolean;
   showToast?: (message: string) => void;
   isInstalledFromPlayStore?: () => boolean;
   checkForAppUpdate?: () => void;
@@ -177,6 +178,24 @@ export async function downloadAndInstallApkUpdate(
 
 export function usesNativeAndroidUpdateBridge(): boolean {
   return Boolean(getAndroidUpdateBridge()?.downloadAndInstallApkUpdate);
+}
+
+/**
+ * Les APK Rédaction < v25 (1.0.24) n’avaient pas REQUEST_INSTALL_PACKAGES dans leur AndroidManifest :
+ * l’installation in-app y était refusée par Android. À partir de v25 (ou via canInstallPackagesInApp),
+ * l’installation directe dans l’app est active.
+ */
+export function supportsDirectInAppApkInstall(installedVersionCode?: number): boolean {
+  const bridge = getAndroidUpdateBridge();
+  if (!bridge?.downloadAndInstallApkUpdate) return false;
+  if (typeof bridge.canInstallPackagesInApp === 'function') {
+    try {
+      return Boolean(bridge.canInstallPackagesInApp());
+    } catch {
+      return false;
+    }
+  }
+  return typeof installedVersionCode === 'number' && installedVersionCode >= 25;
 }
 
 export function prefersPlayStoreAppUpdate(): boolean {

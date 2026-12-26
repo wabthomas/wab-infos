@@ -5,6 +5,7 @@ export type AndroidWebViewPushPermission = 'granted' | 'denied' | 'prompt';
 export type AndroidWebViewBridge = {
   getAppVersionJson?: () => string;
   downloadAndInstallApkUpdate?: (url: string) => void;
+  canInstallPackagesInApp?: () => boolean;
   showToast?: (message: string) => void;
   isInstalledFromPlayStore?: () => boolean;
   checkForAppUpdate?: () => void;
