@@ -1,6 +1,25 @@
 import { factories } from '@strapi/strapi';
+import { timingSafeEqual } from 'node:crypto';
+import {
+  getTrafficSummary,
+  recordTrafficHit,
+  type TrafficSurface,
+} from '../services/traffic-tracker';
 
 const UID = 'api::article.article';
+
+function hasValidInternalTrafficSecret(ctx: {
+  request: { headers: Record<string, string | string[] | undefined> };
+}): boolean {
+  const expected =
+    process.env.REVALIDATION_SECRET?.trim() || process.env.STRAPI_API_TOKEN?.trim() || '';
+  if (!expected) return false;
+  const rawHeader = ctx.request.headers['x-revalidation-secret'];
+  const supplied = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader || '';
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(supplied.trim(), 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 export default factories.createCoreController(UID, ({ strapi }) => ({
   /**
@@ -273,5 +292,45 @@ export default factories.createCoreController(UID, ({ strapi }) => ({
         stillLive,
       },
     };
+  },
+
+  async trackTrafficHit(ctx) {
+    if (!hasValidInternalTrafficSecret(ctx)) {
+      return ctx.unauthorized('Unauthorized');
+    }
+    const body = (ctx.request.body ?? {}) as {
+      path?: string;
+      title?: string;
+      surface?: TrafficSurface;
+      referrer?: string;
+      utmSource?: string;
+      utmMedium?: string;
+      query?: string;
+      countryCode?: string;
+      userAgent?: string;
+      ip?: string;
+    };
+    const result = await recordTrafficHit(strapi.db.connection, {
+      path: typeof body.path === 'string' ? body.path : '/',
+      title: typeof body.title === 'string' ? body.title : undefined,
+      surface: body.surface,
+      referrer: typeof body.referrer === 'string' ? body.referrer : undefined,
+      utmSource: typeof body.utmSource === 'string' ? body.utmSource : undefined,
+      utmMedium: typeof body.utmMedium === 'string' ? body.utmMedium : undefined,
+      query: typeof body.query === 'string' ? body.query : undefined,
+      countryCode: typeof body.countryCode === 'string' ? body.countryCode : undefined,
+      userAgent: typeof body.userAgent === 'string' ? body.userAgent : undefined,
+      ip: typeof body.ip === 'string' ? body.ip : undefined,
+    });
+    return { data: result };
+  },
+
+  async trafficSummary(ctx) {
+    if (!hasValidInternalTrafficSecret(ctx)) {
+      return ctx.unauthorized('Unauthorized');
+    }
+    const daysRaw = Number(ctx.query?.days ?? 30);
+    const summary = await getTrafficSummary(strapi.db.connection, daysRaw);
+    return { data: summary };
   },
 }));

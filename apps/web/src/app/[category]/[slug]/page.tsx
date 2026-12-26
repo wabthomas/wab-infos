@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { ArticleHero } from '@/components/articles/article-hero';
+import { ArticleViewTracker } from '@/components/articles/article-view-tracker';
 import {
   ArticleCommentsAsync,
   ArticleCommentsSkeleton,
@@ -117,6 +118,12 @@ export default async function ArticlePage({ params }: PageProps) {
   return (
     <>
       <GoogleSwgBasicScripts />
+      <ArticleViewTracker
+        documentId={article.documentId}
+        slug={article.slug}
+        categorySlug={categorySlug}
+        title={article.title}
+      />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd) }}

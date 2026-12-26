@@ -206,15 +206,32 @@ function commentFiltersForScope(
   return filters;
 }
 
-const GEO_ESTIMATE: { name: string; share: number }[] = [
-  { name: 'République démocratique du Congo', share: 0.68 },
-  { name: 'France', share: 0.09 },
-  { name: 'Belgique', share: 0.06 },
-  { name: 'États-Unis', share: 0.04 },
-  { name: 'Canada', share: 0.03 },
-  { name: 'Afrique du Sud', share: 0.02 },
-  { name: 'Autres', share: 0.08 },
-];
+interface StrapiTrafficSummary {
+  hasData: boolean;
+  totalViews: number;
+  totalUniques: number;
+  timeline: Array<{ date: string; views: number; uniques: number }>;
+  sources: Array<{ name: string; views: number; uniques: number }>;
+  countries: Array<{ name: string; views: number }>;
+  topPages: Array<{ path: string; title: string; views: number }>;
+}
+
+async function fetchStrapiTrafficSummary(days: AdminStatsRange): Promise<StrapiTrafficSummary | null> {
+  const secret =
+    process.env.REVALIDATION_SECRET?.trim() || process.env.STRAPI_API_TOKEN?.trim() || '';
+  if (!secret) return null;
+  try {
+    const res = await fetch(`${getStrapiUrl()}/api/traffic/summary?days=${days}`, {
+      headers: { 'x-revalidation-secret': secret },
+      next: { revalidate: 60 },
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { data?: StrapiTrafficSummary };
+    return body.data ?? null;
+  } catch {
+    return null;
+  }
+}
 
 async function buildRedactionAnalytics(
   days: AdminStatsRange,
@@ -245,6 +262,7 @@ async function buildRedactionAnalytics(
     totalArticles,
     activeSubscribers,
     unsubscribedSubscribers,
+    trafficSummary,
   ] = await Promise.all([
     strapiListPage<StrapiArticleRow>(
       '/articles',
@@ -305,6 +323,7 @@ async function buildRedactionAnalytics(
       : strapiCount('/articles', undefined, { publicationStatus: 'published' }),
     isAuthorScope ? Promise.resolve(0) : strapiCount('/subscribers', { status: { $eq: 'active' } }),
     isAuthorScope ? Promise.resolve(0) : strapiCount('/subscribers', { status: { $eq: 'unsubscribed' } }),
+    isAuthorScope ? Promise.resolve(null) : fetchStrapiTrafficSummary(days),
   ]);
 
   const publishedTotal = await strapiCount('/articles', articleFilters, {
@@ -337,18 +356,29 @@ async function buildRedactionAnalytics(
     categoryViews.set(name, (categoryViews.get(name) ?? 0) + (article.viewCount ?? 0));
   }
 
-  const categoryTotal = [...categoryViews.values()].reduce((s, v) => s + v, 0) || 1;
-  const referrers = topNamedValues(categoryViews, 8).map((item) => ({
-    name: item.name,
-    value: Math.round((item.value / categoryTotal) * 100),
-  }));
+  const realSources = trafficSummary?.sources ?? [];
+  const totalSourceViews = realSources.reduce((sum, item) => sum + item.views, 0);
+  const referrers =
+    totalSourceViews > 0
+      ? realSources.map((item) => ({
+          name: item.name,
+          value: Math.round((item.views / totalSourceViews) * 100),
+        }))
+      : [];
 
-  const countries = isAuthorScope
-    ? []
-    : GEO_ESTIMATE.map((item) => ({
-        name: item.name,
-        value: Math.round(totalViews * item.share),
-      }));
+  const countries =
+    isAuthorScope || !trafficSummary?.countries?.length
+      ? []
+      : trafficSummary.countries.map((item) => ({
+          name: item.name,
+          value: item.views,
+        }));
+
+  const dateKeys = buildDateKeys(days);
+  const viewsByDay = new Map((trafficSummary?.timeline ?? []).map((p) => [p.date, p.views]));
+  const viewsTimeline: AdminAnalyticsPoint[] = trafficSummary?.hasData
+    ? dateKeys.map((date) => ({ date, value: viewsByDay.get(date) ?? 0 }))
+    : publicationsTimeline;
 
   return {
     range: {
@@ -358,7 +388,8 @@ async function buildRedactionAnalytics(
     },
     summary: {
       views: totalViews,
-      visitors: 0,
+      visitors: trafficSummary?.totalUniques ?? 0,
+      siteViews: trafficSummary?.totalViews ?? 0,
       articles: totalArticles,
       published: publishedInRange,
       publishedTotal,
@@ -367,9 +398,9 @@ async function buildRedactionAnalytics(
       pushSubscribers,
       pendingComments,
     },
-    traffic: publicationsTimeline,
+    traffic: viewsTimeline,
     trends: {
-      views: publicationsTimeline,
+      views: viewsTimeline,
       articles: publicationsTimeline,
       comments: commentsTimeline,
     },
@@ -380,6 +411,8 @@ async function buildRedactionAnalytics(
       sources: topNamedValues(sourceMap, 6),
     },
     referrers,
+    trafficSources: realSources,
+    topPages: trafficSummary?.topPages ?? [],
     countries,
     topArticles: topArticles.map((a) => ({
       documentId: a.documentId,
@@ -397,7 +430,7 @@ async function buildRedactionAnalytics(
     },
     dataSources: {
       viewsEstimated: false,
-      geoEstimated: !isAuthorScope,
+      geoEstimated: false,
     },
   };
 }

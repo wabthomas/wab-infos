@@ -27,8 +27,10 @@ export interface AdminAnalyticsNamedValue {
 
 export interface AdminAnalyticsSummary {
   views: number;
-  /** Réservé — non utilisé (pas de données visiteurs sans GA4) */
+  /** Visiteurs uniques sur la période (suivi interne temps réel) */
   visitors: number;
+  /** Vues de pages enregistrées sur la période */
+  siteViews?: number;
   articles: number;
   /** Articles publiés dans la période sélectionnée */
   published: number;
@@ -57,6 +59,8 @@ export interface AdminAnalytics {
     sources: AdminAnalyticsNamedValue[];
   };
   referrers: AdminAnalyticsNamedValue[];
+  trafficSources?: Array<{ name: string; views: number; uniques: number }>;
+  topPages?: Array<{ path: string; title: string; views: number }>;
   countries: AdminAnalyticsNamedValue[];
   topArticles: {
     documentId: string;

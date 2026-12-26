@@ -183,7 +183,8 @@ export function AdminStatsDashboard({
     () =>
       data?.traffic.map((p, index) => ({
         label: formatStatsDate(p.date),
-        publications: p.value,
+        vues: p.value,
+        publications: data.trends.articles[index]?.value ?? 0,
         commentaires: data.trends.comments[index]?.value ?? 0,
       })) ?? [],
     [data]
@@ -326,18 +327,33 @@ export function AdminStatsDashboard({
               icon={Eye}
               label="Vues cumulées"
               value={formatNumber(data.summary.views)}
-              hint={isSiteScope ? 'Total Strapi (tous articles publiés)' : 'Mes articles publiés'}
-            />
-            <KpiCard
-              icon={MessageSquare}
-              label={`Commentaires (${days} j)`}
-              value={formatNumber(data.summary.comments)}
               hint={
-                data.summary.pendingComments > 0
-                  ? `${data.summary.pendingComments} en attente au total (toutes périodes)`
-                  : undefined
+                isSiteScope && (data.summary.siteViews ?? 0) > 0
+                  ? `${formatNumber(data.summary.siteViews ?? 0)} visites sur ${days} j (${formatNumber(data.summary.visitors)} visiteurs uniques)`
+                  : isSiteScope
+                    ? 'Total Strapi (articles publiés)'
+                    : 'Mes articles publiés'
               }
             />
+            {isSiteScope && (data.summary.visitors ?? 0) > 0 ? (
+              <KpiCard
+                icon={Users}
+                label={`Visiteurs (${days} j)`}
+                value={formatNumber(data.summary.visitors)}
+                hint={`${formatNumber(data.summary.siteViews ?? 0)} pages vues`}
+              />
+            ) : (
+              <KpiCard
+                icon={MessageSquare}
+                label={`Commentaires (${days} j)`}
+                value={formatNumber(data.summary.comments)}
+                hint={
+                  data.summary.pendingComments > 0
+                    ? `${data.summary.pendingComments} en attente au total (toutes périodes)`
+                    : undefined
+                }
+              />
+            )}
             <KpiCard
               icon={TrendingUp}
               label={`Publiés (${days} j)`}
@@ -361,15 +377,8 @@ export function AdminStatsDashboard({
             )}
           </div>
 
-          {data.dataSources.geoEstimated && (
-            <p className="text-[11px] text-muted-foreground">
-              L&apos;onglet Pays reste une estimation indicative. Les vues et publications viennent
-              directement de Strapi.
-            </p>
-          )}
-
           <div className={tabPanelClass(tab === 'traffic')}>
-              <ChartCard title="Publications et commentaires">
+              <ChartCard title={isSiteScope && (data.summary.siteViews ?? 0) > 0 ? 'Vues du site et commentaires' : 'Publications et commentaires'}>
                 <div className="h-56 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={trafficChart}>
@@ -377,14 +386,25 @@ export function AdminStatsDashboard({
                       <XAxis dataKey="label" tick={{ fontSize: 10 }} interval="preserveStartEnd" />
                       <YAxis tick={{ fontSize: 10 }} width={36} allowDecimals={false} />
                       <Tooltip />
-                      <Line
-                        type="monotone"
-                        dataKey="publications"
-                        stroke="hsl(var(--primary))"
-                        strokeWidth={2}
-                        dot={false}
-                        name="Publications"
-                      />
+                      {isSiteScope && (data.summary.siteViews ?? 0) > 0 ? (
+                        <Line
+                          type="monotone"
+                          dataKey="vues"
+                          stroke="hsl(var(--primary))"
+                          strokeWidth={2}
+                          dot={false}
+                          name="Vues"
+                        />
+                      ) : (
+                        <Line
+                          type="monotone"
+                          dataKey="publications"
+                          stroke="hsl(var(--primary))"
+                          strokeWidth={2}
+                          dot={false}
+                          name="Publications"
+                        />
+                      )}
                       <Line
                         type="monotone"
                         dataKey="commentaires"
@@ -532,9 +552,54 @@ export function AdminStatsDashboard({
           </div>
 
           <div className={tabPanelClass(tab === 'referrers')}>
-              <p className="text-sm text-muted-foreground">
-                Répartition des vues par rubrique (proxy des sources de trafic interne).
-              </p>
+              <ChartCard title="Provenance réelle du trafic (canaux & référents)">
+                {data.referrers.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    Suivi en direct actif — la répartition par canal (Google, Facebook, WhatsApp, Direct, App APK…) apparaîtra dès les prochaines visites.
+                  </p>
+                ) : (
+                  <ul className="space-y-2.5">
+                    {data.referrers.map((item) => {
+                      const detail = data.trafficSources?.find((s) => s.name === item.name);
+                      return (
+                        <li key={item.name}>
+                          <div className="mb-1 flex justify-between text-sm">
+                            <span className="font-semibold">{item.name}</span>
+                            <span className="text-muted-foreground tabular-nums">
+                              {detail ? `${formatNumber(detail.views)} vues · ` : ''}{item.value} %
+                            </span>
+                          </div>
+                          <div className="h-2 overflow-hidden rounded-full bg-muted">
+                            <div
+                              className="h-full rounded-full bg-primary"
+                              style={{ width: `${Math.max(2, item.value)}%` }}
+                            />
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </ChartCard>
+
+              {(data.topPages?.length ?? 0) > 0 && (
+                <ChartCard title="Pages les plus consultées">
+                  <ol className="space-y-2">
+                    {data.topPages!.slice(0, 8).map((page, index) => (
+                      <li key={page.path} className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 px-3 py-2 text-xs">
+                        <span className="min-w-0 flex-1 truncate font-medium">
+                          <span className="mr-2 font-bold text-primary">{index + 1}.</span>
+                          {page.title || page.path}
+                        </span>
+                        <span className="shrink-0 font-bold tabular-nums text-muted-foreground">
+                          {formatNumber(page.views)} vues
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                </ChartCard>
+              )}
+
               <ChartCard title="Rubriques les plus consultées">
                 <div className="h-56 w-full">
                   <ResponsiveContainer width="100%" height="100%">
@@ -548,51 +613,32 @@ export function AdminStatsDashboard({
                   </ResponsiveContainer>
                 </div>
               </ChartCard>
-
-              <ChartCard title="Part du trafic par rubrique (%)">
-                <ul className="space-y-2">
-                  {data.referrers.map((item) => (
-                    <li key={item.name}>
-                      <div className="mb-1 flex justify-between text-sm">
-                        <span className="font-medium">{item.name}</span>
-                        <span className="text-muted-foreground">{item.value} %</span>
-                      </div>
-                      <div className="h-2 overflow-hidden rounded-full bg-muted">
-                        <div
-                          className="h-full rounded-full bg-primary"
-                          style={{ width: `${item.value}%` }}
-                        />
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </ChartCard>
           </div>
 
           <div className={tabPanelClass(tab === 'countries')}>
-              {data.dataSources.geoEstimated && (
-                <p className="text-sm text-muted-foreground">
-                  Estimation indicative basée sur le profil audience RDC. Pour des données précises,
-                  connectez GA4 (GA_PROPERTY_ID).
-                </p>
-              )}
-              <ChartCard title="Répartition estimée des lectures par pays">
-                <div className="h-64 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart
-                      data={data.countries.map((c) => ({
-                        name: c.name.length > 14 ? `${c.name.slice(0, 14)}…` : c.name,
-                        lectures: c.value,
-                      }))}
-                    >
-                      <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-                      <XAxis dataKey="name" tick={{ fontSize: 9 }} interval={0} angle={-20} textAnchor="end" height={56} />
-                      <YAxis tick={{ fontSize: 10 }} width={36} />
-                      <Tooltip />
-                      <Bar dataKey="lectures" fill="#0891b2" radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
+              <ChartCard title="Lectures réelles par pays">
+                {data.countries.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    Suivi géographique en direct actif — les pays détectés apparaîtront dès les prochaines visites.
+                  </p>
+                ) : (
+                  <div className="h-64 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={data.countries.map((c) => ({
+                          name: c.name.length > 14 ? `${c.name.slice(0, 14)}…` : c.name,
+                          lectures: c.value,
+                        }))}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+                        <XAxis dataKey="name" tick={{ fontSize: 9 }} interval={0} angle={-20} textAnchor="end" height={56} />
+                        <YAxis tick={{ fontSize: 10 }} width={36} />
+                        <Tooltip />
+                        <Bar dataKey="lectures" fill="#0891b2" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
               </ChartCard>
           </div>
 

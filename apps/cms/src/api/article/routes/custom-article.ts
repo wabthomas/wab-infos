@@ -8,6 +8,18 @@ export default {
     },
     {
       method: 'POST',
+      path: '/traffic/hit',
+      handler: 'api::article.article.trackTrafficHit',
+      config: { auth: false },
+    },
+    {
+      method: 'GET',
+      path: '/traffic/summary',
+      handler: 'api::article.article.trafficSummary',
+      config: { auth: false },
+    },
+    {
+      method: 'POST',
       path: '/articles/:id/likes',
       handler: 'api::article.article.toggleLike',
       config: { auth: false },

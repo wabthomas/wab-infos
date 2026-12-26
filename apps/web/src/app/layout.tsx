@@ -4,6 +4,7 @@ import { siteConfig, siteSeoKeywords } from '@/config/site';
 import { ThemeProvider } from '@/components/providers/theme-provider';
 import { AppShell } from '@/components/layout/app-shell';
 import { PwaSetup } from '@/components/pwa/pwa-setup';
+import { WebTrafficTracker } from '@/components/analytics/web-traffic-tracker';
 import { NativeAppSetup } from '@/components/pwa/native-app-setup';
 import { NativeScrollManager } from '@/components/layout/native-scroll-manager';
 import { NativePullToRefresh } from '@/components/layout/native-pull-to-refresh';
@@ -199,6 +200,7 @@ export default async function RootLayout({
         <PwaSplash />
         <div id="app-root" className="flex min-h-full flex-1 flex-col">
           <NativeAppSetup />
+          <WebTrafficTracker />
           <NativeScrollManager />
           <NativePullToRefresh />
           <PwaSetup />

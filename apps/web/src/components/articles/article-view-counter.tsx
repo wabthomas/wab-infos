@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Eye } from 'lucide-react';
+import { subscribeArticleViewCount } from '@/lib/track-client';
 import { cn } from '@/lib/utils';
 
 function formatViewCount(count: number): string {
@@ -24,12 +25,8 @@ interface ArticleViewCounterProps {
   onDark?: boolean;
 }
 
-const STORAGE_PREFIX = 'wab-view:';
-
 export function ArticleViewCounter({
   documentId,
-  slug,
-  categorySlug,
   initialCount,
   className,
   onDark = false,
@@ -42,38 +39,10 @@ export function ArticleViewCounter({
 
   useEffect(() => {
     if (!documentId || documentId.startsWith('mock-')) return;
-
-    const key = `${STORAGE_PREFIX}${slug}`;
-    let alreadyCounted = false;
-    try {
-      alreadyCounted = sessionStorage.getItem(key) === '1';
-    } catch {
-      // sessionStorage indisponible
-    }
-
-    if (alreadyCounted) return;
-
-    fetch(`/api/articles/${documentId}/views`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slug, category: categorySlug }),
-    })
-      .then(async (res) => {
-        if (!res.ok) return null;
-        return res.json() as Promise<{ viewCount?: number }>;
-      })
-      .then((data) => {
-        if (data?.viewCount != null) {
-          setCount(data.viewCount);
-        }
-        try {
-          sessionStorage.setItem(key, '1');
-        } catch {
-          // ignore
-        }
-      })
-      .catch(() => undefined);
-  }, [documentId, slug, categorySlug]);
+    return subscribeArticleViewCount(documentId, (updated) => {
+      setCount((current) => (updated > current ? updated : current));
+    });
+  }, [documentId]);
 
   if (count <= 0) return null;
 
