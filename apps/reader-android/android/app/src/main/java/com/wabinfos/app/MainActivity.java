@@ -19,6 +19,7 @@ import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
 import android.net.Uri;
 import android.net.http.SslError;
+import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
 import android.os.Build;
 import android.os.Bundle;
@@ -1283,6 +1284,8 @@ public class MainActivity extends AppCompatActivity {
                 "(function(){" +
                 "  if (!window.AndroidBridge) return '';" +
                 "  var root = document.documentElement;" +
+                "  var direct = root.getAttribute('data-wab-status-color');" +
+                "  if (direct) return direct;" +
                 "  var isDark = root.classList.contains('dark') || root.getAttribute('data-theme') === 'dark';" +
                 "  var wantedMedia = isDark ? 'dark' : 'light';" +
                 "  var metas = document.querySelectorAll('meta[name=\"theme-color\"]');" +
@@ -1311,7 +1314,7 @@ public class MainActivity extends AppCompatActivity {
                 "  window.__wabInfosThemeObserverAttached = true;" +
                 "  var notify = function(){ if (window.AndroidBridge) { window.AndroidBridge.requestStatusBarSync(); } };" +
                 "  var observer = new MutationObserver(notify);" +
-                "  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-wab-theme'] });" +
+                "  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-wab-theme', 'data-wab-status-color'] });" +
                 "  var mq = window.matchMedia('(prefers-color-scheme: dark)');" +
                 "  if (mq.addEventListener) mq.addEventListener('change', notify);" +
                 "  else if (mq.addListener) mq.addListener(notify);" +
@@ -1862,6 +1865,13 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @android.webkit.JavascriptInterface
+        public void setStatusBarColor(String colorHex) {
+            if (colorHex == null || colorHex.trim().isEmpty()) return;
+            String cleaned = colorHex.trim();
+            runOnUiThread(() -> applyStatusBarColor(cleaned));
+        }
+
+        @android.webkit.JavascriptInterface
         public void setWebCanScrollUp(boolean canScrollUp) {
             webCanScrollUp = canScrollUp;
         }
@@ -1944,6 +1954,24 @@ public class MainActivity extends AppCompatActivity {
          * Demande le token FCM natif et le renvoie via event wab-android-fcm-token
          * ({ detail: { token } } ou { detail: { error } }).
          */
+        @android.webkit.JavascriptInterface
+        public boolean biometricAvailable() {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                BiometricManager bm = getSystemService(BiometricManager.class);
+                if (bm == null) return false;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    int canStrongOrWeak = bm.canAuthenticate(
+                        BiometricManager.Authenticators.BIOMETRIC_STRONG
+                            | BiometricManager.Authenticators.BIOMETRIC_WEAK
+                    );
+                    return canStrongOrWeak == BiometricManager.BIOMETRIC_SUCCESS;
+                }
+                return bm.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS;
+            }
+            return true;
+        }
+
         /** Déclenche la biométrie native Android (empreinte / Face ID) pour déverrouiller l'application. */
         @android.webkit.JavascriptInterface
         public boolean authenticateBiometric(String title, String subtitle) {
@@ -1958,12 +1986,21 @@ public class MainActivity extends AppCompatActivity {
                     String safeSubtitle = (subtitle != null && !subtitle.trim().isEmpty())
                         ? subtitle.trim()
                         : "Vérifiez votre identité";
-                    BiometricPrompt prompt = new BiometricPrompt.Builder(MainActivity.this)
+                    BiometricPrompt.Builder builder = new BiometricPrompt.Builder(MainActivity.this)
                         .setTitle(safeTitle)
                         .setSubtitle(safeSubtitle)
                         .setNegativeButton("Utiliser le code PIN", getMainExecutor(), (dialog, which) ->
-                            dispatchBiometricResultToWeb(false, "Authentification biométrique annulée."))
-                        .build();
+                            dispatchBiometricResultToWeb(false, "Authentification biométrique annulée."));
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        builder.setAllowedAuthenticators(
+                            BiometricManager.Authenticators.BIOMETRIC_STRONG
+                                | BiometricManager.Authenticators.BIOMETRIC_WEAK
+                        );
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        builder.setConfirmationRequired(false);
+                    }
+                    BiometricPrompt prompt = builder.build();
                     prompt.authenticate(
                         new CancellationSignal(),
                         getMainExecutor(),

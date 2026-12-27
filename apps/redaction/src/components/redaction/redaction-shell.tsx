@@ -26,6 +26,7 @@ import {
   Users,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { SiteLogo } from '@/components/brand/site-logo';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { ManagementBell, ManagementNotificationsContext, useManagementNotifications } from '@/components/redaction/rh/management-bell';
 import { MobileTopbarLogoutButton, MyRhTopbarActions } from '@/components/redaction/rh/my-rh-topbar';
@@ -713,6 +714,14 @@ export function RedactionShell({
   const inMyRh = pathname === '/mon-rh' || pathname.startsWith('/mon-rh/');
   const inChat = pathname === '/mon-rh/chat';
   const inProfile = pathname === '/profil';
+  const editorialSubPage =
+    pathname === '/articles'
+      ? { title: 'Articles' }
+      : pathname === '/comments'
+        ? { title: 'Commentaires' }
+        : pathname === '/stats'
+          ? { title: 'Statistiques' }
+          : null;
   const inMyRhHome = pathname === '/mon-rh';
   // Accueil Gestion RH : bandeau en dégradé dans la page (révision 4, D), comme l’accueil collaborateur.
   const inRhHome = pathname === '/rh';
@@ -840,6 +849,11 @@ export function RedactionShell({
           onBack={() => goBackRh('/', (href) => router.push(href))}
           actions={<MobileTopbarLogoutButton />}
         />}
+        {editorialSubPage && <RhMobileHeader
+          title={editorialSubPage.title}
+          onBack={() => goBackRh('/', (href) => router.push(href))}
+          actions={!rhOnly ? <RedactionNotificationsBell summary={summary} /> : undefined}
+        />}
         {rhSubHeader && rhScreen && <RhMobileHeader
           title={rhScreen.title}
           onBack={rhScreen.showBack ? () => goBackRh(rhScreen.parent, (href) => router.push(href)) : undefined}
@@ -851,7 +865,7 @@ export function RedactionShell({
                 : <ManagementBell state={managementNotifications} />
           }
         />}
-        <header className={cn('redaction-mobile-header z-40 shrink-0 border-b border-border bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 pt-[max(0.75rem,env(safe-area-inset-top))] lg:hidden', inChat && `border-transparent ${RH_GRADIENT_BAR} text-white`, inChat && chatConversation && 'hidden', inProfile && 'hidden', inMyRhHome && 'hidden', inRhHome && 'hidden', rhSubHeader && 'hidden')}>
+        <header className={cn('redaction-mobile-header z-40 shrink-0 border-b border-border bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 pt-[max(0.75rem,env(safe-area-inset-top))] lg:hidden', inChat && `border-transparent ${RH_GRADIENT_BAR} text-white`, inChat && chatConversation && 'hidden', inProfile && 'hidden', Boolean(editorialSubPage) && 'hidden', inMyRhHome && 'hidden', inRhHome && 'hidden', rhSubHeader && 'hidden')}>
             <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
               {inChat ? <div className="flex min-w-0 items-center gap-2">
                 {chatReturnToRh ? (
@@ -860,12 +874,14 @@ export function RedactionShell({
                   <Link href="/mon-rh" aria-label="Retour à mon espace RH" className="-ml-2 grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-white/15"><ArrowLeft className="h-5 w-5" /></Link>
                 )}
                 <span className="truncate font-display text-lg font-bold">Chat RH</span>
-              </div> : <div className="min-w-0">
+              </div> : (inRh || inMyRh) ? <div className="min-w-0">
                 <p className="text-xs font-bold tracking-[0.04em] text-primary">
-                  {inRh || inMyRh ? 'Espace RH' : 'Rédaction'}
+                  Espace RH
                 </p>
                 <p className="truncate font-display text-sm font-bold">{authorName ?? 'Wab-infos'}</p>
-              </div>}
+              </div> : <Link href="/" className="flex items-center" aria-label="WAB Rédaction">
+                <SiteLogo variant="color" className="h-8 w-auto" priority />
+              </Link>}
             <div className="flex items-center gap-1">
               {inChat ? null : inMyRh ? <>
                 <ThemeToggle className="h-10 w-10 rounded-full border-transparent bg-transparent shadow-none hover:border-border" />

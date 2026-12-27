@@ -35,18 +35,34 @@ export function useGlobalAppThemeDefaults(): ClientAppThemeDefaults {
 export function syncThemeColorMeta(themeId: string): void {
   if (typeof document === 'undefined') return;
   const def = getAppThemeDefinition(themeId);
-  const metas = document.querySelectorAll('meta[name="theme-color"]');
+  const isDark = document.documentElement.classList.contains('dark');
+  const activeColor = isDark ? def.dark.statusColor : def.light.statusColor;
+  document.documentElement.dataset.wabStatusColor = activeColor;
+
+  let metas = document.querySelectorAll('meta[name="theme-color"]');
+  if (metas.length === 0 && document.head) {
+    const created = document.createElement('meta');
+    created.setAttribute('name', 'theme-color');
+    document.head.appendChild(created);
+    metas = document.querySelectorAll('meta[name="theme-color"]');
+  }
   metas.forEach((meta) => {
     const media = meta.getAttribute('media') || '';
     if (media.includes('dark')) meta.setAttribute('content', def.dark.statusColor);
     else if (media.includes('light')) meta.setAttribute('content', def.light.statusColor);
-    else {
-      const isDark = document.documentElement.classList.contains('dark');
-      meta.setAttribute('content', isDark ? def.dark.statusColor : def.light.statusColor);
-    }
+    else meta.setAttribute('content', activeColor);
   });
-  const bridge = (window as unknown as { AndroidBridge?: { requestStatusBarSync?: () => void } }).AndroidBridge;
+
+  const bridge = (
+    window as unknown as {
+      AndroidBridge?: {
+        requestStatusBarSync?: () => void;
+        setStatusBarColor?: (colorHex: string) => void;
+      };
+    }
+  ).AndroidBridge;
   try {
+    bridge?.setStatusBarColor?.(activeColor);
     bridge?.requestStatusBarSync?.();
   } catch {}
 }

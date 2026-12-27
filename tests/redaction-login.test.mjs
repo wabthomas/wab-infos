@@ -4,14 +4,13 @@ import { readFile } from 'node:fs/promises';
 
 const src = (path) => readFile(new URL(`../apps/redaction/src/${path}`, import.meta.url), 'utf8');
 
-test('connexion rédaction : page entière au dégradé de la charte, formulaire centré', async () => {
+test('connexion rédaction : page entière au dégradé de la charte, feuille mobile Jobsly et carte centrée desktop', async () => {
   const form = await src('components/redaction/redaction-login-form.tsx');
 
   assert.match(form, /relative flex min-h-\[100dvh\] flex-col overflow-hidden \$\{LOGIN_HERO\}/, 'le dégradé remplit la page');
   assert.match(form, /LOGIN_HERO = 'bg-gradient-to-br from-\[#c41e3a\] via-\[#7f1d3a\] to-\[#1d3557\]'/, 'rouge → bordeaux → bleu nuit');
-  assert.match(form, /items-center justify-center px-4 py-10/, 'formulaire centré, marges mobiles');
-  assert.match(form, /w-full max-w-\[28rem\]/, 'une seule colonne, largeur de lecture limitée');
-  assert.match(form, /rounded-3xl border border-white\/15 bg-card/, 'carte posée sur le dégradé');
+  assert.match(form, /rounded-t-\[2rem\] bg-card/, 'feuille mobile plein écran style Jobsly');
+  assert.match(form, /sm:max-w-\[28rem\]/, 'carte centrée sur desktop');
   assert.doesNotMatch(form, /lg:grid lg:grid-cols-\[minmax/, 'plus de mise en page à deux colonnes');
   assert.doesNotMatch(form, /lg:hidden|hidden overflow-hidden text-white lg:flex|rounded-b-\[2rem\]/, 'plus de bandeau séparé ni de panneau conditionnel');
 });
@@ -38,7 +37,6 @@ test('connexion rédaction : le formulaire garde ses fonctions (e-mail, mot de p
   assert.match(form, /aria-label=\{showPassword \? 'Masquer le mot de passe' : 'Afficher le mot de passe'\}/);
   assert.match(form, /Mot de passe oublié \?/);
   assert.match(form, /Continuer avec Google/);
-  assert.match(form, /Avec WhatsApp/);
   assert.match(form, /FlaticonWhatsAppIcon/);
   assert.match(form, /WAB Rédaction/);
   assert.doesNotMatch(form, /Passkey/);
