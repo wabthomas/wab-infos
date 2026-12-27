@@ -565,6 +565,61 @@ export default {
         },
         config: { auth: false },
       },
+      {
+        method: 'POST',
+        path: '/auth/redaction-reset-password',
+        handler: async (ctx: KoaCtx) => {
+          const expected = process.env.REVALIDATION_SECRET?.trim() || '';
+          const provided = readInternalSecret(ctx);
+          if (!expected || provided !== expected) {
+            ctx.status = 403;
+            ctx.body = { error: 'Forbidden' };
+            return;
+          }
+
+          const body = (ctx.request?.body && typeof ctx.request.body === 'object'
+            ? ctx.request.body
+            : {}) as Record<string, unknown>;
+          const action = typeof body.action === 'string' ? body.action.trim() : 'reset';
+          const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+          if (!email) {
+            ctx.status = 400;
+            ctx.body = { error: 'email required' };
+            return;
+          }
+
+          const users = (await strapi.db.query('plugin::users-permissions.user').findMany({
+            where: { email: { $eqi: email } },
+            limit: 1,
+          })) as Array<{ id: number; email?: string; blocked?: boolean }>;
+          const upUser = users[0] ?? null;
+
+          if (action === 'exists') {
+            ctx.set('Cache-Control', 'no-store');
+            ctx.body = { exists: Boolean(upUser && !upUser.blocked) };
+            return;
+          }
+
+          const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+          if (newPassword.length < 8 || newPassword.length > 128) {
+            ctx.status = 400;
+            ctx.body = { error: 'Mot de passe invalide (8 caractères minimum)' };
+            return;
+          }
+          if (!upUser || upUser.blocked) {
+            ctx.status = 404;
+            ctx.body = { error: 'Compte introuvable ou bloqué' };
+            return;
+          }
+
+          await strapi.plugin('users-permissions').service('user').edit(upUser.id, {
+            password: newPassword,
+          });
+          ctx.set('Cache-Control', 'no-store');
+          ctx.body = { ok: true };
+        },
+        config: { auth: false },
+      },
     ]);
 
     // Contourne Grant si la session koa.sess est perdue au retour Google.

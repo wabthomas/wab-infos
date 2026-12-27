@@ -122,7 +122,8 @@ test('Verrouillage 3 minutes, écran login 2FA/Passkey et logout topbar', async 
   assert.match(topbar, /\/api\/redaction\/auth\/logout/);
   assert.match(loginForm, /resetInactivityLockOnLogin/);
   assert.match(loginForm, /\/api\/redaction\/auth\/login\/2fa/);
-  assert.match(loginForm, /\/api\/redaction\/auth\/passkey\/verify/);
+  assert.match(loginForm, /\/api\/redaction\/auth\/forgot-password/);
+  assert.doesNotMatch(loginForm, /\/api\/redaction\/auth\/passkey\/verify/);
   assert.match(loginForm, /accès rapide/);
 });
 

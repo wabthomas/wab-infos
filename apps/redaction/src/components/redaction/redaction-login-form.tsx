@@ -2,9 +2,8 @@
 
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { resetInactivityLockOnLogin } from '@/components/redaction/app-inactivity-lock';
-import { performPasskeyAssertion } from '@/lib/redaction/webauthn-client';
+import { getInstalledAppVersion } from '@wab-infos/shared/capacitor-app-update';
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   AlertCircle,
@@ -12,18 +11,15 @@ import {
   Check,
   Eye,
   EyeOff,
-  Fingerprint,
   KeyRound,
   Loader2,
   Lock,
   LogIn,
   Mail,
   MessageCircle,
-  Newspaper,
   Phone,
   ShieldCheck,
 } from 'lucide-react';
-import { siteConfig } from '@/config/site';
 import { SiteLogo } from '@/components/brand/site-logo';
 import { PwaInstallBanner } from '@/components/pwa/pwa-install-banner';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
@@ -175,7 +171,7 @@ export function RedactionLoginForm() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
-  const [authMode, setAuthMode] = useState<'email' | 'whatsapp'>('email');
+  const [authMode, setAuthMode] = useState<'email' | 'whatsapp' | 'forgot'>('email');
   const [waPhone, setWaPhone] = useState('');
   const [waStep, setWaStep] = useState<'phone' | 'code'>('phone');
   const [waCode, setWaCode] = useState('');
@@ -183,10 +179,16 @@ export function RedactionLoginForm() {
   const [waNotice, setWaNotice] = useState('');
   const [waCooldown, setWaCooldown] = useState(0);
   const [waLoading, setWaLoading] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotStep, setForgotStep] = useState<'email' | 'code'>('email');
+  const [forgotCode, setForgotCode] = useState('');
+  const [forgotNewPassword, setForgotNewPassword] = useState('');
+  const [forgotConfirmPassword, setForgotConfirmPassword] = useState('');
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [appVersion, setAppVersion] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [twoFactorChallenge, setTwoFactorChallenge] = useState('');
   const [twoFactorEmail, setTwoFactorEmail] = useState('');
   const [twoFactorCode, setTwoFactorCode] = useState('');
@@ -223,6 +225,28 @@ export function RedactionLoginForm() {
       cancelled = true;
     };
   }, [router]);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const installed = await getInstalledAppVersion();
+      if (active && installed?.versionName) {
+        setAppVersion(installed.versionName);
+        return;
+      }
+      try {
+        const res = await fetchRedaction('/api/redaction/apk-version', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = (await res.json()) as { versionName?: string };
+        if (active && data?.versionName) setAppVersion(data.versionName);
+      } catch {
+        return;
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!googleEnabled) return;
@@ -324,41 +348,68 @@ export function RedactionLoginForm() {
     }
   }
 
-  async function handlePasskeyLogin() {
+  async function handleForgotRequest(e: React.FormEvent) {
+    e.preventDefault();
     setError('');
     setWaNotice('');
-    setPasskeyLoading(true);
+    setForgotLoading(true);
     try {
-      const chalRes = await fetchRedaction('/api/redaction/auth/passkey/challenge', {
+      const res = await fetchRedaction('/api/redaction/auth/forgot-password', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
+        body: JSON.stringify({ action: 'request', email: forgotEmail }),
       });
-      const chalData = (await chalRes.json().catch(() => ({}))) as { challenge?: string; error?: string };
-      if (!chalRes.ok || !chalData.challenge) {
-        throw new Error(chalData.error || 'Défi Passkey indisponible.');
+      const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+      if (!res.ok) {
+        setError(data.error ?? 'Envoi impossible');
+        return;
       }
-      const assertion = await performPasskeyAssertion({ challenge: chalData.challenge });
-      const verifyRes = await fetchRedaction('/api/redaction/auth/passkey/verify', {
+      setForgotStep('code');
+      setForgotCode('');
+      setWaNotice(data.message ?? 'Si ce compte existe, un code à 6 chiffres a été envoyé par e-mail.');
+    } catch {
+      setError('Erreur réseau lors de la demande');
+    } finally {
+      setForgotLoading(false);
+    }
+  }
+
+  async function handleForgotConfirm(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    setWaNotice('');
+    setForgotLoading(true);
+    try {
+      const res = await fetchRedaction('/api/redaction/auth/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
         body: JSON.stringify({
-          challenge: chalData.challenge,
-          ...assertion,
-          remember,
+          action: 'confirm',
+          email: forgotEmail,
+          code: forgotCode,
+          newPassword: forgotNewPassword,
+          confirmPassword: forgotConfirmPassword,
         }),
       });
-      const verifyData = (await verifyRes.json().catch(() => ({}))) as { error?: string };
-      if (!verifyRes.ok) {
-        throw new Error(verifyData.error || 'Passkey refusée.');
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setError(data.error ?? 'Réinitialisation impossible');
+        return;
       }
-      resetInactivityLockOnLogin();
-      window.location.assign('/');
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Connexion Passkey impossible');
+      setIdentifier(forgotEmail.trim());
+      setPassword('');
+      setForgotStep('email');
+      setForgotCode('');
+      setForgotNewPassword('');
+      setForgotConfirmPassword('');
+      setAuthMode('email');
+      setWaNotice('Mot de passe mis à jour. Connectez-vous avec votre nouveau mot de passe.');
+    } catch {
+      setError('Erreur réseau lors de la réinitialisation');
     } finally {
-      setPasskeyLoading(false);
+      setForgotLoading(false);
     }
   }
 
@@ -413,7 +464,7 @@ export function RedactionLoginForm() {
               setError(data.error ?? 'Connexion Google impossible');
               return;
             }
-      window.location.assign('/');
+            window.location.assign('/');
             router.refresh();
           } catch {
             setGoogleLoading(false);
@@ -486,7 +537,7 @@ export function RedactionLoginForm() {
     }
   }
 
-  const busy = loading || googleLoading || waLoading || passkeyLoading || twoFactorLoading;
+  const busy = loading || googleLoading || waLoading || forgotLoading || twoFactorLoading;
 
   return (
     <div className={`wab-page-fade-in relative flex min-h-[100dvh] flex-col overflow-hidden ${LOGIN_HERO}`}>
@@ -505,15 +556,23 @@ export function RedactionLoginForm() {
               <span aria-hidden="true" className="absolute inset-0 rounded-full bg-white shadow-lg shadow-black/20" />
               <SiteLogo variant="color" className="relative h-14 max-sm:h-10 w-auto max-w-none rounded-none sm:h-16" priority />
             </div>
-            <h1 className="font-display mt-4 max-sm:mt-3 text-[1.75rem] max-sm:text-[1.35rem] font-bold leading-tight tracking-tight text-white sm:text-[2rem]">
-              Connexion à la rédaction
+            <h1 className="font-display mt-4 max-sm:mt-3 text-[1.75rem] max-sm:text-[1.4rem] font-bold leading-tight tracking-tight text-white sm:text-[2rem]">
+              Bon retour !
             </h1>
-            <p className="mt-1 text-xs font-medium text-white/75">
-              Espace éditorial, Mon RH &amp; administration
+            <p className="mt-1 text-xs font-medium text-white/80">
+              Connectez-vous dans votre Espace.
             </p>
           </div>
 
           <div className="rounded-3xl border border-white/15 bg-card p-6 max-sm:p-4 shadow-[0_36px_80px_-40px_rgba(3,7,18,0.9)] sm:p-7">
+            <h2 className="font-display mb-4 max-sm:mb-3 text-lg font-bold tracking-tight text-foreground sm:text-xl">
+              {authMode === 'forgot'
+                ? 'Mot de passe oublié'
+                : twoFactorChallenge
+                  ? 'Validation 2FA'
+                  : 'Se connecter'}
+            </h2>
+
             {error && (
               <div role="alert" className="mb-4 flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-700 dark:text-red-400">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
@@ -584,6 +643,132 @@ export function RedactionLoginForm() {
                   Retour à la connexion
                 </button>
               </form>
+            ) : authMode === 'forgot' ? (
+              forgotStep === 'email' ? (
+                <form onSubmit={handleForgotRequest} className="space-y-3.5 max-sm:space-y-3">
+                  <div className="space-y-1">
+                    <label htmlFor="forgot-email" className="text-xs sm:text-sm font-semibold text-foreground">
+                      Adresse e-mail du compte
+                    </label>
+                    <div className="relative">
+                      <Mail className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                      <input
+                        id="forgot-email"
+                        type="email"
+                        autoComplete="email"
+                        required
+                        value={forgotEmail}
+                        onChange={(e) => setForgotEmail(e.target.value)}
+                        className="h-11 sm:h-12 w-full rounded-xl border border-border bg-background pl-10 pr-4 text-sm sm:text-base outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/15"
+                        placeholder="prenom@wab-infos.com"
+                      />
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-muted-foreground">
+                      Un code à 6 chiffres valable 15 minutes sera envoyé à votre adresse e-mail.
+                    </p>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={busy || !forgotEmail.trim()}
+                    className="flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-[0_12px_28px_-14px_rgba(196,30,58,0.85)] transition hover:bg-primary/90 disabled:opacity-70"
+                  >
+                    {forgotLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <KeyRound className="h-4 w-4" aria-hidden />}
+                    {forgotLoading ? 'Envoi…' : 'Envoyer le code de réinitialisation'}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setAuthMode('email');
+                      setError('');
+                      setWaNotice('');
+                    }}
+                    className="flex h-9 w-full items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+                    Retour à la connexion
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleForgotConfirm} className="space-y-3.5 max-sm:space-y-3">
+                  <div className="space-y-1">
+                    <label htmlFor="forgot-code" className="text-xs sm:text-sm font-semibold text-foreground">
+                      Code à 6 chiffres reçu par e-mail
+                    </label>
+                    <input
+                      id="forgot-code"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      required
+                      value={forgotCode}
+                      onChange={(e) => setForgotCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      className="h-11 sm:h-12 w-full rounded-xl border border-border bg-background px-4 text-center text-lg font-bold tracking-[0.35em] outline-none transition-colors focus:border-primary focus:ring-4 focus:ring-primary/15"
+                      placeholder="000000"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="forgot-new-password" className="text-xs sm:text-sm font-semibold text-foreground">
+                      Nouveau mot de passe
+                    </label>
+                    <input
+                      id="forgot-new-password"
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                      value={forgotNewPassword}
+                      onChange={(e) => setForgotNewPassword(e.target.value)}
+                      className="h-11 sm:h-12 w-full rounded-xl border border-border bg-background px-4 text-sm sm:text-base outline-none transition-colors focus:border-primary focus:ring-4 focus:ring-primary/15"
+                      placeholder="8 caractères minimum"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="forgot-confirm-password" className="text-xs sm:text-sm font-semibold text-foreground">
+                      Confirmer le mot de passe
+                    </label>
+                    <input
+                      id="forgot-confirm-password"
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                      value={forgotConfirmPassword}
+                      onChange={(e) => setForgotConfirmPassword(e.target.value)}
+                      className="h-11 sm:h-12 w-full rounded-xl border border-border bg-background px-4 text-sm sm:text-base outline-none transition-colors focus:border-primary focus:ring-4 focus:ring-primary/15"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={busy || forgotCode.length !== 6 || forgotNewPassword.length < 8}
+                    className="flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-[0_12px_28px_-14px_rgba(196,30,58,0.85)] transition hover:bg-primary/90 disabled:opacity-70"
+                  >
+                    {forgotLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Check className="h-4 w-4" aria-hidden />}
+                    {forgotLoading ? 'Enregistrement…' : 'Réinitialiser le mot de passe'}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setForgotStep('email');
+                      setAuthMode('email');
+                      setError('');
+                      setWaNotice('');
+                    }}
+                    className="flex h-9 w-full items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+                    Retour à la connexion
+                  </button>
+                </form>
+              )
             ) : (
               <>
                 {authMode === 'email' ? (
@@ -606,7 +791,22 @@ export function RedactionLoginForm() {
                     </div>
 
                     <div className="space-y-1">
-                      <label htmlFor="password" className="text-xs sm:text-sm font-semibold text-foreground">Mot de passe</label>
+                      <div className="flex items-center justify-between gap-2">
+                        <label htmlFor="password" className="text-xs sm:text-sm font-semibold text-foreground">Mot de passe</label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setForgotEmail(identifier.trim());
+                            setForgotStep('email');
+                            setError('');
+                            setWaNotice('');
+                            setAuthMode('forgot');
+                          }}
+                          className="text-xs font-semibold text-primary hover:underline"
+                        >
+                          Mot de passe oublié ?
+                        </button>
+                      </div>
                       <div className="relative">
                         <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
                         <input
@@ -653,7 +853,7 @@ export function RedactionLoginForm() {
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                         <MessageCircle className="h-3.5 w-3.5" aria-hidden />
-                        Connexion par WhatsApp
+                        Avec WhatsApp
                       </span>
                       <button
                         type="button"
@@ -775,82 +975,55 @@ export function RedactionLoginForm() {
                   <span className="h-px flex-1 bg-border" />
                 </div>
 
-                <div className="space-y-2 rounded-2xl border border-border/70 bg-muted/25 p-2.5 sm:p-3">
-                  <div className="flex items-center gap-2">
-                    {googleEnabled ? (
-                      <button
-                        type="button"
-                        onClick={handleGoogleLogin}
-                        disabled={busy}
-                        className="flex h-11 min-w-0 flex-1 items-center justify-center gap-2.5 rounded-xl border border-border bg-background px-3 text-sm font-semibold text-foreground shadow-sm transition-colors hover:border-primary/30 hover:bg-muted disabled:opacity-70"
-                      >
-                        {googleLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <GoogleGlyph className="h-4 w-4 sm:h-5 sm:w-5" />}
-                        <span className="truncate">Continuer avec Google</span>
-                      </button>
-                    ) : null}
-
+                <div className="flex items-center gap-2">
+                  {googleEnabled ? (
                     <button
                       type="button"
+                      onClick={handleGoogleLogin}
                       disabled={busy}
-                      aria-label={authMode === 'whatsapp' ? 'Se connecter par e-mail' : 'Se connecter avec WhatsApp'}
-                      title={authMode === 'whatsapp' ? 'Utiliser l’e-mail' : 'Connexion avec WhatsApp'}
-                      aria-pressed={authMode === 'whatsapp'}
-                      onClick={() => {
-                        setError('');
-                        setWaNotice('');
-                        setAuthMode((mode) => (mode === 'whatsapp' ? 'email' : 'whatsapp'));
-                      }}
-                      className={`flex h-11 items-center justify-center gap-2 rounded-xl border transition-colors disabled:opacity-70 ${
-                        googleEnabled ? 'w-11 shrink-0' : 'flex-1 px-3 text-sm font-semibold'
-                      } ${
-                        authMode === 'whatsapp'
-                          ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                          : 'border-border bg-background text-emerald-600 shadow-sm hover:border-emerald-500/40 hover:bg-emerald-500/10 dark:text-emerald-400'
-                      }`}
+                      className="flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl border border-border bg-background px-2.5 text-xs font-semibold text-foreground shadow-sm transition-colors hover:border-primary/30 hover:bg-muted disabled:opacity-70 sm:text-sm"
                     >
-                      {authMode === 'whatsapp' && !googleEnabled ? (
-                        <Mail className="h-4 w-4" aria-hidden />
-                      ) : (
-                        <MessageCircle className="h-5 w-5" aria-hidden />
-                      )}
-                      {!googleEnabled ? (
-                        <span>{authMode === 'whatsapp' ? 'E-mail' : 'WhatsApp'}</span>
-                      ) : null}
+                      {googleLoading ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden /> : <GoogleGlyph className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" />}
+                      <span className="truncate">Continuer avec Google</span>
                     </button>
-                  </div>
+                  ) : null}
 
                   <button
                     type="button"
-                    onClick={() => void handlePasskeyLogin()}
                     disabled={busy}
-                    className="flex h-10 sm:h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-background/85 text-xs sm:text-sm font-semibold text-foreground transition-colors hover:border-primary/35 hover:bg-muted disabled:opacity-70"
+                    aria-pressed={authMode === 'whatsapp'}
+                    onClick={() => {
+                      setError('');
+                      setWaNotice('');
+                      setAuthMode((mode) => (mode === 'whatsapp' ? 'email' : 'whatsapp'));
+                    }}
+                    className={`flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors disabled:opacity-70 sm:text-sm ${
+                      googleEnabled ? '' : 'flex-1'
+                    } ${
+                      authMode === 'whatsapp'
+                        ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        : 'border-border bg-background text-emerald-600 shadow-sm hover:border-emerald-500/40 hover:bg-emerald-500/10 dark:text-emerald-400'
+                    }`}
                   >
-                    {passkeyLoading ? (
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                    {authMode === 'whatsapp' ? (
+                      <Mail className="h-4 w-4 shrink-0" aria-hidden />
                     ) : (
-                      <Fingerprint className="h-4 w-4 text-primary" aria-hidden />
+                      <MessageCircle className="h-4 w-4 shrink-0" aria-hidden />
                     )}
-                    {passkeyLoading ? 'Vérification Passkey…' : 'Se connecter avec une Passkey'}
+                    <span className="whitespace-nowrap">
+                      {authMode === 'whatsapp' ? 'Avec E-mail' : 'Avec WhatsApp'}
+                    </span>
                   </button>
                 </div>
               </>
             )}
+          </div>
 
-            <p className="mt-4 max-sm:mt-3 text-center text-[11px] leading-relaxed text-muted-foreground">
-              Même e-mail que votre compte de{' '}
-              <a href={`${siteConfig.cmsUrl}/admin`} className="font-semibold text-primary underline-offset-2 hover:underline">
-                l’admin CMS
-              </a>
-              . Mot de passe oublié ? Contactez un administrateur.
+          <footer className="mt-4 text-center text-xs font-medium text-white/80">
+            <p>
+              WAB Rédaction{appVersion ? ` · v${appVersion}` : ''}
             </p>
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-white/70">
-            <a href={siteConfig.url} className="inline-flex items-center gap-1.5 transition-colors hover:text-white">
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
-              Retour au site
-            </a>
-          </div>
+          </footer>
 
           <div className="mt-4">
             <PwaInstallBanner variant="redaction" placement="inline" />

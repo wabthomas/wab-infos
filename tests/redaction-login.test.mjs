@@ -25,15 +25,24 @@ test('connexion rédaction : page sans commentaires de code', async () => {
   }
 });
 
-test('connexion rédaction : le formulaire garde ses fonctions (e-mail, mot de passe, Google, PWA)', async () => {
+test('connexion rédaction : le formulaire garde ses fonctions (e-mail, mot de passe, Google, WhatsApp, mot de passe oublié, PWA)', async () => {
   const form = await src('components/redaction/redaction-login-form.tsx');
 
+  assert.match(form, /Bon retour !/);
+  assert.match(form, /Connectez-vous dans votre Espace\./);
+  assert.match(form, /Se connecter/);
   assert.match(form, /id="identifier"/);
   assert.match(form, /autoComplete="email"/);
   assert.match(form, /id="password"/);
   assert.match(form, /autoComplete="current-password"/);
   assert.match(form, /aria-label=\{showPassword \? 'Masquer le mot de passe' : 'Afficher le mot de passe'\}/);
+  assert.match(form, /Mot de passe oublié \?/);
   assert.match(form, /Continuer avec Google/);
+  assert.match(form, /Avec WhatsApp/);
+  assert.match(form, /WAB Rédaction/);
+  assert.doesNotMatch(form, /Passkey/);
+  assert.doesNotMatch(form, /Retour au site/);
+  assert.doesNotMatch(form, /l’admin CMS/);
   assert.match(form, /PwaInstallBanner variant="redaction" placement="inline"/);
 });
 
