@@ -5,7 +5,13 @@ import {
   ImagePlus,
   Loader2,
   SendHorizontal,
+  Share2,
+  ShieldCheck,
+  Sparkles,
+  TrendingUp,
+  Type,
   X,
+  Zap,
 } from 'lucide-react';
 import { normalizeArticleSeoMeta } from '@wab-infos/shared';
 import { readApiJsonResponse } from '@/lib/redaction/api-response';
@@ -86,6 +92,51 @@ interface AiEditorChatProps {
 function uid() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
+
+const QUICK_SKILLS = [
+  {
+    id: 'breaking',
+    label: 'Breaking News',
+    icon: Zap,
+    prompt:
+      'Transforme cet article en Alerte Breaking News (pyramide inversée, titre percutant, encadré À retenir, SEO et badge Breaking News).',
+  },
+  {
+    id: 'humanize',
+    label: 'Humaniser',
+    icon: Sparkles,
+    prompt:
+      'Reformule et humanise entièrement cet article dans un style presse naturel sans clichés IA, en gardant tous les faits et citations.',
+  },
+  {
+    id: 'seo',
+    label: 'SEO 95+',
+    icon: TrendingUp,
+    prompt:
+      'Optimise le SEO complet (mot-clé principal, titre SEO, méta-description, chapô et intertitres) pour viser 95+ et Google Discover.',
+  },
+  {
+    id: 'factcheck',
+    label: 'Fact-check',
+    icon: ShieldCheck,
+    prompt:
+      'Vérifie et recoupe tous les faits, chiffres, dates et citations de cet article sur le web et X, puis indique ce qui est confirmé ou à corriger.',
+  },
+  {
+    id: 'social',
+    label: 'Pack Social',
+    icon: Share2,
+    prompt:
+      'Génère un pack réseaux sociaux prêt à publier (Facebook, X et canal WhatsApp WAB-INFOS) basé sur cet article, sans modifier l’article.',
+  },
+  {
+    id: 'titles',
+    label: '5 Titres',
+    icon: Type,
+    prompt:
+      'Propose 5 titres alternatifs (Factuel, Discover, Breaking, Analytique, SEO) adaptés à cet article.',
+  },
+] as const;
 
 function summarizeActions(actions: AiChatAction[]): string[] {
   return actions.map((action) => {
@@ -233,8 +284,8 @@ export function AiEditorChat({ open, onClose, article, onActions }: AiEditorChat
     }
   }
 
-  async function send() {
-    const text = input.trim();
+  async function send(overrideText?: string) {
+    const text = (overrideText ?? input).trim();
     if ((!text && !pendingFiles.length) || busy) return;
 
     const userMessage: ChatMessage = {
@@ -248,7 +299,7 @@ export function AiEditorChat({ open, onClose, article, onActions }: AiEditorChat
       .map((row) => ({ role: row.role, content: row.content }));
 
     setMessages((current) => [...current, userMessage]);
-    setInput('');
+    if (overrideText === undefined) setInput('');
     const attachments = pendingFiles;
     setPendingFiles([]);
     setBusy(true);
@@ -345,12 +396,29 @@ export function AiEditorChat({ open, onClose, article, onActions }: AiEditorChat
         className="min-h-0 flex-1 touch-pan-y space-y-4 overflow-y-auto overscroll-contain px-4 py-4 [-webkit-overflow-scrolling:touch]"
       >
         {messages.length === 0 && !busy ? (
-          <div className="flex min-h-[12rem] flex-col items-center justify-center gap-3 px-4 text-center">
+          <div className="flex min-h-[12rem] flex-col items-center justify-center gap-3 px-2 text-center">
             <WabAiAvatar size="lg" />
             <p className="text-base font-semibold text-foreground">Wab Ai</p>
-            <p className="max-w-[16rem] text-[13px] leading-snug text-muted-foreground">
-              Rédaction, SEO, X, publication ou indexation — demandez simplement.
+            <p className="max-w-[17rem] text-[13px] leading-snug text-muted-foreground">
+              Rédaction, SEO, Breaking News, fact-check, réseaux sociaux ou publication.
             </p>
+            <div className="mt-1 grid w-full grid-cols-2 gap-1.5 text-left">
+              {QUICK_SKILLS.map((skill) => {
+                const Icon = skill.icon;
+                return (
+                  <button
+                    key={skill.id}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void send(skill.prompt)}
+                    className="flex items-center gap-2 rounded-xl border border-border bg-muted/40 px-2.5 py-2 text-xs font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 disabled:opacity-50"
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0 text-primary" />
+                    <span className="truncate">{skill.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         ) : null}
 
@@ -448,6 +516,25 @@ export function AiEditorChat({ open, onClose, article, onActions }: AiEditorChat
               : 'max(0.75rem, env(safe-area-inset-bottom))',
         }}
       >
+        {messages.length > 0 ? (
+          <div className="mb-1.5 flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {QUICK_SKILLS.map((skill) => {
+              const Icon = skill.icon;
+              return (
+                <button
+                  key={skill.id}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void send(skill.prompt)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-muted/50 px-2.5 py-1 text-[11px] font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 disabled:opacity-50"
+                >
+                  <Icon className="h-3 w-3 text-primary" />
+                  {skill.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
         <div className="flex items-end gap-1 rounded-[1.75rem] border border-border bg-muted/40 px-1.5 py-1.5 shadow-sm focus-within:border-primary/40 focus-within:bg-card">
           <input
             ref={fileRef}

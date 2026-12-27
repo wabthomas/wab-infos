@@ -1,11 +1,12 @@
 import { getRedactionAiConfig } from '@/lib/ai/config';
 import { reformulateImportedArticle, type ReformulateResult } from '@/lib/ai/reformulate-import';
-import { listImportedDraftsForAi } from '@/lib/ai/strapi-ai';
+import { listDraftsForAi } from '@/lib/ai/strapi-ai';
 import { loadAiRuntime } from '@/lib/ai/stored-settings';
 
 export interface ProcessImportsResult {
   ok: boolean;
   skipped?: string;
+  breakingQueueEmpty?: boolean;
   processed: ReformulateResult[];
   errors: Array<{ documentId: string; error: string }>;
 }
@@ -13,7 +14,8 @@ export interface ProcessImportsResult {
 let running = false;
 
 export async function processImportedDraftsWithAi(
-  limit?: number
+  limit?: number,
+  options?: { breakingOnly?: boolean; autoDetectBreaking?: boolean }
 ): Promise<ProcessImportsResult> {
   const config = await getRedactionAiConfig();
   if (!config.enabled) {
@@ -30,13 +32,26 @@ export async function processImportedDraftsWithAi(
   running = true;
   try {
     const max = Math.min(Math.max(limit ?? config.maxPerRun, 1), 10);
-    const drafts = await listImportedDraftsForAi(max);
+    let drafts = await listDraftsForAi(max, { breakingOnly: options?.breakingOnly });
+    let breakingQueueEmpty = false;
+
+    if (options?.breakingOnly && drafts.length === 0) {
+      if (options.autoDetectBreaking) {
+        drafts = await listDraftsForAi(1, { breakingOnly: false });
+      }
+      if (drafts.length === 0) {
+        breakingQueueEmpty = true;
+      }
+    }
+
     const processed: ReformulateResult[] = [];
     const errors: Array<{ documentId: string; error: string }> = [];
 
     for (const draft of drafts) {
       try {
-        const result = await reformulateImportedArticle(draft.documentId);
+        const result = await reformulateImportedArticle(draft.documentId, {
+          treatAsBreaking: Boolean(draft.isBreaking || options?.breakingOnly),
+        });
         processed.push(result);
       } catch (error) {
         errors.push({
@@ -46,7 +61,12 @@ export async function processImportedDraftsWithAi(
       }
     }
 
-    return { ok: true, processed, errors };
+    return {
+      ok: true,
+      ...(breakingQueueEmpty ? { breakingQueueEmpty: true } : {}),
+      processed,
+      errors,
+    };
   } finally {
     running = false;
   }

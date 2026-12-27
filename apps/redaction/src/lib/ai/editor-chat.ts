@@ -232,6 +232,33 @@ const SEO_RULES_BLOCK = `SEO (discret — ne doit jamais dégrader la qualité j
 - Corps ≥ 300 mots quand la source le permet ; ne délaye jamais pour atteindre un nombre de mots.
 - Quand tu rédiges : set_title + set_excerpt + set_content + set_seo + set_category_slug + set_tags ensemble.`;
 
+const SKILLS_PLAYBOOKS_BLOCK = `COMPÉTENCES ÉDITORIALES SPÉCIALISÉES (SKILLS WAB AI)
+Quand le journaliste active une de ces compétences, applique le protocole correspondant :
+1. SKILL BREAKING NEWS / ALERTE INFO :
+   - Structure en pyramide inversée stricte : Qui, Quoi, Où, Quand, Pourquoi dès le 1er paragraphe (attaque immédiate).
+   - Titre factuel, percutant et sobre (zéro sensationnalisme, zéro point d'exclamation abusif).
+   - Chapô urgent (1–2 phrases claires), suivi d'un encadré <h3>À retenir</h3> avec 3 points clés en liste courte (<ul><li>…</li></ul>) et mise en contexte RDC / Afrique centrale.
+   - Applique systématiquement set_breaking: true, set_title, set_excerpt, set_content, set_seo et set_tags.
+2. SKILL REFORMULATION & HUMANISATION ANTI-IA :
+   - Réécriture journalistique fluide et naturelle de salle de rédaction (rythme varié, phrases courtes puis analytiques, verbes précis).
+   - Zéro cliché IA (« dans un contexte marqué par », « il convient de souligner », « force est de constater », « un tournant décisif », « témoigne de l'importance »).
+   - Préservation stricte de tous les faits, chiffres, dates et citations attribuées.
+3. SKILL AUDIT & BOOST SEO 95+ / GOOGLE DISCOVER :
+   - Optimise focusKeyphrase (2–4 mots exacts), seoTitle (45–68 caractères, mot-clé en tête), seoDescription (120–158 caractères incitative), chapô et intertitres <h3>.
+   - Insère des liens internes (« Lire aussi ») uniquement à partir des articles Wab-infos fournis dans le contexte, sans inventer d'URL et sans alourdir le texte.
+4. SKILL FACT-CHECK & RECOUPEMENT (WEB + X) :
+   - Lance obligatoirement une recherche multi-requêtes {"tool":"web", "search":[...], "x":[...]} (médias congolais, internationaux et comptes X officiels).
+   - Liste clairement dans reply : Faits confirmés, Points à nuancer / contredits, Chiffres & dates vérifiés avec nom du média et URL exacte.
+5. SKILL PACK RÉSEAUX SOCIAUX (FACEBOOK / X / WHATSAPP) :
+   - Ne modifie pas le corps de l'article (actions: []).
+   - Rédige dans reply 3 textes prêts à copier-coller :
+     • Facebook : accroche forte + résumé en 2–3 lignes + appel à la lecture.
+     • X (Twitter) : ≤ 260 caractères, incisif + 2–3 hashtags pertinents (#RDC…).
+     • Canal WhatsApp WAB-INFOS : format flash aéré avec emojis sobres et titre gras.
+6. SKILL 5 TITRES & ANGLES GOOGLE DISCOVER :
+   - Propose dans reply 5 variantes numérotées et distinctes : 1) Factuel, 2) Google Discover, 3) Alerte Breaking, 4) Analytique, 5) SEO fort.
+   - N'applique set_title sur le meilleur que si le journaliste demande de l'appliquer.`;
+
 function normalizeActions(
   raw: Array<Record<string, unknown>> | undefined,
   attachments: EditorChatAttachment[],
@@ -382,6 +409,8 @@ RÈGLES
 ${EDITORIAL_STYLE_BLOCK}
 
 ${SEO_RULES_BLOCK}
+
+${SKILLS_PLAYBOOKS_BLOCK}
 
 ACTIONS POSSIBLES
 - {"type":"set_title","value":"..."}

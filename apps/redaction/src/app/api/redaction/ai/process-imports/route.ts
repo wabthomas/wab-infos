@@ -22,14 +22,27 @@ export async function POST(request: Request) {
     }
 
     let limit: number | undefined;
+    let breakingOnly: boolean | undefined;
+    let autoDetectBreaking: boolean | undefined;
     try {
-      const body = (await request.json()) as { limit?: number };
+      const body = (await request.json()) as {
+        limit?: number;
+        breakingOnly?: boolean;
+        autoDetectBreaking?: boolean;
+      };
       if (typeof body.limit === 'number') limit = body.limit;
+      if (typeof body.breakingOnly === 'boolean') breakingOnly = body.breakingOnly;
+      if (typeof body.autoDetectBreaking === 'boolean') {
+        autoDetectBreaking = body.autoDetectBreaking;
+      }
     } catch {
       // body optional
     }
 
-    const result = await processImportedDraftsWithAi(limit);
+    const result = await processImportedDraftsWithAi(limit, {
+      breakingOnly,
+      autoDetectBreaking,
+    });
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof RedactionAuthError) {

@@ -15,6 +15,7 @@ export interface AiArticleRow {
   seoMeta?: ArticleSeoMeta | null;
   status?: string;
   isImported?: boolean;
+  isBreaking?: boolean;
   aiAssisted?: boolean;
   aiProcessedAt?: string | null;
   sourceName?: string;
@@ -75,6 +76,7 @@ function mapRow(entity: Record<string, unknown>): AiArticleRow {
     seoMeta: (entity.seoMeta as ArticleSeoMeta | null | undefined) ?? null,
     status: entity.status as string | undefined,
     isImported: Boolean(entity.isImported),
+    isBreaking: Boolean(entity.isBreaking),
     aiAssisted: Boolean(entity.aiAssisted),
     aiProcessedAt: (entity.aiProcessedAt as string | null | undefined) ?? null,
     sourceName: entity.sourceName as string | undefined,
@@ -134,42 +136,107 @@ export async function resolveRedactionHouseAuthor(): Promise<{ documentId: strin
   };
 }
 
-export async function listImportedDraftsForAi(limit: number): Promise<AiArticleRow[]> {
+const ARTICLE_FIELDS = [
+  'title',
+  'slug',
+  'excerpt',
+  'content',
+  'seoTitle',
+  'seoDescription',
+  'seoMeta',
+  'status',
+  'isImported',
+  'isBreaking',
+  'aiAssisted',
+  'aiProcessedAt',
+  'sourceName',
+  'sourceUrl',
+  'publishedAt',
+  'updatedAt',
+];
+
+function stripHtmlForCheck(html: string): string {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isProcessableDraft(row: AiArticleRow): boolean {
+  const title = row.title.trim();
+  if (!title || /^sans titre$/i.test(title)) return false;
+  return stripHtmlForCheck(row.content).length >= 80;
+}
+
+/**
+ * Strapi v5 renvoie aussi la copie draft des articles déjà publiés quand on interroge `status=draft`.
+ * On exclut tout `documentId` déjà présent côté `status=published` pour ne jamais réécrire un article en ligne.
+ */
+async function filterUnpublishedDrafts(rows: AiArticleRow[]): Promise<AiArticleRow[]> {
+  if (!rows.length) return [];
+  const docIds = [...new Set(rows.map((row) => row.documentId).filter(Boolean))];
+  if (!docIds.length) return [];
+
+  const publishedResponse = await aiStrapiFetch<{ data?: Array<{ documentId?: string }> }>(
+    '/articles',
+    {
+      filters: { documentId: { $in: docIds } },
+      fields: ['documentId'],
+      pagination: { pageSize: Math.max(docIds.length, 25) },
+      status: 'published',
+    }
+  );
+  const publishedIds = new Set(
+    (publishedResponse.data ?? [])
+      .map((item) => item.documentId)
+      .filter((id): id is string => Boolean(id))
+  );
+
+  return rows.filter(
+    (row) => !publishedIds.has(row.documentId) && !row.aiProcessedAt && row.status !== 'published'
+  );
+}
+
+export async function listDraftsForAi(
+  limit: number,
+  options?: { breakingOnly?: boolean }
+): Promise<AiArticleRow[]> {
+  const max = Math.min(Math.max(limit, 1), 20);
+  const breakingOnly = Boolean(options?.breakingOnly);
+  const filters: Record<string, unknown> = breakingOnly
+    ? {
+        isBreaking: { $eq: true },
+        status: { $eq: 'draft' },
+        aiProcessedAt: { $null: true },
+      }
+    : {
+        $or: [{ isBreaking: { $eq: true } }, { isImported: { $eq: true } }],
+        status: { $eq: 'draft' },
+        aiProcessedAt: { $null: true },
+      };
+
   const response = await aiStrapiFetch<{ data: Array<Record<string, unknown>> }>('/articles', {
-    filters: {
-      isImported: { $eq: true },
-      status: { $eq: 'draft' },
-      aiProcessedAt: { $null: true },
-    },
+    filters,
     populate: {
       category: { fields: ['name', 'slug'] },
       author: { fields: ['name', 'slug'] },
       featuredImage: { fields: ['url', 'alternativeText'] },
     },
-    fields: [
-      'title',
-      'slug',
-      'excerpt',
-      'content',
-      'seoTitle',
-      'seoDescription',
-      'seoMeta',
-      'status',
-      'isImported',
-      'aiAssisted',
-      'aiProcessedAt',
-      'sourceName',
-      'sourceUrl',
-      'publishedAt',
-      'updatedAt',
-    ],
-    sort: ['updatedAt:desc'],
-    pagination: { pageSize: Math.min(Math.max(limit, 1), 20) },
+    fields: ARTICLE_FIELDS,
+    sort: breakingOnly ? ['updatedAt:desc'] : ['isBreaking:desc', 'updatedAt:desc'],
+    pagination: { pageSize: Math.min(Math.max(max * 4, breakingOnly ? 20 : 25), 50) },
     status: 'draft',
   });
-  return (response.data ?? [])
-    .map(mapRow)
-    .filter((row) => !row.aiProcessedAt && row.status !== 'published');
+
+  const mapped = (response.data ?? []).map(mapRow);
+  const unpublished = await filterUnpublishedDrafts(mapped);
+  return unpublished.filter(isProcessableDraft).slice(0, max);
+}
+
+export async function listImportedDraftsForAi(limit: number): Promise<AiArticleRow[]> {
+  return listDraftsForAi(limit, { breakingOnly: false });
 }
 
 export async function getAiArticle(documentId: string): Promise<AiArticleRow | null> {

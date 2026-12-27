@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ExternalLink, Loader2, Save, Sparkles, Wand2 } from 'lucide-react';
+import { ExternalLink, Loader2, Save, Sparkles, Wand2, Zap } from 'lucide-react';
 import type { AiProviderAdminView, AiSettingsAdminView } from '@/lib/ai/types';
 import { readApiJsonResponse } from '@/lib/redaction/api-response';
 import { useToast } from '@/components/ui/toast';
@@ -24,7 +24,9 @@ export function AiDeskPanel({ embedded = false }: { embedded?: boolean }) {
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [busy, setBusy] = useState<'process' | 'test' | 'research' | null>(null);
+  const [busy, setBusy] = useState<'process' | 'process-breaking' | 'test' | 'research' | null>(
+    null
+  );
   const [topic, setTopic] = useState('');
   const [researchUrl, setResearchUrl] = useState('');
 
@@ -113,13 +115,22 @@ export function AiDeskPanel({ embedded = false }: { embedded?: boolean }) {
     }
   }
 
-  async function runProcess() {
-    setBusy('process');
+  async function runProcess(mode: 'all' | 'breaking' = 'all') {
+    setBusy(mode === 'breaking' ? 'process-breaking' : 'process');
     try {
-      const res = await fetch('/api/redaction/ai/process-imports', { method: 'POST' });
+      const res = await fetch('/api/redaction/ai/process-imports', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          mode === 'breaking'
+            ? { breakingOnly: true, limit: 1, autoDetectBreaking: true }
+            : {}
+        ),
+      });
       const data = await readApiJsonResponse<{
         error?: string;
         skipped?: string;
+        breakingQueueEmpty?: boolean;
         processed?: Array<{ title: string; published: boolean; seoScore: number }>;
         errors?: Array<{ error: string }>;
       }>(res);
@@ -132,6 +143,8 @@ export function AiDeskPanel({ embedded = false }: { embedded?: boolean }) {
               ? 'Un traitement est déjà en cours'
               : 'Assistant IA désactivé'
         );
+      } else if (data.breakingQueueEmpty) {
+        toast.info('Aucune Breaking News ni brouillon éligible en attente');
       } else {
         const published = data.processed?.filter((row) => row.published).length ?? 0;
         const held = (data.processed?.length ?? 0) - published;
@@ -491,7 +504,20 @@ export function AiDeskPanel({ embedded = false }: { embedded?: boolean }) {
         <button
           type="button"
           disabled={busy !== null}
-          onClick={() => void runProcess()}
+          onClick={() => void runProcess('breaking')}
+          className="inline-flex items-center gap-2 rounded-lg border border-primary/40 bg-primary/10 px-3.5 py-2 text-sm font-semibold text-primary hover:bg-primary/15 disabled:opacity-50"
+        >
+          {busy === 'process-breaking' ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Zap className="h-4 w-4" />
+          )}
+          Reformuler & publier Breaking News
+        </button>
+        <button
+          type="button"
+          disabled={busy !== null}
+          onClick={() => void runProcess('all')}
           className="inline-flex items-center gap-2 rounded-lg border border-border px-3.5 py-2 text-sm font-semibold disabled:opacity-50"
         >
           {busy === 'process' ? (
