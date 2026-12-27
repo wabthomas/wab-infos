@@ -50,6 +50,7 @@ export type RhSettingsTabIcon =
   | 'routing'
   | 'pawapay'
   | 'maishapay'
+  | 'cryptomus'
   | 'ledger'
   | 'mobile_money'
   | 'palette';
@@ -85,6 +86,7 @@ const icons = {
   routing: GitBranch,
   pawapay: Smartphone,
   maishapay: CreditCard,
+  cryptomus: Coins,
   ledger: FileSpreadsheet,
   mobile_money: Coins,
   palette: Palette,

@@ -4,7 +4,7 @@ import { useRhNotice } from './use-rh-notice';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import { AlertTriangle, ArrowDownUp, Banknote, Check, CheckCircle2, Clock3, Landmark, Loader2, PlusCircle, Send, Smartphone, Wallet, WalletCards, X } from 'lucide-react';
+import { AlertTriangle, ArrowDownUp, Banknote, Check, CheckCircle2, Clock3, Coins, Landmark, Loader2, PlusCircle, Send, Smartphone, Wallet, WalletCards, X } from 'lucide-react';
 import { MyPaymentHistory } from './my-payment-history';
 import { BalanceHero } from './balance-hero';
 import { fetchRedaction } from '@/lib/redaction/public-path';
@@ -41,7 +41,7 @@ const statusTones: Record<string, string> = {
   cancelled: 'bg-muted text-muted-foreground',
 };
 type PayoutPolicy = {
-  provider?: 'saspay' | 'maishapay' | 'pawapay';
+  provider?: 'saspay' | 'maishapay' | 'pawapay' | 'cryptomus';
   supportsUsdNative?: boolean;
   saspayEnabled: boolean;
   mode: 'sandbox' | 'live';
@@ -63,10 +63,11 @@ function minorToEditableDecimal(minor: string): string {
 const methodsList = {
   mobile_money: 'Mobile Money',
   virement: 'Virement',
+  crypto: 'Crypto (USDT/BTC)',
   especes: 'Espèces',
   autre: 'Autre',
 } as const;
-const methodIcons = { mobile_money: Smartphone, virement: Landmark, especes: Banknote, autre: Wallet } as const;
+const methodIcons = { mobile_money: Smartphone, virement: Landmark, crypto: Coins, especes: Banknote, autre: Wallet } as const;
 
 type WithdrawalFilter = 'all' | 'pending' | 'settled' | 'cancelled';
 const historyFilters: ReadonlyArray<{ value: WithdrawalFilter; label: string; statuses: readonly string[] }> = [
@@ -275,9 +276,11 @@ export function MyWithdrawals({
     setMessage('');
     const isAutoAttempt =
       methodName === 'POST' &&
-      method === 'mobile_money' &&
       Boolean(payoutPolicy?.autoPayoutEnabled) &&
-      (currency === 'CDF' || Boolean(payoutPolicy?.allowUsdToCdf));
+      (
+        (method === 'mobile_money' && payoutPolicy?.provider !== 'cryptomus' && (currency === 'CDF' || Boolean(payoutPolicy?.allowUsdToCdf) || Boolean(payoutPolicy?.supportsUsdNative))) ||
+        (method === 'crypto' && payoutPolicy?.provider === 'cryptomus')
+      );
 
     const startedAt = Date.now();
     if (methodName === 'POST') {
@@ -373,7 +376,7 @@ export function MyWithdrawals({
               (entry) =>
                 entry.active &&
                 entry.kind === expectedKind &&
-                (entry.currency === currency || expectedKind === 'mobile_money')
+                (entry.currency === currency || expectedKind === 'mobile_money' || expectedKind === 'crypto')
             )
             .sort((a, b) => {
               const sameA = a.currency === currency ? 1 : 0;

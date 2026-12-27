@@ -14,6 +14,7 @@ const endpoint = '/api/redaction/rh/mon-espace/retraits/paiements';
 const methodLabels: Record<Withdrawal['method'], string> = {
   mobile_money: 'Mobile Money',
   virement: 'Virement',
+  crypto: 'Crypto (USDT/BTC)',
   especes: 'Espèces',
   autre: 'Autre',
 };

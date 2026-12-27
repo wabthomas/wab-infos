@@ -7,6 +7,7 @@ import {
   type PayoutProviderChoice,
   type ResolvedPawaPaySettings,
 } from './pawapay-settings';
+import { resolveCryptomusSettings, type ResolvedCryptomusSettings } from './cryptomus-settings';
 import { resolveSasPaySettings, type ResolvedSasPaySettings } from './saspay-settings';
 
 async function withRhClient<T>(fn: (client: import('pg').PoolClient) => Promise<T>): Promise<T> {
@@ -85,6 +86,7 @@ export interface UnifiedPayoutGatewayConfig {
   saspay: ResolvedSasPaySettings | null;
   maishapay: ResolvedMaishaPaySettings | null;
   pawapay: ResolvedPawaPaySettings | null;
+  cryptomus: ResolvedCryptomusSettings | null;
 }
 
 const DEFAULT_RATE = 2800;
@@ -121,7 +123,9 @@ export function validateMaishaPaySettings(body: unknown): MaishaPaySettingsInput
       ? 'pawapay'
       : raw.activeProvider === 'maishapay'
         ? 'maishapay'
-        : 'saspay';
+        : raw.activeProvider === 'cryptomus'
+          ? 'cryptomus'
+          : 'saspay';
   const mode: MaishaPayMode = raw.mode === 'live' ? 'live' : 'sandbox';
   if (raw.mode !== 'sandbox' && raw.mode !== 'live') return null;
 
@@ -207,7 +211,13 @@ export async function getActivePayoutProvider(): Promise<PaymentGatewayProvider>
         `SELECT active_payout_provider FROM redaction_rh.saspay_settings WHERE id = true`,
       );
       const val = res.rows[0]?.active_payout_provider;
-      return val === 'pawapay' ? 'pawapay' : val === 'maishapay' ? 'maishapay' : 'saspay';
+      return val === 'pawapay'
+        ? 'pawapay'
+        : val === 'maishapay'
+          ? 'maishapay'
+          : val === 'cryptomus'
+            ? 'cryptomus'
+            : 'saspay';
     } catch (err) {
       if (isMissingRelationOrColumn(err)) return 'saspay';
       throw err;
@@ -224,6 +234,7 @@ export async function resolveMaishaPaySettings(): Promise<ResolvedMaishaPaySetti
       );
       if (pRes.rows[0]?.active_payout_provider === 'pawapay') activeProvider = 'pawapay';
       else if (pRes.rows[0]?.active_payout_provider === 'maishapay') activeProvider = 'maishapay';
+      else if (pRes.rows[0]?.active_payout_provider === 'cryptomus') activeProvider = 'cryptomus';
     } catch (err) {
       if (!isMissingRelationOrColumn(err)) throw err;
     }
@@ -411,19 +422,46 @@ export async function saveMaishaPaySettings(
 }
 
 export async function resolveUnifiedPayoutGateway(): Promise<UnifiedPayoutGatewayConfig> {
-  const [saspay, maishapay, pawapay] = await Promise.all([
+  const [saspay, maishapay, pawapay, cryptomus] = await Promise.all([
     resolveSasPaySettings().catch(() => null),
     resolveMaishaPaySettings().catch(() => null),
     resolvePawaPaySettings().catch(() => null),
+    resolveCryptomusSettings().catch(() => null),
   ]);
 
+  const rawProvider =
+    pawapay?.activePayoutProvider ??
+    cryptomus?.activePayoutProvider ??
+    maishapay?.activeProvider ??
+    'saspay';
   const provider: PaymentGatewayProvider =
-    pawapay?.activePayoutProvider === 'pawapay' || maishapay?.activeProvider === 'pawapay'
-      ? 'pawapay'
-      : maishapay?.activeProvider === 'maishapay' || pawapay?.activePayoutProvider === 'maishapay'
-        ? 'maishapay'
-        : 'saspay';
-  const payinProvider: PayinGatewayProvider = pawapay?.activePayinProvider === 'pawapay' ? 'pawapay' : 'maishapay';
+    rawProvider === 'pawapay' || rawProvider === 'maishapay' || rawProvider === 'cryptomus'
+      ? rawProvider
+      : 'saspay';
+  const rawPayin = pawapay?.activePayinProvider ?? cryptomus?.activePayinProvider ?? 'maishapay';
+  const payinProvider: PayinGatewayProvider =
+    rawPayin === 'pawapay' || rawPayin === 'cryptomus' ? rawPayin : 'maishapay';
+
+  if (provider === 'cryptomus') {
+    const enabled = Boolean(
+      cryptomus?.enabled && cryptomus.merchantUuid && cryptomus.payoutApiKey,
+    );
+    return {
+      provider: 'cryptomus',
+      payinProvider,
+      enabled,
+      mode: 'live',
+      autoPayoutEnabled: enabled && Boolean(cryptomus?.autoPayoutEnabled),
+      allowUsdToCdf: true,
+      usdToCdfRate: cryptomus?.usdToCdfRate ?? DEFAULT_RATE,
+      supportsUsdNative: true,
+      supportedCurrencies: ['CDF', 'USD'],
+      saspay,
+      maishapay,
+      pawapay,
+      cryptomus,
+    };
+  }
 
   if (provider === 'pawapay') {
     const enabled = Boolean(pawapay?.enabled && pawapay.apiToken);
@@ -440,6 +478,7 @@ export async function resolveUnifiedPayoutGateway(): Promise<UnifiedPayoutGatewa
       saspay,
       maishapay,
       pawapay,
+      cryptomus,
     };
   }
 
@@ -460,6 +499,7 @@ export async function resolveUnifiedPayoutGateway(): Promise<UnifiedPayoutGatewa
       saspay,
       maishapay,
       pawapay,
+      cryptomus,
     };
   }
 
@@ -477,5 +517,6 @@ export async function resolveUnifiedPayoutGateway(): Promise<UnifiedPayoutGatewa
     saspay,
     maishapay,
     pawapay,
+    cryptomus,
   };
 }

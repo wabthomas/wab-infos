@@ -35,10 +35,19 @@ import {
   getPawaPayCredentialsForMode,
   resolvePawaPaySettings,
 } from './pawapay-settings';
+import {
+  checkCryptomusPayment,
+  createCryptomusPayment,
+  cryptomusCallbackBaseUrl,
+  cryptomusCurrencyAndNetworkForProvider,
+  formatUsdDecimalFromMinor,
+  verifyCryptomusWebhookSignature,
+} from './cryptomus';
+import { resolveCryptomusSettings } from './cryptomus-settings';
 import type { RhCurrency } from './money';
 
 export type PayinSource = 'soutenir' | 'admin_rh';
-export type PayinChannel = 'MOBILEMONEY' | 'CARD';
+export type PayinChannel = 'MOBILEMONEY' | 'CARD' | 'CRYPTO';
 export type PayinStatus = 'pending' | 'paid' | 'failed';
 
 export interface PayinTransactionView {
@@ -158,6 +167,25 @@ export interface PublicPayinGatewayStatus {
 
 export async function getPublicPayinGatewayStatus(): Promise<PublicPayinGatewayStatus> {
   const provider = await getActivePayinProvider().catch(() => 'maishapay' as const);
+  if (provider === 'cryptomus') {
+    const cm = await resolveCryptomusSettings().catch(() => null);
+    const available = Boolean(
+      cm && cm.payinEnabled && cm.publicSupportPayinEnabled && cm.merchantUuid && cm.paymentApiKey,
+    );
+    return {
+      available,
+      provider: 'cryptomus',
+      mode: 'live',
+      currencies: ['USD', 'CDF'],
+      operators: [
+        { id: 'usdt_trc20', label: 'USDT (TRC-20)' },
+        { id: 'usdt_bep20', label: 'USDT (BEP-20)' },
+        { id: 'btc', label: 'Bitcoin (BTC)' },
+        { id: 'eth', label: 'Ethereum (ETH)' },
+      ],
+      cardEnabled: false,
+    };
+  }
   if (provider === 'pawapay') {
     const pp = await resolvePawaPaySettings().catch(() => null);
     const available = Boolean(pp && pp.payinEnabled && pp.publicSupportPayinEnabled && pp.apiToken);
@@ -324,8 +352,125 @@ async function createAndStartPawaPayPayin(input: CreatePayinInput): Promise<Crea
   };
 }
 
+export async function createAndStartCryptomusPayin(input: CreatePayinInput): Promise<CreatePayinResult> {
+  const settings = await resolveCryptomusSettings();
+  if (!settings || !settings.merchantUuid || !settings.paymentApiKey) {
+    return { ok: false, httpStatus: 503, error: 'Cryptomus n’est pas encore configuré.' };
+  }
+  if (!settings.payinEnabled) {
+    return { ok: false, httpStatus: 503, error: 'Les dépôts Cryptomus sont désactivés.' };
+  }
+  if (input.source === 'soutenir' && !settings.publicSupportPayinEnabled) {
+    return { ok: false, httpStatus: 503, error: 'Le paiement Crypto sur Soutenir est désactivé.' };
+  }
+  if (input.currency !== 'USD' && input.currency !== 'CDF') {
+    return { ok: false, httpStatus: 400, error: 'Devise non supportée (USD ou CDF uniquement).' };
+  }
+
+  const amountMinor = Math.round(Number(input.amountMinor));
+  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+    return { ok: false, httpStatus: 400, error: 'Montant invalide.' };
+  }
+
+  const usdDecimal = formatUsdDecimalFromMinor(BigInt(amountMinor), input.currency, settings.usdToCdfRate);
+  if (Number(usdDecimal) < 1) {
+    return { ok: false, httpStatus: 400, error: 'Montant minimum Cryptomus : 1,00 USD.' };
+  }
+
+  const id = randomUUID();
+  const reference = `WAB-CM-${id.replace(/-/g, '').slice(0, 12).toUpperCase()}`;
+  const customerName = cleanText(input.customerName, 100, input.source === 'soutenir' ? 'Lecteur Wab-infos' : 'Administration RH');
+  const customerEmail = cleanText(input.customerEmail, 150, 'soutien@wab-infos.com');
+  const motif = cleanText(input.motif, 180, input.source === 'soutenir' ? 'Soutien média Wab-infos (Crypto)' : 'Dépôt Cryptomus RH');
+  const operatorSlug = cleanText(input.operator, 30, 'crypto').toLowerCase();
+  const selectedPair = input.operator
+    ? cryptomusCurrencyAndNetworkForProvider(operatorSlug, '', '')
+    : { currency: '', network: '' };
+
+  await withRhClient(async (client) => {
+    await client.query(
+      `INSERT INTO redaction_rh.payin_transactions (
+         id, reference, provider, gateway_mode, source, channel, operator,
+         currency, amount_minor, phone, customer_name, customer_email, motif,
+         status, created_by
+       ) VALUES ($1::uuid, $2::varchar, 'cryptomus', 1, $3::varchar, 'CRYPTO', $4::varchar, $5::varchar, $6::bigint, '', $7::varchar, $8::varchar, $9::varchar, 'pending', $10::varchar)`,
+      [
+        id,
+        reference,
+        input.source,
+        operatorSlug,
+        input.currency,
+        amountMinor,
+        customerName,
+        customerEmail,
+        motif,
+        cleanText(input.actorEmail, 180, input.source === 'soutenir' ? 'reader' : 'admin'),
+      ],
+    );
+  });
+
+  const baseUrl = cryptomusCallbackBaseUrl();
+  const apiResult = await createCryptomusPayment(
+    { merchantUuid: settings.merchantUuid, paymentApiKey: settings.paymentApiKey },
+    {
+      orderId: reference,
+      amountUsdDecimal: usdDecimal,
+      toCurrency: selectedPair.currency || undefined,
+      network: selectedPair.network || undefined,
+      callbackUrl: `${baseUrl}/api/redaction/rh/payins/webhook/cryptomus`,
+      returnUrl: input.source === 'soutenir' ? 'https://wab-infos.com/soutenir' : `${baseUrl}/rh/parametres`,
+      successUrl: input.source === 'soutenir' ? 'https://wab-infos.com/soutenir?status=paid' : `${baseUrl}/rh/parametres`,
+    },
+  );
+
+  const finalStatus: PayinStatus = apiResult.normalizedStatus;
+  const updatedRow = await withRhClient(async (client) => {
+    const res = await client.query<PayinRow>(
+      `UPDATE redaction_rh.payin_transactions
+       SET provider_tx_id = COALESCE($2::varchar, provider_tx_id),
+           payment_page_url = COALESCE($3::text, payment_page_url),
+           status = $4::varchar,
+           provider_status = $5::varchar,
+           provider_error = $6::varchar,
+           paid_at = CASE WHEN $4::varchar = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
+           updated_at = now()
+       WHERE id = $1
+       RETURNING *`,
+      [
+        id,
+        apiResult.uuid,
+        apiResult.paymentUrl,
+        finalStatus,
+        apiResult.rawStatus,
+        finalStatus === 'failed' ? apiResult.message.slice(0, 490) : null,
+      ],
+    );
+    return res.rows[0];
+  });
+
+  if (finalStatus === 'failed') {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: input.source === 'soutenir'
+        ? 'Impossible de générer la facture Crypto pour le moment.'
+        : (apiResult.message || 'Échec création facture Cryptomus'),
+      payin: rowToView(updatedRow, input.source === 'soutenir'),
+    };
+  }
+
+  return {
+    ok: true,
+    httpStatus: 200,
+    payin: rowToView(updatedRow, input.source === 'soutenir'),
+  };
+}
+
 export async function createAndStartPayin(input: CreatePayinInput): Promise<CreatePayinResult> {
   const provider = input.provider ?? (await getActivePayinProvider().catch(() => 'maishapay' as const));
+  if (provider === 'cryptomus') {
+    return createAndStartCryptomusPayin(input);
+  }
   if (provider === 'pawapay') {
     return createAndStartPawaPayPayin(input);
   }
@@ -498,6 +643,42 @@ export async function syncMaishaPayPayinByReference(
   if (!row) return null;
   if (row.status !== 'pending') {
     return rowToView(row, maskSensitive);
+  }
+
+  if (row.provider === 'cryptomus') {
+    const cm = await resolveCryptomusSettings();
+    if (!cm?.merchantUuid || !cm?.paymentApiKey) return rowToView(row, maskSensitive);
+
+    const check = await checkCryptomusPayment(
+      { merchantUuid: cm.merchantUuid, paymentApiKey: cm.paymentApiKey },
+      row.provider_tx_id ? { uuid: row.provider_tx_id } : { orderId: row.reference },
+    );
+    if (check.normalizedStatus === 'pending') {
+      return rowToView(row, maskSensitive);
+    }
+
+    const nextStatus: PayinStatus = check.normalizedStatus;
+    const updated = await withRhClient(async (client) => {
+      const res = await client.query<PayinRow>(
+        `UPDATE redaction_rh.payin_transactions
+         SET provider_tx_id = COALESCE($2::varchar, provider_tx_id),
+             status = $3::varchar,
+             provider_status = $4::varchar,
+             provider_error = $5::varchar,
+             paid_at = CASE WHEN $3::varchar = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
+             updated_at = now()
+         WHERE id = $1 AND status = 'pending'
+         RETURNING *`,
+        [row.id, check.uuid, nextStatus, check.rawStatus, nextStatus === 'failed' ? check.message.slice(0, 490) : null],
+      );
+      if (res.rows[0]) return res.rows[0];
+      const current = await client.query<PayinRow>(
+        `SELECT * FROM redaction_rh.payin_transactions WHERE id = $1`,
+        [row.id],
+      );
+      return current.rows[0];
+    });
+    return rowToView(updated, maskSensitive);
   }
 
   if (row.provider === 'pawapay') {
@@ -698,6 +879,73 @@ export async function processPawaPayPayinWebhook(
        WHERE id = $1 AND status = 'pending'`,
       [
         row.id,
+        check.normalizedStatus,
+        check.rawStatus,
+        check.normalizedStatus === 'failed' ? check.message.slice(0, 490) : null,
+      ],
+    );
+  });
+
+  return { status: 200, ok: true, handled: true };
+}
+
+export async function processCryptomusPayinWebhook(
+  body: unknown,
+): Promise<{ status: number; ok: boolean; handled: boolean }> {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { status: 400, ok: false, handled: false };
+  }
+  const payload = body as Record<string, unknown>;
+  const cm = await resolveCryptomusSettings();
+  if (!cm || !cm.paymentApiKey) {
+    return { status: 503, ok: false, handled: false };
+  }
+
+  if (!verifyCryptomusWebhookSignature(payload, cm.paymentApiKey)) {
+    return { status: 403, ok: false, handled: false };
+  }
+
+  const orderId = payload.order_id ? String(payload.order_id).trim() : '';
+  const uuid = payload.uuid ? String(payload.uuid).trim() : '';
+  if (!orderId && !uuid) {
+    return { status: 200, ok: true, handled: false };
+  }
+
+  const row = await withRhClient(async (client) => {
+    const res = await client.query<PayinRow>(
+      `SELECT * FROM redaction_rh.payin_transactions
+       WHERE provider = 'cryptomus'
+         AND (($1 <> '' AND provider_tx_id = $1) OR ($2 <> '' AND reference = $2))
+       LIMIT 1`,
+      [uuid, orderId],
+    );
+    return res.rows[0] ?? null;
+  });
+
+  if (!row) return { status: 200, ok: true, handled: false };
+  if (row.status !== 'pending') return { status: 200, ok: true, handled: true };
+
+  const check = await checkCryptomusPayment(
+    { merchantUuid: cm.merchantUuid, paymentApiKey: cm.paymentApiKey },
+    uuid ? { uuid } : { orderId: row.reference },
+  );
+  if (check.normalizedStatus === 'pending') {
+    return { status: 200, ok: true, handled: false };
+  }
+
+  await withRhClient(async (client) => {
+    await client.query(
+      `UPDATE redaction_rh.payin_transactions
+       SET provider_tx_id = COALESCE($2::varchar, provider_tx_id),
+           status = $3::varchar,
+           provider_status = $4::varchar,
+           provider_error = $5::varchar,
+           paid_at = CASE WHEN $3::varchar = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
+           updated_at = now()
+       WHERE id = $1 AND status = 'pending'`,
+      [
+        row.id,
+        check.uuid || uuid || null,
         check.normalizedStatus,
         check.rawStatus,
         check.normalizedStatus === 'failed' ? check.message.slice(0, 490) : null,

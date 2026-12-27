@@ -4,7 +4,7 @@ import { formatMinorUnits, type RhCurrency } from './money';
 
 export type LedgerMovementKind = 'deposit' | 'withdrawal' | 'remuneration' | 'adjustment';
 export type LedgerKindFilter = 'all' | 'treasury' | LedgerMovementKind;
-export type LedgerProviderFilter = 'all' | 'pawapay' | 'maishapay' | 'saspay' | 'manual';
+export type LedgerProviderFilter = 'all' | 'pawapay' | 'maishapay' | 'saspay' | 'cryptomus' | 'manual';
 export type LedgerStatusBucket = 'all' | 'settled' | 'pending' | 'failed';
 export type LedgerModeFilter = 'all' | 'sandbox' | 'live';
 
@@ -28,7 +28,7 @@ export interface FinancialMovementEntry {
   dateYmd: string;
   reference: string;
   providerTxId: string | null;
-  provider: 'pawapay' | 'maishapay' | 'saspay' | 'manual';
+  provider: 'pawapay' | 'maishapay' | 'saspay' | 'cryptomus' | 'manual';
   gatewayMode: 'sandbox' | 'live' | null;
   sourceLabel: string;
   counterparty: string;
@@ -65,7 +65,7 @@ export interface CurrencyFlowSummary {
 }
 
 export interface GatewaySummaryRow {
-  provider: 'pawapay' | 'maishapay' | 'saspay' | 'manual';
+  provider: 'pawapay' | 'maishapay' | 'saspay' | 'cryptomus' | 'manual';
   label: string;
   depositsUsdMinor: string;
   depositsCdfMinor: string;
@@ -109,6 +109,7 @@ function gatewayLabel(provider: FinancialMovementEntry['provider']): string {
   if (provider === 'pawapay') return 'pawaPay';
   if (provider === 'maishapay') return 'MaishaPay';
   if (provider === 'saspay') return 'SasPay';
+  if (provider === 'cryptomus') return 'Cryptomus';
   return 'Manuel / RH';
 }
 
@@ -120,6 +121,7 @@ function operatorDisplay(raw: string): string {
   if (clean.includes('orange')) return 'Orange Money';
   if (clean.includes('africell') || clean.includes('afrimoney')) return 'Africell Money';
   if (clean === 'card') return 'Carte bancaire';
+  if (clean === 'crypto' || clean.startsWith('usdt') || clean.startsWith('usdc') || clean === 'btc' || clean === 'eth' || clean === 'ltc' || clean === 'trx' || clean === 'ton' || clean === 'sol') return `Crypto (${raw.toUpperCase()})`;
   if (clean === 'virement') return 'Virement bancaire';
   if (clean === 'especes') return 'Espèces';
   return raw;
@@ -136,6 +138,7 @@ function normalizeProvider(raw: string | null | undefined): FinancialMovementEnt
   if (clean === 'pawapay') return 'pawapay';
   if (clean === 'maishapay') return 'maishapay';
   if (clean === 'saspay') return 'saspay';
+  if (clean === 'cryptomus') return 'cryptomus';
   return 'manual';
 }
 
@@ -195,7 +198,7 @@ export async function queryFinancialLedger(query: FinancialLedgerQuery = {}): Pr
              AND ($5::text = '' OR (COALESCE(paid_at, created_at) AT TIME ZONE 'Africa/Kinshasa')::date <= NULLIF($5::text, '')::date)
            ORDER BY COALESCE(paid_at, created_at) DESC
            LIMIT 1500`,
-          [currency, provider === 'pawapay' || provider === 'maishapay' ? provider : 'all', mode, from, to],
+          [currency, provider === 'pawapay' || provider === 'maishapay' || provider === 'cryptomus' ? provider : 'all', mode, from, to],
         );
 
         for (const r of res.rows) {
@@ -216,7 +219,7 @@ export async function queryFinancialLedger(query: FinancialLedgerQuery = {}): Pr
             sourceLabel: r.source === 'soutenir' ? 'Soutien public (/soutenir)' : 'Approvisionnement Admin RH',
             counterparty: r.customer_name || (r.source === 'soutenir' ? 'Lecteur Wab-infos' : 'Administration RH'),
             accountHint: r.phone || '',
-            channelLabel: r.channel === 'CARD' ? 'Carte Visa/Mastercard' : operatorDisplay(r.operator),
+            channelLabel: r.channel === 'CARD' ? 'Carte Visa/Mastercard' : r.channel === 'CRYPTO' ? `Crypto (${(r.operator || 'USDT').toUpperCase()})` : operatorDisplay(r.operator),
             currency: r.currency,
             amountMinor: r.amount_minor,
             feeMinor: r.fee_minor,
@@ -228,7 +231,7 @@ export async function queryFinancialLedger(query: FinancialLedgerQuery = {}): Pr
             autoDisbursed: true,
             note: r.status === 'failed' && r.provider_error ? `${r.motif} — ${r.provider_error}` : r.motif,
             collaboratorId: null,
-            canSyncGateway: bucket === 'pending' && (prov === 'pawapay' || prov === 'maishapay'),
+            canSyncGateway: bucket === 'pending' && (prov === 'pawapay' || prov === 'maishapay' || prov === 'cryptomus'),
           });
         }
       } catch (err) {
@@ -325,7 +328,7 @@ export async function queryFinancialLedger(query: FinancialLedgerQuery = {}): Pr
             autoDisbursed: Boolean(r.auto_disbursed),
             note: r.provider_error || r.decision_note || (converted ? `Converti depuis ${formatMinorUnits(BigInt(r.amount_minor), r.currency)}` : ''),
             collaboratorId: r.collaborator_id,
-            canSyncGateway: r.status === 'processing' && (prov === 'pawapay' || prov === 'maishapay' || prov === 'saspay'),
+            canSyncGateway: r.status === 'processing' && (prov === 'pawapay' || prov === 'maishapay' || prov === 'saspay' || prov === 'cryptomus'),
           });
         }
       } catch (err) {
@@ -531,7 +534,7 @@ export async function queryFinancialLedger(query: FinancialLedgerQuery = {}): Pr
     }
   >();
 
-  for (const key of ['pawapay', 'maishapay', 'saspay', 'manual'] as const) {
+  for (const key of ['pawapay', 'maishapay', 'saspay', 'cryptomus', 'manual'] as const) {
     gatewayAccum.set(key, {
       provider: key,
       depositsUsd: BigInt(0),

@@ -96,6 +96,7 @@ function providerBadge(provider: FinancialMovementEntry['provider']) {
   if (provider === 'pawapay') return 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30';
   if (provider === 'maishapay') return 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30';
   if (provider === 'saspay') return 'bg-primary/10 text-primary border-primary/30';
+  if (provider === 'cryptomus') return 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30';
   return 'bg-muted text-muted-foreground border-border';
 }
 
@@ -406,6 +407,7 @@ export function FinancialMovementsHub({
               <option value="pawapay">pawaPay</option>
               <option value="maishapay">MaishaPay</option>
               <option value="saspay">SasPay</option>
+              <option value="cryptomus">Cryptomus</option>
               <option value="manual">Manuel / RH</option>
             </select>
           </div>

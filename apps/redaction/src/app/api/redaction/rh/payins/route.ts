@@ -52,18 +52,21 @@ export async function POST(request: Request) {
     const currency = raw.currency === 'CDF' ? 'CDF' : raw.currency === 'USD' ? 'USD' : null;
     if (!currency) return json({ error: 'Devise invalide' }, 400);
 
-    const channel: PayinChannel = raw.channel === 'CARD' ? 'CARD' : 'MOBILEMONEY';
+    const channel: PayinChannel =
+      raw.channel === 'CARD' ? 'CARD' : raw.channel === 'CRYPTO' ? 'CRYPTO' : 'MOBILEMONEY';
     const amountRaw = Number(raw.amount);
     if (!Number.isFinite(amountRaw) || amountRaw <= 0) {
       return json({ error: 'Montant invalide' }, 400);
     }
     const amountMinor = Math.round(amountRaw * 100);
 
-    const provider = raw.provider === 'pawapay'
-      ? 'pawapay'
-      : raw.provider === 'maishapay'
-        ? 'maishapay'
-        : undefined;
+    const provider = raw.provider === 'cryptomus'
+      ? 'cryptomus'
+      : raw.provider === 'pawapay'
+        ? 'pawapay'
+        : raw.provider === 'maishapay'
+          ? 'maishapay'
+          : undefined;
 
     const result = await createAndStartPayin({
       provider,

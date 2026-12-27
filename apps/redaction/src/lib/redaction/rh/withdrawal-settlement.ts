@@ -21,7 +21,7 @@ export async function settleGatewayWithdrawal(
   withdrawalId: string,
   outcome: 'paid' | 'failed',
   opts: {
-    provider: 'maishapay' | 'pawapay';
+    provider: 'maishapay' | 'pawapay' | 'cryptomus';
     actorEmail: string;
     providerPayoutId?: string | null;
     providerStatus: string;
@@ -53,12 +53,21 @@ export async function settleGatewayWithdrawal(
 
   const nextVersion = row.version + 1;
   const txId = opts.providerPayoutId || row.provider_payout_id || withdrawalId;
-  const prefix = opts.provider === 'pawapay' ? 'PAWAPAY' : 'MAISHAPAY';
+  const prefix =
+    opts.provider === 'cryptomus'
+      ? 'CRYPTOMUS'
+      : opts.provider === 'pawapay'
+        ? 'PAWAPAY'
+        : 'MAISHAPAY';
+  const shortPrefix =
+    opts.provider === 'cryptomus' ? 'cm' : opts.provider === 'pawapay' ? 'pp' : 'mp';
 
   if (outcome === 'paid') {
     const ref = buildNeutralPaymentReference(row.id);
     const today = kinshasaToday();
-    const note = (opts.decidedNote ?? row.decision_note ?? 'Paiement Mobile Money exécuté').slice(0, 500);
+    const fallbackNote =
+      opts.provider === 'cryptomus' ? 'Paiement Crypto exécuté' : 'Paiement Mobile Money exécuté';
+    const note = (opts.decidedNote ?? row.decision_note ?? fallbackNote).slice(0, 500);
 
     await client.query(
       `UPDATE redaction_rh.withdrawals
@@ -74,7 +83,7 @@ export async function settleGatewayWithdrawal(
        WHERE id = $1`,
       [row.id, today, ref, txId, opts.providerStatus, note, nextVersion],
     );
-    const shortAction = opts.provider === 'pawapay' ? 'withdrawal_pp_paid' : 'withdrawal_mp_paid';
+    const shortAction = `withdrawal_${shortPrefix}_paid`;
     await client.query(
       `INSERT INTO redaction_rh.audit_log (actor_email, action, collaborator_id, withdrawal_id)
        VALUES ($1, $2, $3, $4)`,
@@ -85,7 +94,8 @@ export async function settleGatewayWithdrawal(
   }
 
   const nextStatus = opts.reopenPending ? 'pending' : 'rejected';
-  const errText = (opts.providerError || `Échec du transfert Mobile Money ${prefix}`).slice(0, 490);
+  const channelLabel = opts.provider === 'cryptomus' ? 'Crypto' : 'Mobile Money';
+  const errText = (opts.providerError || `Échec du transfert ${channelLabel} ${prefix}`).slice(0, 490);
   await client.query(
     `UPDATE redaction_rh.withdrawals
      SET status = $2::varchar,
@@ -97,7 +107,7 @@ export async function settleGatewayWithdrawal(
      WHERE id = $1`,
     [row.id, nextStatus, opts.providerStatus, errText, opts.decidedNote ?? '', nextVersion],
   );
-  const shortFailAction = `${opts.provider === 'pawapay' ? 'withdrawal_pp' : 'withdrawal_mp'}_${nextStatus === 'pending' ? 'pend' : 'reject'}`;
+  const shortFailAction = `withdrawal_${shortPrefix}_${nextStatus === 'pending' ? 'pend' : 'reject'}`;
   await client.query(
     `INSERT INTO redaction_rh.audit_log (actor_email, action, collaborator_id, withdrawal_id)
      VALUES ($1, $2, $3, $4)`,

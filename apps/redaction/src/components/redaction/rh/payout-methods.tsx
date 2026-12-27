@@ -8,6 +8,7 @@ import { fetchRedaction } from '@/lib/redaction/public-path';
 import {
   MOBILE_MONEY_PROVIDERS,
   BANK_PROVIDERS,
+  CRYPTO_PROVIDERS,
   maskAccount,
   providerColor,
   providerLabel,
@@ -225,16 +226,23 @@ export function PayoutMethods() {
               onChange={(event) => {
                 const next = event.target.value as PayoutKind;
                 setKind(next);
-                setProvider(next === 'bank' ? BANK_PROVIDERS[0].value : MOBILE_MONEY_PROVIDERS[0].value);
+                setProvider(
+                  next === 'bank'
+                    ? BANK_PROVIDERS[0].value
+                    : next === 'crypto'
+                      ? CRYPTO_PROVIDERS[0].value
+                      : MOBILE_MONEY_PROVIDERS[0].value
+                );
               }}
               className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2"
             >
               <option value="mobile_money">Mobile Money</option>
               <option value="bank">Compte bancaire</option>
+              <option value="crypto">Portefeuille Crypto (Cryptomus)</option>
             </select>
           </label>
           <label className="text-sm">
-            Opérateur / banque
+            {kind === 'crypto' ? 'Crypto / Réseau' : 'Opérateur / banque'}
             <span className="mt-1 flex items-center gap-2">
               <select
                 value={provider}
@@ -251,7 +259,7 @@ export function PayoutMethods() {
             </span>
           </label>
           <label className="text-sm">
-            Nom du titulaire
+            {kind === 'crypto' ? 'Libellé du wallet' : 'Nom du titulaire'}
             <input
               required
               maxLength={120}
@@ -261,13 +269,14 @@ export function PayoutMethods() {
             />
           </label>
           <label className="text-sm">
-            Numéro / compte
+            {kind === 'crypto' ? 'Adresse wallet (TRC20 / BEP20 / BTC…)' : 'Numéro / compte'}
             <input
               required
-              maxLength={60}
+              maxLength={kind === 'crypto' ? 140 : 60}
               inputMode={kind === 'mobile_money' ? 'tel' : 'text'}
               value={accountNumber}
               onChange={(event) => setAccountNumber(event.target.value)}
+              placeholder={kind === 'crypto' ? 'Ex. T... / 0x...' : undefined}
               className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2"
             />
           </label>

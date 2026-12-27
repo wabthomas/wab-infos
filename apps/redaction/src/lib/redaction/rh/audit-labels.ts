@@ -148,6 +148,12 @@ const EXACT_ACTIONS: Record<string, AuditActionDefinition> = {
   saspay_settings_update: { label: 'Configuration SasPay mise à jour', category: 'systeme' },
   pawapay_settings_update: { label: 'Configuration pawaPay mise à jour', category: 'systeme' },
   maishapay_settings_update: { label: 'Configuration MaishaPay mise à jour', category: 'systeme' },
+  cryptomus_settings_update: { label: 'Configuration Cryptomus mise à jour', category: 'systeme' },
+  withdrawal_cm_init: { label: 'Paiement Crypto Cryptomus initié', category: 'finance' },
+  withdrawal_cm_auto_init: { label: 'Paiement Crypto automatique Cryptomus initié', category: 'finance' },
+  withdrawal_cm_paid: { label: 'Paiement Crypto Cryptomus confirmé', category: 'finance', tone: 'positive' },
+  withdrawal_cm_pend: { label: 'Retrait Crypto Cryptomus remis en attente', category: 'finance', tone: 'warning' },
+  withdrawal_cm_reject: { label: 'Échec paiement Crypto Cryptomus', category: 'finance', tone: 'danger' },
 };
 
 const CATEGORY_PATTERNS: Record<AuditCategory, { exact: string[]; prefixes: string[] }> = {
@@ -169,7 +175,7 @@ const CATEGORY_PATTERNS: Record<AuditCategory, { exact: string[]; prefixes: stri
   },
   finance: {
     exact: [],
-    prefixes: ['withdrawal_', 'remuneration_', 'adjustment_', 'opening_balance', 'saspay_', 'pawapay_', 'maishapay_', 'payout_'],
+    prefixes: ['withdrawal_', 'remuneration_', 'adjustment_', 'opening_balance', 'saspay_', 'pawapay_', 'maishapay_', 'cryptomus_', 'payout_'],
   },
   documents: {
     exact: [],

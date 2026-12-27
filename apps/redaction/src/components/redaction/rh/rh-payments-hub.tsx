@@ -35,6 +35,7 @@ interface GatewaySummaryDto {
     pawapay: ProviderStatusEntry;
     maishapay: ProviderStatusEntry;
     saspay: ProviderStatusEntry;
+    cryptomus: ProviderStatusEntry;
   };
 }
 
@@ -77,6 +78,16 @@ const PROVIDER_META: Array<{
     supportsPayin: false,
     icon: WalletCards,
     accentBadge: 'bg-primary/15 text-primary',
+  },
+  {
+    id: 'cryptomus',
+    subTabId: 'mobile-money-cryptomus',
+    name: 'Cryptomus',
+    tagline: 'Dépôts & Retraits Crypto (USDT TRC20/BEP20/TON, BTC, ETH, SOL)',
+    currencies: 'USD / CDF → Crypto · Payin + Payout',
+    supportsPayin: true,
+    icon: Coins,
+    accentBadge: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
   },
 ];
 
@@ -168,7 +179,7 @@ export function RhPaymentsHub() {
                 <ArrowUpFromLine className="h-4 w-4 text-primary" />
                 <span>Passerelle active — Retraits RH (Payouts)</span>
               </div>
-              <div className="grid gap-2 sm:grid-cols-3">
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 {PROVIDER_META.map((meta) => {
                   const isActive = summary.activePayoutProvider === meta.id;
                   const state = summary.providers[meta.id];
@@ -220,7 +231,7 @@ export function RhPaymentsHub() {
                 <ArrowDownToLine className="h-4 w-4 text-emerald-600" />
                 <span>Passerelle active — Encaissements (/soutenir)</span>
               </div>
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid gap-2 sm:grid-cols-3">
                 {PROVIDER_META.filter((m) => m.supportsPayin).map((meta) => {
                   const isActive = summary.activePayinProvider === meta.id;
                   const state = summary.providers[meta.id];
@@ -270,7 +281,7 @@ export function RhPaymentsHub() {
       </div>
 
       {/* Cartes agrégateurs */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         {PROVIDER_META.map((meta) => {
           const Icon = meta.icon;
           const state = summary?.providers[meta.id];

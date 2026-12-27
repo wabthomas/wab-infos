@@ -11,6 +11,7 @@ import { RhPaymentsHub } from '@/components/redaction/rh/rh-payments-hub';
 import { RhPawaPaySettings } from '@/components/redaction/rh/rh-pawapay-settings';
 import { RhMaishaPaySettings } from '@/components/redaction/rh/rh-maishapay-settings';
 import { RhSasPaySettings } from '@/components/redaction/rh/rh-saspay-settings';
+import { RhCryptomusSettings } from '@/components/redaction/rh/rh-cryptomus-settings';
 import { FinancialMovementsHub } from '@/components/redaction/rh/financial-movements-hub';
 import { SignatoriesSettings } from '@/components/redaction/rh/signatories-settings';
 import { ThemeSettings } from '@/components/redaction/theme-settings';
@@ -45,6 +46,7 @@ export default async function RhSettingsPage() {
           { id: 'mobile-money-pawapay', label: 'pawaPay', description: 'API v2 Vodacom M-Pesa, Airtel Money et Orange Money RDC.', icon: 'pawapay', content: <RhPawaPaySettings /> },
           { id: 'mobile-money-maishapay', label: 'MaishaPay', description: 'Payout B2C, Payin Mobile Money et carte Visa/Mastercard.', icon: 'maishapay', content: <RhMaishaPaySettings /> },
           { id: 'mobile-money-saspay', label: 'SasPay', description: 'Passerelle CDF, règles automatiques et enveloppes Pro-Rata.', icon: 'saspay', content: <RhSasPaySettings /> },
+          { id: 'mobile-money-cryptomus', label: 'Cryptomus (Crypto)', description: 'Dépôts et retraits Crypto (USDT TRC20/BEP20/ERC20/TON, BTC, ETH, SOL).', icon: 'cryptomus', content: <RhCryptomusSettings /> },
           { id: 'mobile-money-ledger', label: 'Mouvements & relevés', description: 'Historique unifié dépôts, retraits, trésorerie et exports PDF/CSV.', icon: 'ledger', content: <FinancialMovementsHub canManage defaultKind="treasury" compactHeader /> },
         ],
       },

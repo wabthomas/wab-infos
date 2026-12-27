@@ -736,16 +736,16 @@ export async function createMyWithdrawal(principal: import('./principal').RhPrin
     const expectedKind = payoutKindForWithdrawal(input.method);
     if (input.payoutMethodId) {
       const payout = await client.query('SELECT kind,provider,account_number,currency FROM redaction_rh.payout_methods WHERE id=$1 AND collaborator_id=$2 AND active', [input.payoutMethodId, collaboratorId]);
-      if (!payout.rowCount || payout.rows[0].kind !== expectedKind || (payout.rows[0].currency !== input.currency && expectedKind !== 'mobile_money')) {
+      if (!payout.rowCount || payout.rows[0].kind !== expectedKind || (payout.rows[0].currency !== input.currency && expectedKind !== 'mobile_money' && expectedKind !== 'crypto')) {
         await client.query('ROLLBACK'); return null;
       }
       payoutMethodId = input.payoutMethodId;
       payoutLabel = `${providerLabel(payout.rows[0].kind, payout.rows[0].provider)} · ${maskAccount(payout.rows[0].account_number)}`;
     } else if (expectedKind) {
       // Attache automatiquement le moyen actif par défaut du collaborateur s'il n'a pas précisé dans l'UI.
-      const fallback = await client.query<{ id: string; kind: 'mobile_money' | 'bank'; provider: string; account_number: string }>(
+      const fallback = await client.query<{ id: string; kind: 'mobile_money' | 'bank' | 'crypto'; provider: string; account_number: string }>(
         `SELECT id,kind,provider,account_number FROM redaction_rh.payout_methods
-         WHERE collaborator_id=$1 AND kind=$2 AND active AND (currency=$3 OR kind='mobile_money')
+         WHERE collaborator_id=$1 AND kind=$2 AND active AND (currency=$3 OR kind IN ('mobile_money','crypto'))
          ORDER BY (currency=$3) DESC, is_default DESC, created_at DESC LIMIT 1`,
         [collaboratorId, expectedKind, input.currency]
       );

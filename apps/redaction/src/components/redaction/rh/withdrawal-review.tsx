@@ -19,7 +19,7 @@ import { repairLegacyMojibake } from '@/lib/redaction/rh/repair-text';
 const labels = {
   pending: 'En attente',
   approved: 'Approuvée',
-  processing: 'En cours SasPay',
+  processing: 'En cours',
   rejected: 'Refusée',
   cancelled: 'Annulée',
   paid: 'Payée',
@@ -27,6 +27,7 @@ const labels = {
 const methods = {
   mobile_money: 'Mobile Money',
   virement: 'Virement',
+  crypto: 'Crypto',
   especes: 'Espèces',
   autre: 'Autre',
 } as const;
@@ -39,7 +40,7 @@ const statusTones: Record<string, string> = {
   cancelled: 'bg-muted text-muted-foreground',
 };
 const statusOrder: Record<string, number> = { pending: 0, approved: 1, processing: 2, paid: 3, rejected: 4, cancelled: 5 };
-type SasPayAdminInfo = { provider?: 'saspay' | 'maishapay' | 'pawapay'; enabled: boolean; mode: 'sandbox' | 'live'; allowUsdToCdf: boolean; usdToCdfRate: number; supportsUsdNative?: boolean };
+type SasPayAdminInfo = { provider?: 'saspay' | 'maishapay' | 'pawapay' | 'cryptomus'; enabled: boolean; mode: 'sandbox' | 'live'; allowUsdToCdf: boolean; usdToCdfRate: number; supportsUsdNative?: boolean };
 
 function withdrawalRef(withdrawal: Withdrawal): string {
   return withdrawal.paymentReference?.trim() || `#${withdrawal.id.slice(0, 8).toUpperCase()}`;
@@ -272,7 +273,7 @@ export function WithdrawalReview({
     }
   }
 
-  const gatewayLabel = saspay?.provider === 'pawapay' ? 'pawaPay' : saspay?.provider === 'maishapay' ? 'MaishaPay' : 'SasPay';
+  const gatewayLabel = saspay?.provider === 'cryptomus' ? 'Cryptomus' : saspay?.provider === 'pawapay' ? 'pawaPay' : saspay?.provider === 'maishapay' ? 'MaishaPay' : 'SasPay';
   async function payViaSasPay(item: AdminWithdrawal, overrideMethodId?: string | null) {
     const partialAmount = (partialAmounts[item.id] ?? '').trim();
     const label = partialAmount
@@ -600,7 +601,7 @@ export function WithdrawalReview({
                         {labels[item.status]}
                       </span>
                     </div>
-                    {!readOnly && (item.method === 'mobile_money' || item.method === 'virement') && (() => {
+                    {!readOnly && (item.method === 'mobile_money' || item.method === 'virement' || item.method === 'crypto') && (() => {
                       if (item.payoutDestination) {
                         return (
                           <div className="rounded-lg border border-primary/20 bg-primary/[0.05] p-2.5 text-xs">
@@ -645,13 +646,13 @@ export function WithdrawalReview({
                     {item.decisionNote && <p className="text-[11px] text-muted-foreground">Motif : {item.decisionNote}</p>}
                     {item.providerError && item.status !== 'paid' && (
                       <p role="alert" className="rounded-lg border border-amber-400/50 bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
-                        {item.payoutProvider === 'pawapay' ? 'pawaPay' : item.payoutProvider === 'maishapay' ? 'MaishaPay' : 'SasPay'} : {item.providerError}
+                        {item.payoutProvider === 'cryptomus' ? 'Cryptomus' : item.payoutProvider === 'pawapay' ? 'pawaPay' : item.payoutProvider === 'maishapay' ? 'MaishaPay' : 'SasPay'} : {item.providerError}
                       </p>
                     )}
                     {!readOnly && item.status === 'processing' && (
                       <div className="flex flex-wrap items-center gap-3 text-xs">
                         <span className="text-muted-foreground">
-                          Paiement {item.payoutProvider === 'pawapay' ? 'pawaPay' : item.payoutProvider === 'maishapay' ? 'MaishaPay' : 'SasPay'} en attente de confirmation {item.providerPayoutId ? `(${item.providerPayoutId})` : ''}
+                          Paiement {item.payoutProvider === 'cryptomus' ? 'Cryptomus' : item.payoutProvider === 'pawapay' ? 'pawaPay' : item.payoutProvider === 'maishapay' ? 'MaishaPay' : 'SasPay'} en attente de confirmation {item.providerPayoutId ? `(${item.providerPayoutId})` : ''}
                         </span>
                         <button
                           type="button"
@@ -659,21 +660,22 @@ export function WithdrawalReview({
                           onClick={() => void syncSasPay(item)}
                           className="rounded-lg border border-primary/30 bg-primary/10 px-3 py-1.5 font-semibold text-primary hover:bg-primary/15 disabled:opacity-50"
                         >
-                          Vérifier statut {item.payoutProvider === 'pawapay' ? 'pawaPay' : item.payoutProvider === 'maishapay' ? 'MaishaPay' : 'SasPay'}
+                          Vérifier statut {item.payoutProvider === 'cryptomus' ? 'Cryptomus' : item.payoutProvider === 'pawapay' ? 'pawaPay' : item.payoutProvider === 'maishapay' ? 'MaishaPay' : 'SasPay'}
                         </button>
                       </div>
                     )}
                     {item.status === 'paid' && selected && <button type="button" onClick={() => setReceiptWithdrawal(item)} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/[0.05]"><ReceiptText className="h-3.5 w-3.5" />Voir / imprimer le reçu PDF</button>}
                     {!readOnly && (item.status === 'pending' || item.status === 'approved') && (
                       <>
-                        {saspay?.enabled && item.method === 'mobile_money' && (item.currency === 'CDF' || saspay.allowUsdToCdf || saspay.supportsUsdNative) && (() => {
+                        {saspay?.enabled && ((item.method === 'mobile_money' && saspay.provider !== 'cryptomus') || (item.method === 'crypto' && saspay.provider === 'cryptomus')) && (item.currency === 'CDF' || saspay.allowUsdToCdf || saspay.supportsUsdNative) && (() => {
+                          const targetKind = item.method === 'crypto' ? 'crypto' : 'mobile_money';
                           const activeFallback = item.payoutDestination
                             ? null
                             : payoutMethods
-                                .filter((pm) => pm.active && pm.kind === 'mobile_money')
+                                .filter((pm) => pm.active && pm.kind === targetKind)
                                 .sort((a, b) => Number(b.currency === item.currency) - Number(a.currency === item.currency) || Number(b.isDefault) - Number(a.isDefault))
                                 .find((pm) => pm.id === (selectedMethods[item.id] ?? '')) ??
-                              payoutMethods.find((pm) => pm.active && pm.kind === 'mobile_money') ??
+                              payoutMethods.find((pm) => pm.active && pm.kind === targetKind) ??
                               null;
                           if (!item.payoutDestination && !activeFallback) return null;
                           return (

@@ -47,13 +47,13 @@ export async function PATCH(request: Request) {
     const data = body as Record<string, unknown>;
     if (!isUuid(data.id)) return json({ error: 'Demande invalide.' }, 400);
 
-    if (data.action === 'sync_saspay' || data.action === 'sync_gateway' || data.action === 'sync_maishapay' || data.action === 'sync_pawapay') {
+    if (data.action === 'sync_saspay' || data.action === 'sync_gateway' || data.action === 'sync_maishapay' || data.action === 'sync_pawapay' || data.action === 'sync_cryptomus') {
       const synced = await syncWithdrawalPayoutStatus(data.id, user.email);
       if (!synced.ok && synced.status === 'error') return json({ error: synced.message }, 409);
       return json({ ok: synced.ok, result: synced });
     }
 
-    if (data.action === 'pay_saspay' || data.action === 'pay_gateway' || data.action === 'pay_maishapay' || data.action === 'pay_pawapay') {
+    if (data.action === 'pay_saspay' || data.action === 'pay_gateway' || data.action === 'pay_maishapay' || data.action === 'pay_pawapay' || data.action === 'pay_cryptomus') {
       if (!Number.isSafeInteger(data.version) || Number(data.version) < 1) return json({ error: 'Version invalide.' }, 400);
       if (data.payoutMethodId !== undefined && data.payoutMethodId !== null && !isUuid(data.payoutMethodId)) {
         return json({ error: 'Destination invalide.' }, 400);
@@ -67,13 +67,15 @@ export async function PATCH(request: Request) {
         partialMinor = parsed.toString();
       }
       const payoutMethodId = typeof data.payoutMethodId === 'string' ? data.payoutMethodId : null;
-      const override = data.action === 'pay_pawapay'
-        ? 'pawapay'
-        : data.action === 'pay_maishapay'
-          ? 'maishapay'
-          : data.action === 'pay_saspay'
-            ? 'saspay'
-            : undefined;
+      const override = data.action === 'pay_cryptomus'
+        ? 'cryptomus'
+        : data.action === 'pay_pawapay'
+          ? 'pawapay'
+          : data.action === 'pay_maishapay'
+            ? 'maishapay'
+            : data.action === 'pay_saspay'
+              ? 'saspay'
+              : undefined;
       const paid = await adminPayViaActiveGateway(data.id, Number(data.version), user.email, partialMinor, note, payoutMethodId, override);
       if (!paid.ok && paid.status === 'error') return json({ error: paid.message }, 409);
       return json({ ok: paid.ok, result: paid });
