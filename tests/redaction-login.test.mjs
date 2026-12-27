@@ -39,6 +39,7 @@ test('connexion rédaction : le formulaire garde ses fonctions (e-mail, mot de p
   assert.match(form, /Mot de passe oublié \?/);
   assert.match(form, /Continuer avec Google/);
   assert.match(form, /Avec WhatsApp/);
+  assert.match(form, /FlaticonWhatsAppIcon/);
   assert.match(form, /WAB Rédaction/);
   assert.doesNotMatch(form, /Passkey/);
   assert.doesNotMatch(form, /Retour au site/);

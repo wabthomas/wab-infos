@@ -25,6 +25,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { FlaticonSocialIcon } from '@/components/ui/flaticon-social';
 import {
   DEFAULT_SITE_SETTINGS,
   DEFAULT_READER_DAILY_PUSH,
@@ -418,11 +419,13 @@ function SocialLinkRow({
     <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
       <div className="flex items-start justify-between gap-3">
         <button type="button" onClick={onEdit} className="min-w-0 flex-1 text-left">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <span
-              className="h-3 w-3 rounded-full border border-border"
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-sm text-white shadow-xs"
               style={{ backgroundColor: link.brandColor || '#111111' }}
-            />
+            >
+              <FlaticonSocialIcon platform={link.id} />
+            </span>
             <p className="truncate text-sm font-semibold text-foreground">{link.label || link.id}</p>
           </div>
           <p className="mt-1 truncate text-xs text-muted-foreground">{link.href || 'URL non renseignée'}</p>
@@ -494,9 +497,9 @@ function SocialLinksPanel({
                 key={platform.id}
                 type="button"
                 onClick={() => onAdd(platform.id)}
-                className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:border-primary hover:text-primary"
+                className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:border-primary hover:text-primary"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <FlaticonSocialIcon platform={platform.id} className="text-xs" />
                 {platform.label}
               </button>
             ))}

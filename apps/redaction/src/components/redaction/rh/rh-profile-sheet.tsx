@@ -19,7 +19,6 @@ import {
   Loader2,
   Mail,
   MapPin,
-  MessageCircle,
   PenLine,
   Phone,
   Save,
@@ -29,6 +28,7 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
+import { FlaticonSocialIcon, FlaticonWhatsAppIcon } from '@/components/ui/flaticon-social';
 import { useToast } from '@/components/ui/toast';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { useBackLayer } from '@/lib/redaction/rh/back-navigation';
@@ -389,7 +389,7 @@ export function RhProfileSheet({
                     }}
                     className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-border bg-card py-3 text-xs font-semibold text-foreground shadow-sm transition hover:border-primary/40 hover:bg-muted/50"
                   >
-                    <MessageCircle className="h-4 w-4 text-emerald-600" />
+                    <FlaticonWhatsAppIcon className="text-[17px] text-emerald-600" />
                     <span>WhatsApp</span>
                   </a>
                   <a
@@ -500,7 +500,10 @@ export function RhProfileSheet({
                     ] as const
                   ).map(([key, label, placeholder]) => (
                     <label key={key} className="block text-xs font-semibold text-muted-foreground">
-                      {label}
+                      <span className="inline-flex items-center gap-1.5">
+                        <FlaticonSocialIcon platform={key} className="text-sm text-primary" />
+                        {label}
+                      </span>
                       <input
                         value={socialLinks[key]}
                         onChange={(e) => setSocialLinks((prev) => ({ ...prev, [key]: e.target.value }))}
@@ -626,8 +629,8 @@ export function RhProfileSheet({
                           rel="noopener noreferrer"
                           className="flex items-center gap-3 px-4 py-3 transition hover:bg-muted/60"
                         >
-                          <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-xs font-bold ${item.tone}`}>
-                            {item.label.slice(0, 2).toUpperCase()}
+                          <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-base ${item.tone}`}>
+                            <FlaticonSocialIcon platform={item.key} />
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="block text-sm font-semibold text-foreground">{item.label}</span>

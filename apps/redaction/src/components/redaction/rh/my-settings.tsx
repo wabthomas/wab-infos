@@ -5,7 +5,7 @@
  * consacrée aux notifications (appareil, WhatsApp et catégories d’alertes RH).
  * Le profil, la sécurité, le système, l’apparence et la langue sont regroupés dans Mon compte (/mon-rh/plus).
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import {
   ArrowDownUp,
   Bell,
@@ -24,6 +24,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
+import { FlaticonWhatsAppIcon } from '@/components/ui/flaticon-social';
 import { WhatsAppAppearancePicker, useAppTheme } from '@/components/redaction/app-theme-picker';
 import { ProfilePushSettings } from '@/components/redaction/profile-push-settings';
 import { RhFormModal } from '@/components/redaction/rh/rh-form-modal';
@@ -87,10 +88,18 @@ function Group({
   );
 }
 
-function RowText({ icon: Icon, label, text }: { icon: typeof Bell; label: string; text?: string }) {
+function RowText({
+  icon: Icon,
+  label,
+  text,
+}: {
+  icon: ComponentType<{ className?: string }>;
+  label: string;
+  text?: string;
+}) {
   return (
     <>
-      <Icon className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <Icon className="h-5 w-5 shrink-0 text-lg text-muted-foreground" aria-hidden="true" />
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-semibold leading-snug">{label}</span>
         {text && <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{text}</span>}
@@ -139,7 +148,7 @@ function ValueRow({
   value,
   onClick,
 }: {
-  icon: typeof Bell;
+  icon: ComponentType<{ className?: string }>;
   label: string;
   value: string;
   onClick: () => void;
@@ -256,7 +265,7 @@ export function MySettings({ initial }: { initial?: PreferencesData } = {}) {
           onClick={() => setPanel('push')}
         />
         <ValueRow
-          icon={MessageCircle}
+          icon={FlaticonWhatsAppIcon}
           label="Notifications WhatsApp"
           value="Activées par défaut · réglages"
           onClick={() => setPanel('whatsapp')}

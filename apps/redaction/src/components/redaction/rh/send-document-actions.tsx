@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Mail, MessageCircle } from 'lucide-react';
+import { Mail } from 'lucide-react';
+import { FlaticonWhatsAppIcon } from '@/components/ui/flaticon-social';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 
 export function SendDocumentActions({
@@ -60,7 +61,7 @@ export function SendDocumentActions({
   return (
     <div className="flex flex-wrap items-center justify-end gap-2 print:hidden">
       <button type="button" disabled={busy} onClick={() => void sendEmail()} className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold disabled:opacity-50"><Mail className="h-3.5 w-3.5" /> Envoyer par e-mail</button>
-      <button type="button" disabled={busy} onClick={() => void shareWhatsApp()} className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold disabled:opacity-50"><MessageCircle className="h-3.5 w-3.5" /> WhatsApp</button>
+      <button type="button" disabled={busy} onClick={() => void shareWhatsApp()} className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold disabled:opacity-50"><FlaticonWhatsAppIcon className="text-sm text-emerald-600" /> WhatsApp</button>
       {message && <span className="text-xs text-primary">{message}</span>}
       {error && <span role="alert" className="text-xs text-red-700 dark:text-red-300">{error}</span>}
     </div>

@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from 'next';
+import '@flaticon/flaticon-uicons/css/brands/all.css';
+import '@flaticon/flaticon-uicons/css/regular/rounded.css';
 import './globals.css';
 import { NativeAppSetup } from '@/components/pwa/native-app-setup';
 import { RedactionPwaSetup } from '@/components/pwa/redaction-pwa-setup';

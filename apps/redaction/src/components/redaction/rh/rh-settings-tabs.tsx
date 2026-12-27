@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { FlaticonWhatsAppIcon } from '@/components/ui/flaticon-social';
 import {
   ArrowLeft,
   Building2,
@@ -74,7 +75,7 @@ export interface RhSettingsTab {
 const icons = {
   building: Building2,
   mail: Mail,
-  whatsapp: MessageCircle,
+  whatsapp: FlaticonWhatsAppIcon,
   saspay: WalletCards,
   signature: PenLine,
   announcement: Megaphone,

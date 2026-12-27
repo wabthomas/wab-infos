@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check, Loader2, MessageCircle, ShieldCheck, X } from 'lucide-react';
+import { Check, Loader2, ShieldCheck, X } from 'lucide-react';
+import { FlaticonWhatsAppIcon } from '@/components/ui/flaticon-social';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { readApiJsonResponse } from '@/lib/redaction/api-response';
 import { useToast } from '@/components/ui/toast';
@@ -110,7 +111,7 @@ export function WhatsAppConsentPanel({ onClose }: { onClose: () => void }) {
 
   return <div className="space-y-4">
     <div className="flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs leading-5 text-emerald-900 dark:text-emerald-200">
-      <MessageCircle className="mt-0.5 h-4 w-4 shrink-0" />
+      <FlaticonWhatsAppIcon className="mt-0.5 shrink-0 text-sm" />
       <span>{data?.available ? 'Le service RH peut vous joindre sur WhatsApp aux moments indiqués.' : 'Le service RH n’a pas encore configuré l’envoi WhatsApp. Votre accord peut être préparé dès maintenant.'}</span>
     </div>
 

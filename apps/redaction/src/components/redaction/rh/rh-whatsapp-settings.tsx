@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, CircleDashed, ExternalLink, KeyRound, Loader2, MessageCircle, RefreshCw, Save, Send, ShieldCheck, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, CircleDashed, ExternalLink, KeyRound, Loader2, RefreshCw, Save, Send, ShieldCheck, XCircle } from 'lucide-react';
+import { FlaticonWhatsAppIcon } from '@/components/ui/flaticon-social';
 import { fetchRedaction } from '@/lib/redaction/public-path';
 import { readApiJsonResponse } from '@/lib/redaction/api-response';
 import { useToast } from '@/components/ui/toast';
@@ -139,7 +140,7 @@ export function RhWhatsAppSettings() {
 
   return <section className="rounded-xl border border-border bg-card p-5">
     <div className="flex items-start gap-3">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"><MessageCircle className="h-5 w-5" /></span>
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"><FlaticonWhatsAppIcon className="text-lg" /></span>
       <div>
         <h2 className="font-display text-lg font-bold">Notifications WhatsApp</h2>
         <p className="mt-1 text-sm text-muted-foreground">Compte WhatsApp Business de Wab-infos. Les collaborateurs concernés donnent leur accord depuis leur espace RH.</p>

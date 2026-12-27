@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { SiteLogo } from '@/components/brand/site-logo';
 import { PwaInstallBanner } from '@/components/pwa/pwa-install-banner';
+import { FlaticonWhatsAppIcon } from '@/components/ui/flaticon-social';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { isGoogleAuthEnabled } from '@/lib/redaction/config';
 
@@ -852,7 +853,7 @@ export function RedactionLoginForm() {
                   <form onSubmit={requestWhatsAppCode} className="space-y-3.5 max-sm:space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                        <MessageCircle className="h-3.5 w-3.5" aria-hidden />
+                        <FlaticonWhatsAppIcon className="text-sm" />
                         Avec WhatsApp
                       </span>
                       <button
@@ -896,7 +897,7 @@ export function RedactionLoginForm() {
                       disabled={busy || !waPhone.trim()}
                       className="flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-[0_12px_28px_-14px_rgba(196,30,58,0.85)] transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70"
                     >
-                      {waLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <MessageCircle className="h-4 w-4" aria-hidden />}
+                      {waLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <FlaticonWhatsAppIcon className="text-base" />}
                       {waLoading ? 'Envoi du code…' : 'Recevoir le code sur WhatsApp'}
                     </button>
                   </form>
@@ -1008,7 +1009,7 @@ export function RedactionLoginForm() {
                     {authMode === 'whatsapp' ? (
                       <Mail className="h-4 w-4 shrink-0" aria-hidden />
                     ) : (
-                      <MessageCircle className="h-4 w-4 shrink-0" aria-hidden />
+                      <FlaticonWhatsAppIcon className="shrink-0 text-base" />
                     )}
                     <span className="whitespace-nowrap">
                       {authMode === 'whatsapp' ? 'Avec E-mail' : 'Avec WhatsApp'}
