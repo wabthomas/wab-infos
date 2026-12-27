@@ -8,7 +8,8 @@ test('connexion rédaction : page entière au dégradé de la charte, feuille mo
   const form = await src('components/redaction/redaction-login-form.tsx');
 
   assert.match(form, /relative flex min-h-\[100dvh\] flex-col overflow-hidden \$\{LOGIN_HERO\}/, 'le dégradé remplit la page');
-  assert.match(form, /LOGIN_HERO = 'bg-gradient-to-br from-\[#c41e3a\] via-\[#7f1d3a\] to-\[#1d3557\]'/, 'rouge → bordeaux → bleu nuit');
+  assert.match(form, /LOGIN_HERO = 'wab-hero-gradient bg-gradient-to-br from-\[#c41e3a\] via-\[#7f1d3a\] to-\[#1d3557\]'/, 'thème actif + fallback rouge → bordeaux → bleu nuit');
+  assert.match(form, /wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary\/25/, 'bouton principal suit le thème actif');
   assert.match(form, /rounded-t-\[2rem\] bg-card/, 'feuille mobile plein écran style Jobsly');
   assert.match(form, /sm:max-w-\[28rem\]/, 'carte centrée sur desktop');
   assert.doesNotMatch(form, /lg:grid lg:grid-cols-\[minmax/, 'plus de mise en page à deux colonnes');

@@ -58,7 +58,7 @@ type GoogleIdentityWindow = Window & {
 
 const GOOGLE_IDENTITY_SCRIPT = 'https://accounts.google.com/gsi/client';
 
-const LOGIN_HERO = 'bg-gradient-to-br from-[#c41e3a] via-[#7f1d3a] to-[#1d3557]';
+const LOGIN_HERO = 'wab-hero-gradient bg-gradient-to-br from-[#c41e3a] via-[#7f1d3a] to-[#1d3557]';
 const LOGIN_PATTERN =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Ccircle cx='1.5' cy='1.5' r='1.5' fill='%23ffffff'/%3E%3C/svg%3E\")";
 
@@ -628,7 +628,7 @@ export function RedactionLoginForm() {
               <button
                 type="submit"
                 disabled={busy || twoFactorCode.trim().length < 6}
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#c41e3a] via-[#9e172e] to-[#1d3557] text-sm font-semibold text-white shadow-[0_14px_30px_-14px_rgba(196,30,58,0.85)] transition hover:brightness-105 disabled:opacity-70"
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:brightness-105 disabled:opacity-70"
               >
                 {twoFactorLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ShieldCheck className="h-4 w-4" aria-hidden />}
                 {twoFactorLoading ? 'Validation…' : 'Confirmer et accéder'}
@@ -670,7 +670,7 @@ export function RedactionLoginForm() {
                 <button
                   type="submit"
                   disabled={busy || !forgotEmail.trim()}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#c41e3a] via-[#9e172e] to-[#1d3557] text-sm font-semibold text-white shadow-[0_14px_30px_-14px_rgba(196,30,58,0.85)] transition hover:brightness-105 disabled:opacity-70"
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:brightness-105 disabled:opacity-70"
                 >
                   {forgotLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <KeyRound className="h-4 w-4" aria-hidden />}
                   {forgotLoading ? 'Envoi…' : 'Envoyer le code de réinitialisation'}
@@ -746,7 +746,7 @@ export function RedactionLoginForm() {
                 <button
                   type="submit"
                   disabled={busy || forgotCode.length !== 6 || forgotNewPassword.length < 8}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#c41e3a] via-[#9e172e] to-[#1d3557] text-sm font-semibold text-white shadow-[0_14px_30px_-14px_rgba(196,30,58,0.85)] transition hover:brightness-105 disabled:opacity-70"
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:brightness-105 disabled:opacity-70"
                 >
                   {forgotLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Check className="h-4 w-4" aria-hidden />}
                   {forgotLoading ? 'Enregistrement…' : 'Réinitialiser le mot de passe'}
@@ -824,7 +824,7 @@ export function RedactionLoginForm() {
                   <button
                     type="submit"
                     disabled={busy}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#c41e3a] via-[#9e172e] to-[#1d3557] text-sm font-semibold text-white shadow-[0_14px_30px_-14px_rgba(196,30,58,0.85)] transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70"
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70"
                   >
                     {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <LogIn className="h-4 w-4" aria-hidden />}
                     {loading ? 'Connexion…' : 'Se connecter'}
@@ -890,7 +890,7 @@ export function RedactionLoginForm() {
                   <button
                     type="submit"
                     disabled={busy || !waPhone.trim()}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#c41e3a] via-[#9e172e] to-[#1d3557] text-sm font-semibold text-white shadow-[0_14px_30px_-14px_rgba(196,30,58,0.85)] transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70"
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70"
                   >
                     {waLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <FlaticonWhatsAppIcon className="text-base" />}
                     {waLoading ? 'Envoi du code…' : 'Recevoir le code sur WhatsApp'}
@@ -933,7 +933,7 @@ export function RedactionLoginForm() {
                   <button
                     type="submit"
                     disabled={busy || waCode.length !== 6}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#c41e3a] via-[#9e172e] to-[#1d3557] text-sm font-semibold text-white shadow-[0_14px_30px_-14px_rgba(196,30,58,0.85)] transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70"
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70"
                   >
                     {waLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <LogIn className="h-4 w-4" aria-hidden />}
                     {waLoading ? 'Vérification…' : 'Valider et se connecter'}
