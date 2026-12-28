@@ -253,7 +253,7 @@ export function AiDeskPanel({ embedded = false }: { embedded?: boolean }) {
       {embedded ? (
         <p className="text-sm text-muted-foreground">
           Clés et règles prioritaires sur le .env : reformulation des imports, SEO, signature
-          « Rédaction Wab-infos » et publication si le seuil est atteint.{sourceLabel} Cet onglet a
+          « La Rédaction » et publication si le seuil est atteint.{sourceLabel} Cet onglet a
           son propre bouton d’enregistrement.
         </p>
       ) : (
@@ -265,7 +265,7 @@ export function AiDeskPanel({ embedded = false }: { embedded?: boolean }) {
             <h2 className="font-display text-lg font-bold">Assistant IA rédaction</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               Clés et règles gérées ici (prioritaires sur le .env). Reformule les imports, remplit le
-              SEO, signe « Rédaction Wab-infos » et publie si le seuil est atteint.{sourceLabel}
+              SEO, signe « La Rédaction » et publie si le seuil est atteint.{sourceLabel}
             </p>
           </div>
         </div>

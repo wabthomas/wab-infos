@@ -108,14 +108,23 @@ function mapRow(entity: Record<string, unknown>): AiArticleRow {
 
 export async function resolveRedactionHouseAuthor(): Promise<{ documentId: string; name: string }> {
   const existing = await aiStrapiFetch<{ data: Array<Record<string, unknown>> }>('/authors', {
-    filters: { slug: { $eq: 'redaction-wab-infos' } },
+    filters: {
+      $or: [
+        { slug: { $in: ['la-redaction', 'redaction-wabinfos'] } },
+        { name: { $eq: 'La Rédaction' } },
+      ],
+    },
     fields: ['name', 'slug'],
-    pagination: { pageSize: 1 },
+    pagination: { pageSize: 5 },
   });
-  if (existing.data[0]?.documentId) {
+  const preferred =
+    existing.data.find((row) => row.slug === 'la-redaction') ||
+    existing.data.find((row) => row.slug === 'redaction-wabinfos') ||
+    existing.data[0];
+  if (preferred?.documentId) {
     return {
-      documentId: existing.data[0].documentId as string,
-      name: (existing.data[0].name as string) || 'Rédaction Wab-infos',
+      documentId: preferred.documentId as string,
+      name: (preferred.name as string) || 'La Rédaction',
     };
   }
 
@@ -123,8 +132,8 @@ export async function resolveRedactionHouseAuthor(): Promise<{ documentId: strin
     method: 'POST',
     body: JSON.stringify({
       data: {
-        name: 'Rédaction Wab-infos',
-        slug: 'redaction-wab-infos',
+        name: 'La Rédaction',
+        slug: 'la-redaction',
         role: 'Rédaction',
         bio: 'Équipe éditoriale de Wab-infos.',
       },
@@ -132,7 +141,7 @@ export async function resolveRedactionHouseAuthor(): Promise<{ documentId: strin
   });
   return {
     documentId: created.data.documentId as string,
-    name: 'Rédaction Wab-infos',
+    name: 'La Rédaction',
   };
 }
 
