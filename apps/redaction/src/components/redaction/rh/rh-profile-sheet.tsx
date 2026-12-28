@@ -247,9 +247,13 @@ export function RhProfileSheet({
       role="dialog"
       aria-modal="true"
       aria-label={`Profil de ${details.fullName}`}
-      className={`fixed inset-0 z-[90] flex flex-col bg-background transition-all duration-300 ease-out ${entered ? 'opacity-100 scale-100' : 'opacity-0 scale-[0.96]'}`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !photoZoomed) onClose();
+      }}
+      className={`fixed inset-0 z-[90] flex flex-col bg-background transition-all duration-300 ease-out md:items-center md:justify-center md:bg-black/55 md:p-6 md:backdrop-blur-sm ${entered ? 'opacity-100 scale-100' : 'opacity-0 scale-[0.96]'}`}
     >
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-border bg-background/95 px-3 pb-2.5 pt-[max(0.6rem,env(safe-area-inset-top))] backdrop-blur">
+      <div className="flex h-full w-full flex-col bg-background md:h-auto md:max-h-[88dvh] md:w-full md:max-w-2xl md:overflow-hidden md:rounded-3xl md:border md:border-border md:shadow-2xl">
+        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-border bg-background/95 px-3 pb-2.5 pt-[max(0.6rem,env(safe-area-inset-top))] backdrop-blur md:pt-3">
         <button
           type="button"
           onClick={() => (editing ? setEditing(false) : onClose())}
@@ -669,6 +673,7 @@ export function RhProfileSheet({
             </div>
           )}
         </div>
+      </div>
       </div>
 
       {/* Visionneuse photo plein écran avec effet zoom */}
