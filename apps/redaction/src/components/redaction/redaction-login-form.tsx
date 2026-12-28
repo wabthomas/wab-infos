@@ -2,6 +2,7 @@
 
 import { fetchRedaction, redactionPublicPath } from '@/lib/redaction/public-path';
 import { resetInactivityLockOnLogin } from '@/components/redaction/app-inactivity-lock';
+import { useEditorKeyboardInset } from '@/lib/redaction/use-editor-keyboard-inset';
 import {
   checkForApkUpdate,
   getInstalledAppVersion,
@@ -215,6 +216,8 @@ export function RedactionLoginForm() {
   const [mounted, setMounted] = useState(false);
   const [inNativeApp, setInNativeApp] = useState(false);
   const [apkUpdateAvailable, setApkUpdateAvailable] = useState(false);
+  const { keyboardInset } = useEditorKeyboardInset(true);
+  const keyboardOpen = keyboardInset > 40;
   const googleEnabled = isGoogleAuthEnabled();
 
   useEffect(() => {
@@ -635,12 +638,33 @@ export function RedactionLoginForm() {
     }
   }
 
+  const handleFieldFocus = (event: React.FocusEvent<HTMLInputElement>) => {
+    const el = event.currentTarget;
+    window.setTimeout(() => {
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 120);
+  };
+
   const busy = loading || googleLoading || waLoading || forgotLoading || twoFactorLoading;
 
+  const headingTitle =
+    authMode === 'forgot'
+      ? 'Mot de passe oublié'
+      : twoFactorChallenge
+        ? 'Vérification 2FA'
+        : 'Bon retour !';
+  const headingSubtitle =
+    authMode === 'forgot'
+      ? 'Recevez un code à 6 chiffres par e-mail.'
+      : twoFactorChallenge
+        ? 'Entrez votre code de sécurité.'
+        : 'Connectez-vous dans votre Espace.';
+
   return (
-    <div className={`wab-page-fade-in relative flex h-[100dvh] flex-col overflow-hidden overscroll-none ${LOGIN_HERO}`}>
+    <div className="wab-page-fade-in relative flex h-[100dvh] flex-col overflow-hidden overscroll-none bg-card">
+      <div className={`pointer-events-none fixed inset-0 hidden sm:block ${LOGIN_HERO}`} aria-hidden />
       <div
-        className="pointer-events-none absolute inset-0 opacity-[0.10]"
+        className="pointer-events-none fixed inset-0 hidden opacity-[0.10] sm:block"
         style={{
           backgroundImage: LOGIN_PATTERN,
           maskImage: 'linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.85) 20%, black 100%)',
@@ -648,10 +672,10 @@ export function RedactionLoginForm() {
         }}
         aria-hidden
       />
-      <div className="pointer-events-none absolute -left-24 -top-24 h-[26rem] w-[26rem] rounded-full bg-white/10 blur-3xl" aria-hidden />
-      <div className="pointer-events-none absolute -bottom-32 -right-24 h-[30rem] w-[30rem] rounded-full bg-[#0b1220]/50 blur-3xl" aria-hidden />
+      <div className="pointer-events-none fixed -left-24 -top-24 hidden h-[26rem] w-[26rem] rounded-full bg-white/10 blur-3xl sm:block" aria-hidden />
+      <div className="pointer-events-none fixed -bottom-32 -right-24 hidden h-[30rem] w-[30rem] rounded-full bg-[#0b1220]/50 blur-3xl sm:block" aria-hidden />
 
-      <div className="absolute right-4 top-[max(0.75rem,var(--wab-safe-top,env(safe-area-inset-top)))] z-20">
+      <div className="absolute right-4 top-[max(0.75rem,var(--wab-safe-top,env(safe-area-inset-top)))] z-30">
         {mounted && inNativeApp && apkUpdateAvailable ? (
           <button
             type="button"
@@ -678,53 +702,114 @@ export function RedactionLoginForm() {
       </div>
 
       <main className="relative z-10 flex min-h-0 flex-1 flex-col sm:items-center sm:justify-center sm:px-6 sm:py-4">
-        <header className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 pb-3 pt-[max(1.25rem,var(--wab-safe-top,env(safe-area-inset-top)))] text-center sm:flex-none sm:pb-3 sm:pt-0">
-          <div className="relative flex h-14 w-14 items-center justify-center sm:h-12 sm:w-12">
-            <span aria-hidden="true" className="absolute inset-0 rounded-full bg-white shadow-lg shadow-black/25" />
-            <SiteLogo variant="color" className="relative h-9 w-auto max-w-none rounded-none sm:h-7" priority />
+        <div className={`relative shrink-0 overflow-hidden text-white sm:hidden ${LOGIN_HERO}`}>
+          <div
+            className="pointer-events-none absolute inset-0 opacity-[0.10]"
+            style={{
+              backgroundImage: LOGIN_PATTERN,
+              maskImage: 'linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.85) 22%, black 100%)',
+              WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.85) 22%, black 100%)',
+            }}
+            aria-hidden
+          />
+          <div className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-white/15 blur-2xl" aria-hidden />
+          <div className="pointer-events-none absolute right-0 top-5 h-16 w-28 rounded-l-full bg-white/15" aria-hidden />
+
+          <div
+            className={`relative z-10 px-6 transition-all duration-200 ${
+              keyboardOpen
+                ? 'pb-1 pt-[max(0.75rem,var(--wab-safe-top,env(safe-area-inset-top)))]'
+                : 'pb-2 pt-[max(1.75rem,calc(var(--wab-safe-top,env(safe-area-inset-top))+0.75rem))]'
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              <div
+                className={`relative flex shrink-0 items-center justify-center transition-all duration-200 ${
+                  keyboardOpen ? 'h-9 w-9' : 'h-11 w-11'
+                }`}
+              >
+                <span aria-hidden="true" className="absolute inset-0 rounded-full bg-white shadow-md shadow-black/20" />
+                <SiteLogo
+                  variant="color"
+                  className={`relative w-auto max-w-none rounded-none transition-all duration-200 ${
+                    keyboardOpen ? 'h-5.5' : 'h-7'
+                  }`}
+                  priority
+                />
+              </div>
+              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-white/85">
+                WAB Rédaction
+              </span>
+            </div>
+
+            <h1
+              className={`font-display font-bold tracking-tight text-white transition-all duration-200 ${
+                keyboardOpen ? 'mt-1.5 text-xl' : 'mt-3 text-[1.85rem] leading-tight'
+              }`}
+            >
+              {headingTitle}
+            </h1>
+            {!keyboardOpen && (
+              <p className="mt-1 text-xs text-white/85">
+                {headingSubtitle}
+              </p>
+            )}
           </div>
-          <p className="mt-2 text-sm font-bold tracking-wide text-white sm:mt-1.5">
+
+          <svg
+            viewBox="0 0 375 76"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            className={`relative z-10 -mb-px block w-full text-card transition-all duration-200 ${
+              keyboardOpen ? 'h-6' : 'h-14'
+            }`}
+          >
+            <path fill="currentColor" d="M0,26 C85,84 210,74 375,6 L375,76 L0,76 Z" />
+          </svg>
+        </div>
+
+        <header className="hidden flex-col items-center pb-3 text-center sm:flex">
+          <div className="relative flex h-12 w-12 items-center justify-center">
+            <span aria-hidden="true" className="absolute inset-0 rounded-full bg-white shadow-lg shadow-black/25" />
+            <SiteLogo variant="color" className="relative h-7 w-auto max-w-none rounded-none" priority />
+          </div>
+          <p className="mt-1.5 text-sm font-bold tracking-wide text-white">
             WAB Rédaction
           </p>
         </header>
 
-        <div aria-hidden="true" className="mx-5 -mb-3 h-4 shrink-0 rounded-t-[1.75rem] bg-white/25 sm:hidden" />
-
-        <div className="mt-auto flex flex-none flex-col rounded-t-[2rem] bg-card px-5 pb-[max(1rem,var(--wab-safe-bottom,env(safe-area-inset-bottom)))] pt-5 shadow-[0_-16px_50px_rgba(3,7,18,0.28)] sm:mx-auto sm:mt-0 sm:w-full sm:max-w-[24rem] sm:rounded-3xl sm:border sm:border-white/15 sm:px-6 sm:py-5 sm:shadow-[0_36px_80px_-40px_rgba(3,7,18,0.9)]">
-          <div className="mb-4 text-center">
-            <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-xl">
-              {authMode === 'forgot'
-                ? 'Mot de passe oublié'
-                : twoFactorChallenge
-                  ? 'Vérification 2FA'
-                  : 'Bon retour !'}
-            </h1>
+        <div
+          style={keyboardOpen ? { paddingBottom: `${keyboardInset + 12}px` } : undefined}
+          className={`flex min-h-0 flex-1 flex-col bg-card px-6 pb-[max(1rem,var(--wab-safe-bottom,env(safe-area-inset-bottom)))] pt-2 transition-[padding] duration-200 sm:mx-auto sm:w-full sm:max-w-[24rem] sm:flex-none sm:overflow-visible sm:rounded-3xl sm:border sm:border-white/15 sm:px-6 sm:py-5 sm:shadow-[0_36px_80px_-40px_rgba(3,7,18,0.9)] ${
+            keyboardOpen ? 'overflow-y-auto overscroll-contain' : 'overflow-hidden'
+          }`}
+        >
+          <div className="mb-4 hidden text-center sm:block">
+            <p className="font-display text-xl font-bold tracking-tight text-foreground">
+              {headingTitle}
+            </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              {authMode === 'forgot'
-                ? 'Recevez un code à 6 chiffres par e-mail.'
-                : twoFactorChallenge
-                  ? 'Entrez votre code de sécurité.'
-                  : 'Connectez-vous dans votre Espace.'}
+              {headingSubtitle}
             </p>
           </div>
 
           {error && (
-            <div role="alert" className="mb-3.5 flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs text-red-700 dark:text-red-400">
+            <div role="alert" className="mb-4 flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-700 dark:text-red-400 sm:mb-3.5 sm:py-2">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <span>{error}</span>
             </div>
           )}
 
           {waNotice && !error && (
-            <div role="status" className="mb-3.5 flex items-start gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-800 dark:text-emerald-300">
+            <div role="status" className="mb-4 flex items-start gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-300 sm:mb-3.5 sm:py-2">
               <Check className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <span>{waNotice}</span>
             </div>
           )}
 
           {twoFactorChallenge ? (
-            <form onSubmit={handleTwoFactorSubmit} className="space-y-4 sm:space-y-3">
-              <div className="flex items-start gap-2.5 rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs">
+            <form onSubmit={handleTwoFactorSubmit} className="space-y-5 sm:space-y-3">
+              <div className="flex items-start gap-2.5 rounded-xl border border-primary/20 bg-primary/5 p-3.5 text-xs sm:p-3">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
                 <div>
                   <p className="font-semibold text-foreground">Vérification en deux étapes (2FA)</p>
@@ -749,8 +834,9 @@ export function RedactionLoginForm() {
                   required
                   autoFocus
                   value={twoFactorCode}
+                  onFocus={handleFieldFocus}
                   onChange={(e) => setTwoFactorCode(e.target.value.toUpperCase().slice(0, 12))}
-                  className="h-12 w-full rounded-xl bg-transparent px-3.5 text-center text-base font-bold tracking-[0.25em] text-foreground outline-none placeholder:font-normal placeholder:tracking-normal placeholder:text-muted-foreground/60 sm:h-10"
+                  className="h-[3.25rem] w-full rounded-xl bg-transparent px-4 text-center text-base font-bold tracking-[0.25em] text-foreground outline-none placeholder:font-normal placeholder:tracking-normal placeholder:text-muted-foreground/60 sm:h-10 sm:px-3.5"
                   placeholder="123456 ou XXXX-XXXX"
                 />
               </div>
@@ -758,7 +844,7 @@ export function RedactionLoginForm() {
               <button
                 type="submit"
                 disabled={busy || twoFactorCode.trim().length < 6}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-full wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:brightness-105 disabled:opacity-70 sm:h-10"
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-full wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:brightness-105 disabled:opacity-70 sm:h-10"
               >
                 {twoFactorLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ShieldCheck className="h-4 w-4" aria-hidden />}
                 {twoFactorLoading ? 'Validation…' : 'Confirmer et accéder'}
@@ -772,7 +858,7 @@ export function RedactionLoginForm() {
                   setTwoFactorCode('');
                   setError('');
                 }}
-                className="flex h-8 w-full items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                className="flex h-9 w-full items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground sm:h-8"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
                 Retour à la connexion
@@ -780,7 +866,7 @@ export function RedactionLoginForm() {
             </form>
           ) : authMode === 'forgot' ? (
             forgotStep === 'email' ? (
-              <form onSubmit={handleForgotRequest} className="space-y-4 sm:space-y-3">
+              <form onSubmit={handleForgotRequest} className="space-y-5 sm:space-y-3">
                 <div className="group relative rounded-xl border border-border bg-card transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
                   <label
                     htmlFor="forgot-email"
@@ -794,8 +880,9 @@ export function RedactionLoginForm() {
                     autoComplete="email"
                     required
                     value={forgotEmail}
+                    onFocus={handleFieldFocus}
                     onChange={(e) => setForgotEmail(e.target.value)}
-                    className="h-12 w-full rounded-xl bg-transparent px-3.5 text-sm font-medium text-foreground outline-none placeholder:text-muted-foreground/55 sm:h-10"
+                    className="h-[3.25rem] w-full rounded-xl bg-transparent px-4 text-[15px] font-medium text-foreground outline-none placeholder:text-muted-foreground/55 sm:h-10 sm:px-3.5 sm:text-sm"
                     placeholder="prenom@wab-infos.com"
                   />
                 </div>
@@ -803,7 +890,7 @@ export function RedactionLoginForm() {
                 <button
                   type="submit"
                   disabled={busy || !forgotEmail.trim()}
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-full wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:brightness-105 disabled:opacity-70 sm:h-10"
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-full wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:brightness-105 disabled:opacity-70 sm:h-10"
                 >
                   {forgotLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <KeyRound className="h-4 w-4" aria-hidden />}
                   {forgotLoading ? 'Envoi…' : 'Envoyer le code de réinitialisation'}
@@ -817,7 +904,7 @@ export function RedactionLoginForm() {
                     setError('');
                     setWaNotice('');
                   }}
-                  className="flex h-8 w-full items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                  className="flex h-9 w-full items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground sm:h-8"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
                   Retour à la connexion
@@ -840,8 +927,9 @@ export function RedactionLoginForm() {
                     maxLength={6}
                     required
                     value={forgotCode}
+                    onFocus={handleFieldFocus}
                     onChange={(e) => setForgotCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    className="h-12 w-full rounded-xl bg-transparent px-3.5 text-center text-lg font-bold tracking-[0.35em] text-foreground outline-none sm:h-10"
+                    className="h-[3.25rem] w-full rounded-xl bg-transparent px-4 text-center text-lg font-bold tracking-[0.35em] text-foreground outline-none sm:h-10 sm:px-3.5"
                     placeholder="000000"
                   />
                 </div>
@@ -860,8 +948,9 @@ export function RedactionLoginForm() {
                     minLength={8}
                     required
                     value={forgotNewPassword}
+                    onFocus={handleFieldFocus}
                     onChange={(e) => setForgotNewPassword(e.target.value)}
-                    className="h-12 w-full rounded-xl bg-transparent px-3.5 text-sm font-medium text-foreground outline-none placeholder:text-muted-foreground/55 sm:h-10"
+                    className="h-[3.25rem] w-full rounded-xl bg-transparent px-4 text-[15px] font-medium text-foreground outline-none placeholder:text-muted-foreground/55 sm:h-10 sm:px-3.5 sm:text-sm"
                     placeholder="8 caractères minimum"
                   />
                 </div>
@@ -880,15 +969,16 @@ export function RedactionLoginForm() {
                     minLength={8}
                     required
                     value={forgotConfirmPassword}
+                    onFocus={handleFieldFocus}
                     onChange={(e) => setForgotConfirmPassword(e.target.value)}
-                    className="h-12 w-full rounded-xl bg-transparent px-3.5 text-sm font-medium text-foreground outline-none sm:h-10"
+                    className="h-[3.25rem] w-full rounded-xl bg-transparent px-4 text-[15px] font-medium text-foreground outline-none sm:h-10 sm:px-3.5 sm:text-sm"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={busy || forgotCode.length !== 6 || forgotNewPassword.length < 8}
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-full wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:brightness-105 disabled:opacity-70 sm:h-10"
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-full wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:brightness-105 disabled:opacity-70 sm:h-10"
                 >
                   {forgotLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Check className="h-4 w-4" aria-hidden />}
                   {forgotLoading ? 'Enregistrement…' : 'Réinitialiser le mot de passe'}
@@ -903,7 +993,7 @@ export function RedactionLoginForm() {
                     setError('');
                     setWaNotice('');
                   }}
-                  className="flex h-8 w-full items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                  className="flex h-9 w-full items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground sm:h-8"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
                   Retour à la connexion
@@ -913,7 +1003,7 @@ export function RedactionLoginForm() {
           ) : (
             <>
               {authMode === 'email' ? (
-                <form onSubmit={handleSubmit} className="space-y-3.5 sm:space-y-3">
+                <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-3">
                   <div className="group relative rounded-xl border border-border bg-card transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
                     <label
                       htmlFor="identifier"
@@ -927,8 +1017,9 @@ export function RedactionLoginForm() {
                       autoComplete="email"
                       required
                       value={identifier}
+                      onFocus={handleFieldFocus}
                       onChange={(e) => setIdentifier(e.target.value)}
-                      className="h-11 w-full rounded-xl bg-transparent px-3.5 text-sm font-medium text-foreground outline-none placeholder:text-muted-foreground/55 sm:h-10"
+                      className="h-[3.25rem] w-full rounded-xl bg-transparent px-4 text-[15px] font-medium text-foreground outline-none placeholder:text-muted-foreground/55 sm:h-10 sm:px-3.5 sm:text-sm"
                       placeholder="prenom@wab-infos.com"
                     />
                   </div>
@@ -946,27 +1037,28 @@ export function RedactionLoginForm() {
                       autoComplete="current-password"
                       required
                       value={password}
+                      onFocus={handleFieldFocus}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="h-11 w-full rounded-xl bg-transparent pl-3.5 pr-11 text-sm font-medium text-foreground outline-none placeholder:text-muted-foreground/55 sm:h-10"
+                      className="h-[3.25rem] w-full rounded-xl bg-transparent pl-4 pr-12 text-[15px] font-medium text-foreground outline-none placeholder:text-muted-foreground/55 sm:h-10 sm:pl-3.5 sm:pr-11 sm:text-sm"
                       placeholder="••••••••"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
                       aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-                      className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                      className="absolute right-1.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-9 sm:w-9"
                     >
                       {showPassword ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
                     </button>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 px-0.5 text-xs">
+                  <div className="flex items-center justify-between gap-2 px-0.5 text-[13px] sm:text-xs">
                     <label className="flex cursor-pointer items-center gap-2 text-muted-foreground">
                       <input
                         type="checkbox"
                         checked={remember}
                         onChange={(e) => setRemember(e.target.checked)}
-                        className="h-3.5 w-3.5 rounded border-border accent-primary"
+                        className="h-4 w-4 rounded border-border accent-primary sm:h-3.5 sm:w-3.5"
                       />
                       Rester connecté
                     </label>
@@ -988,14 +1080,14 @@ export function RedactionLoginForm() {
                   <button
                     type="submit"
                     disabled={busy}
-                    className="flex h-10 w-full items-center justify-center gap-2 rounded-full wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70"
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-full wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70 sm:h-10"
                   >
                     {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <LogIn className="h-4 w-4" aria-hidden />}
                     {loading ? 'Connexion…' : 'Se connecter'}
                   </button>
                 </form>
               ) : waStep === 'phone' ? (
-                <form onSubmit={requestWhatsAppCode} className="space-y-4 sm:space-y-3">
+                <form onSubmit={requestWhatsAppCode} className="space-y-5 sm:space-y-3">
                   <div className="flex items-center justify-between gap-2 px-0.5">
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                       <FlaticonWhatsAppIcon className="text-sm" />
@@ -1029,19 +1121,20 @@ export function RedactionLoginForm() {
                       autoComplete="tel"
                       required
                       value={waPhone}
+                      onFocus={handleFieldFocus}
                       onChange={(e) => setWaPhone(e.target.value)}
-                      className="h-12 w-full rounded-xl bg-transparent px-3.5 text-sm font-medium text-foreground outline-none placeholder:text-muted-foreground/55 sm:h-10"
+                      className="h-[3.25rem] w-full rounded-xl bg-transparent px-4 text-[15px] font-medium text-foreground outline-none placeholder:text-muted-foreground/55 sm:h-10 sm:px-3.5 sm:text-sm"
                       placeholder="+243991234567"
                     />
                   </div>
-                  <p className="px-0.5 text-[11px] leading-snug text-muted-foreground">
+                  <p className="px-0.5 text-xs leading-snug text-muted-foreground sm:text-[11px]">
                     Un code à 6 chiffres sera envoyé sur votre numéro WhatsApp enregistré dans Mon RH.
                   </p>
 
                   <button
                     type="submit"
                     disabled={busy || !waPhone.trim()}
-                    className="flex h-11 w-full items-center justify-center gap-2 rounded-full wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70 sm:h-10"
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-full wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70 sm:h-10"
                   >
                     {waLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <FlaticonWhatsAppIcon className="text-base" />}
                     {waLoading ? 'Envoi du code…' : 'Recevoir le code sur WhatsApp'}
@@ -1049,7 +1142,7 @@ export function RedactionLoginForm() {
                 </form>
               ) : (
                 <form onSubmit={verifyWhatsAppCode} className="space-y-4 sm:space-y-3">
-                  <div className="rounded-xl border border-border bg-muted/40 px-3.5 py-2 text-xs text-muted-foreground">
+                  <div className="rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground sm:py-2">
                     Destination : <span className="font-semibold text-foreground">{waMaskedPhone || waPhone}</span>
                   </div>
 
@@ -1068,18 +1161,19 @@ export function RedactionLoginForm() {
                       maxLength={6}
                       required
                       value={waCode}
+                      onFocus={handleFieldFocus}
                       onChange={(e) => setWaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      className="h-12 w-full rounded-xl bg-transparent px-3.5 text-center text-lg font-bold tracking-[0.35em] text-foreground outline-none placeholder:font-normal placeholder:tracking-normal placeholder:text-muted-foreground/60 sm:h-10"
+                      className="h-[3.25rem] w-full rounded-xl bg-transparent px-4 text-center text-lg font-bold tracking-[0.35em] text-foreground outline-none placeholder:font-normal placeholder:tracking-normal placeholder:text-muted-foreground/60 sm:h-10 sm:px-3.5"
                       placeholder="000000"
                     />
                   </div>
 
-                  <label className="flex cursor-pointer items-center gap-2 px-0.5 text-xs text-muted-foreground">
+                  <label className="flex cursor-pointer items-center gap-2 px-0.5 text-[13px] text-muted-foreground sm:text-xs">
                     <input
                       type="checkbox"
                       checked={remember}
                       onChange={(e) => setRemember(e.target.checked)}
-                      className="h-3.5 w-3.5 rounded border-border accent-primary"
+                      className="h-4 w-4 rounded border-border accent-primary sm:h-3.5 sm:w-3.5"
                     />
                     Rester connecté
                   </label>
@@ -1087,7 +1181,7 @@ export function RedactionLoginForm() {
                   <button
                     type="submit"
                     disabled={busy || waCode.length !== 6}
-                    className="flex h-11 w-full items-center justify-center gap-2 rounded-full wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70 sm:h-10"
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-full wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70 sm:h-10"
                   >
                     {waLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <LogIn className="h-4 w-4" aria-hidden />}
                     {waLoading ? 'Vérification…' : 'Valider et se connecter'}
@@ -1119,20 +1213,20 @@ export function RedactionLoginForm() {
                 </form>
               )}
 
-              <div className="my-3.5 flex items-center gap-3 text-xs font-medium text-muted-foreground">
+              <div className="my-6 flex items-center gap-3 text-xs font-medium text-muted-foreground sm:my-3.5">
                 <span className="h-px flex-1 bg-border" />
                 Ou se connecter avec
                 <span className="h-px flex-1 bg-border" />
               </div>
 
-              <div className={googleEnabled ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-1'}>
+              <div className={googleEnabled ? 'grid grid-cols-2 gap-3.5 sm:gap-3' : 'grid grid-cols-1'}>
                 {googleEnabled ? (
                   <button
                     type="button"
                     aria-label="Continuer avec Google"
                     onClick={handleGoogleLogin}
                     disabled={busy}
-                    className="flex h-10 items-center justify-center gap-2 rounded-full border border-border bg-background px-3 text-sm font-semibold text-foreground transition-colors hover:border-primary/35 hover:bg-muted disabled:opacity-70"
+                    className="flex h-12 items-center justify-center gap-2 rounded-full border border-border bg-background px-3 text-sm font-semibold text-foreground transition-colors hover:border-primary/35 hover:bg-muted disabled:opacity-70 sm:h-10"
                   >
                     {googleLoading ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden /> : <GoogleGlyph className="h-4 w-4 shrink-0" />}
                     <span>Google</span>
@@ -1149,7 +1243,7 @@ export function RedactionLoginForm() {
                     setWaNotice('');
                     setAuthMode((mode) => (mode === 'whatsapp' ? 'email' : 'whatsapp'));
                   }}
-                  className={`flex h-10 items-center justify-center gap-2 rounded-full border px-3 text-sm font-semibold transition-colors disabled:opacity-70 ${
+                  className={`flex h-12 items-center justify-center gap-2 rounded-full border px-3 text-sm font-semibold transition-colors disabled:opacity-70 sm:h-10 ${
                     authMode === 'whatsapp'
                       ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                       : 'border-border bg-background text-emerald-600 hover:border-emerald-500/40 hover:bg-emerald-500/10 dark:text-emerald-400'
@@ -1166,7 +1260,7 @@ export function RedactionLoginForm() {
             </>
           )}
 
-          <footer className="mt-4 text-center text-[11px] font-medium text-muted-foreground">
+          <footer className={`mt-auto pt-4 text-center text-[11px] font-medium text-muted-foreground sm:mt-4 sm:pt-0 ${keyboardOpen ? 'hidden sm:block' : ''}`}>
             <p>WAB Rédaction{appVersion ? ` · v${appVersion}` : ''}</p>
           </footer>
         </div>

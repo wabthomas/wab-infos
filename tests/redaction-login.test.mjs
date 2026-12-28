@@ -4,15 +4,18 @@ import { readFile } from 'node:fs/promises';
 
 const src = (path) => readFile(new URL(`../apps/redaction/src/${path}`, import.meta.url), 'utf8');
 
-test('connexion rédaction : plein écran edge-to-edge, statique mobile/desktop, style Dolphy et MAJ APK', async () => {
+test('connexion rédaction : en-tête Dolphy courbe mobile, formulaire agrandi, remontée clavier et MAJ APK', async () => {
   const form = await src('components/redaction/redaction-login-form.tsx');
   const banner = await src('components/pwa/pwa-install-banner.tsx');
 
-  assert.match(form, /relative flex h-\[100dvh\] flex-col overflow-hidden overscroll-none \$\{LOGIN_HERO\}/, 'page statique non scrollable mobile et desktop');
+  assert.match(form, /relative flex h-\[100dvh\] flex-col overflow-hidden overscroll-none bg-card/, 'page statique non scrollable mobile et desktop');
   assert.match(form, /html\.style\.overflow = 'hidden'/, 'verrouille le défilement global sur /login');
   assert.match(form, /LOGIN_HERO = 'wab-hero-gradient bg-gradient-to-br from-\[#c41e3a\] via-\[#7f1d3a\] to-\[#1d3557\]'/, 'thème actif + fallback rouge → bordeaux → bleu nuit');
-  assert.match(form, /wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary\/25/, 'bouton principal suit le thème actif');
-  assert.match(form, /mt-auto flex flex-none flex-col rounded-t-\[2rem\] bg-card/, 'feuille mobile calée en bas sans vide');
+  assert.match(form, /viewBox="0 0 375 76"[\s\S]*M0,26 C85,84 210,74 375,6 L375,76 L0,76 Z/, 'vague courbe SVG style Dolphy sous le logo mobile');
+  assert.match(form, /useEditorKeyboardInset\(true\)/, 'écoute la hauteur clavier dans l’APK');
+  assert.match(form, /keyboardOpen \? \{ paddingBottom: `\$\{keyboardInset \+ 12\}px` \} : undefined/, 'remonte le formulaire au-dessus du clavier APK');
+  assert.match(form, /h-\[3\.25rem\]/, 'champs agrandis sur mobile');
+  assert.match(form, /h-12 w-full items-center justify-center gap-2 rounded-full wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary\/25/, 'bouton pilule agrandi sur mobile');
   assert.match(form, /sm:max-w-\[24rem\]/, 'carte compacte centrée sur desktop');
   assert.match(form, /-top-2 left-3 bg-card px-1\.5 text-\[10px\] font-semibold uppercase/, 'champs style Dolphy avec label posé sur la bordure');
   assert.match(form, /setEdgeToEdge\?\.\(true\)/, 'active le mode plein écran natif APK sous la barre de notifications');
