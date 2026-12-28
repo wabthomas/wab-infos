@@ -1,8 +1,18 @@
 'use client';
 
-import { fetchRedaction } from '@/lib/redaction/public-path';
+import { fetchRedaction, redactionPublicPath } from '@/lib/redaction/public-path';
 import { resetInactivityLockOnLogin } from '@/components/redaction/app-inactivity-lock';
-import { getInstalledAppVersion } from '@wab-infos/shared/capacitor-app-update';
+import {
+  checkForApkUpdate,
+  getInstalledAppVersion,
+} from '@wab-infos/shared/capacitor-app-update';
+import {
+  getAndroidWebViewBridge,
+  isNativeCapacitorApp,
+  isNativeCapacitorFromUserAgent,
+  isNativeRedactionAppFromUserAgent,
+} from '@wab-infos/shared';
+import { isStandalonePwa } from '@/lib/pwa/detect';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -16,6 +26,7 @@ import {
   Loader2,
   LogIn,
   Mail,
+  RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
 import { SiteLogo } from '@/components/brand/site-logo';
@@ -58,9 +69,11 @@ type GoogleIdentityWindow = Window & {
 
 const GOOGLE_IDENTITY_SCRIPT = 'https://accounts.google.com/gsi/client';
 
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://wab-infos.com').replace(/\/$/, '');
+
 const REDACTION_APK_DOWNLOAD_URL =
   process.env.NEXT_PUBLIC_REDACTION_ANDROID_APK_URL ||
-  `${(process.env.NEXT_PUBLIC_SITE_URL || 'https://wab-infos.com').replace(/\/$/, '')}/downloads/wab-redaction.apk?latest=1`;
+  `${SITE_URL}/downloads/wab-redaction.apk?latest=1`;
 
 const LOGIN_HERO = 'wab-hero-gradient bg-gradient-to-br from-[#c41e3a] via-[#7f1d3a] to-[#1d3557]';
 const LOGIN_PATTERN =
@@ -199,6 +212,9 @@ export function RedactionLoginForm() {
   const [twoFactorCode, setTwoFactorCode] = useState('');
   const [twoFactorLoading, setTwoFactorLoading] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
+  const [mounted, setMounted] = useState(false);
+  const [inNativeApp, setInNativeApp] = useState(false);
+  const [apkUpdateAvailable, setApkUpdateAvailable] = useState(false);
   const googleEnabled = isGoogleAuthEnabled();
 
   useEffect(() => {
@@ -257,6 +273,67 @@ export function RedactionLoginForm() {
     if (!googleEnabled) return;
     void prefetchGoogleLogin().catch(() => undefined);
   }, [googleEnabled]);
+
+  useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevBodyOverflow = body.style.overflow;
+    const prevHtmlOverscroll = html.style.overscrollBehavior;
+    const prevBodyOverscroll = body.style.overscrollBehavior;
+    html.style.overflow = 'hidden';
+    body.style.overflow = 'hidden';
+    html.style.overscrollBehavior = 'none';
+    body.style.overscrollBehavior = 'none';
+    return () => {
+      html.style.overflow = prevHtmlOverflow;
+      body.style.overflow = prevBodyOverflow;
+      html.style.overscrollBehavior = prevHtmlOverscroll;
+      body.style.overscrollBehavior = prevBodyOverscroll;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const hasBridge = Boolean(getAndroidWebViewBridge()?.getAppVersionJson);
+    const native =
+      isNativeRedactionAppFromUserAgent() ||
+      isNativeCapacitorFromUserAgent() ||
+      hasBridge;
+    const standalone = isStandalonePwa();
+    setInNativeApp(native || standalone);
+    setMounted(true);
+
+    const checkUpdate = async (confirmedNative: boolean) => {
+      if (!confirmedNative) return;
+      try {
+        const manifestUrl = `${window.location.origin}${redactionPublicPath('/api/redaction/apk-version')}`;
+        const result = await checkForApkUpdate({
+          siteUrl: SITE_URL,
+          versionManifestUrl: manifestUrl,
+        });
+        if (active && result.updateAvailable && result.apkDownloadUrl) {
+          setApkUpdateAvailable(true);
+        }
+      } catch {
+        return;
+      }
+    };
+
+    if (native) {
+      void checkUpdate(true);
+    } else {
+      void isNativeCapacitorApp().then((isCap) => {
+        if (!active || !isCap) return;
+        setInNativeApp(true);
+        void checkUpdate(true);
+      });
+    }
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const bridge = (window as GoogleIdentityWindow).AndroidBridge;
@@ -561,7 +638,7 @@ export function RedactionLoginForm() {
   const busy = loading || googleLoading || waLoading || forgotLoading || twoFactorLoading;
 
   return (
-    <div className={`wab-page-fade-in relative flex min-h-[100dvh] flex-col overflow-x-hidden sm:h-[100dvh] sm:overflow-hidden ${LOGIN_HERO}`}>
+    <div className={`wab-page-fade-in relative flex h-[100dvh] flex-col overflow-hidden overscroll-none ${LOGIN_HERO}`}>
       <div
         className="pointer-events-none absolute inset-0 opacity-[0.10]"
         style={{
@@ -575,35 +652,46 @@ export function RedactionLoginForm() {
       <div className="pointer-events-none absolute -bottom-32 -right-24 h-[30rem] w-[30rem] rounded-full bg-[#0b1220]/50 blur-3xl" aria-hidden />
 
       <div className="absolute right-4 top-[max(0.75rem,var(--wab-safe-top,env(safe-area-inset-top)))] z-20">
-        <a
-          href={REDACTION_APK_DOWNLOAD_URL}
-          download
-          aria-label="Télécharger l'application Android (APK)"
-          title="Télécharger l'application Android (APK)"
-          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/25 bg-white/15 text-white backdrop-blur-md transition hover:bg-white/25 active:scale-95 sm:hidden"
-        >
-          <Download className="h-5 w-5" aria-hidden />
-        </a>
+        {mounted && inNativeApp && apkUpdateAvailable ? (
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('wab-open-apk-update'))}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/30 bg-white/15 px-3 text-xs font-semibold text-white shadow-sm backdrop-blur-md transition hover:bg-white/25 active:scale-95 sm:hidden"
+          >
+            <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            <span>Mise à jour disponible</span>
+          </button>
+        ) : mounted && !inNativeApp ? (
+          <a
+            href={REDACTION_APK_DOWNLOAD_URL}
+            download
+            aria-label="Télécharger l'application Android (APK)"
+            title="Télécharger l'application Android (APK)"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/25 bg-white/15 text-white backdrop-blur-md transition hover:bg-white/25 active:scale-95 sm:hidden"
+          >
+            <Download className="h-5 w-5" aria-hidden />
+          </a>
+        ) : null}
         <div className="hidden sm:block">
           <ThemeToggle tone="inverse" />
         </div>
       </div>
 
-      <main className="relative z-10 flex flex-1 flex-col sm:items-center sm:justify-center sm:px-6 sm:py-4">
-        <header className="flex flex-1 flex-col items-center justify-center px-4 pb-5 pt-[max(2.5rem,calc(var(--wab-safe-top,env(safe-area-inset-top))+1rem))] text-center sm:flex-none sm:pb-3 sm:pt-0">
-          <div className="relative flex h-16 w-16 items-center justify-center sm:h-12 sm:w-12">
+      <main className="relative z-10 flex min-h-0 flex-1 flex-col sm:items-center sm:justify-center sm:px-6 sm:py-4">
+        <header className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 pb-3 pt-[max(1.25rem,var(--wab-safe-top,env(safe-area-inset-top)))] text-center sm:flex-none sm:pb-3 sm:pt-0">
+          <div className="relative flex h-14 w-14 items-center justify-center sm:h-12 sm:w-12">
             <span aria-hidden="true" className="absolute inset-0 rounded-full bg-white shadow-lg shadow-black/25" />
-            <SiteLogo variant="color" className="relative h-10 w-auto max-w-none rounded-none sm:h-7" priority />
+            <SiteLogo variant="color" className="relative h-9 w-auto max-w-none rounded-none sm:h-7" priority />
           </div>
-          <p className="mt-2.5 text-sm font-bold tracking-wide text-white sm:mt-1.5 sm:text-sm">
+          <p className="mt-2 text-sm font-bold tracking-wide text-white sm:mt-1.5">
             WAB Rédaction
           </p>
         </header>
 
         <div aria-hidden="true" className="mx-5 -mb-3 h-4 shrink-0 rounded-t-[1.75rem] bg-white/25 sm:hidden" />
 
-        <div className="mt-auto flex flex-none flex-col rounded-t-[2rem] bg-card px-5 pb-[max(1.25rem,var(--wab-safe-bottom,env(safe-area-inset-bottom)))] pt-6 shadow-[0_-16px_50px_rgba(3,7,18,0.28)] sm:mx-auto sm:mt-0 sm:w-full sm:max-w-[24rem] sm:rounded-3xl sm:border sm:border-white/15 sm:px-6 sm:py-5 sm:shadow-[0_36px_80px_-40px_rgba(3,7,18,0.9)]">
-          <div className="mb-5 text-center sm:mb-4">
+        <div className="mt-auto flex flex-none flex-col rounded-t-[2rem] bg-card px-5 pb-[max(1rem,var(--wab-safe-bottom,env(safe-area-inset-bottom)))] pt-5 shadow-[0_-16px_50px_rgba(3,7,18,0.28)] sm:mx-auto sm:mt-0 sm:w-full sm:max-w-[24rem] sm:rounded-3xl sm:border sm:border-white/15 sm:px-6 sm:py-5 sm:shadow-[0_36px_80px_-40px_rgba(3,7,18,0.9)]">
+          <div className="mb-4 text-center">
             <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-xl">
               {authMode === 'forgot'
                 ? 'Mot de passe oublié'
@@ -825,7 +913,7 @@ export function RedactionLoginForm() {
           ) : (
             <>
               {authMode === 'email' ? (
-                <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-3">
+                <form onSubmit={handleSubmit} className="space-y-3.5 sm:space-y-3">
                   <div className="group relative rounded-xl border border-border bg-card transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
                     <label
                       htmlFor="identifier"
@@ -840,7 +928,7 @@ export function RedactionLoginForm() {
                       required
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
-                      className="h-12 w-full rounded-xl bg-transparent px-3.5 text-sm font-medium text-foreground outline-none placeholder:text-muted-foreground/55 sm:h-10"
+                      className="h-11 w-full rounded-xl bg-transparent px-3.5 text-sm font-medium text-foreground outline-none placeholder:text-muted-foreground/55 sm:h-10"
                       placeholder="prenom@wab-infos.com"
                     />
                   </div>
@@ -859,7 +947,7 @@ export function RedactionLoginForm() {
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="h-12 w-full rounded-xl bg-transparent pl-3.5 pr-11 text-sm font-medium text-foreground outline-none placeholder:text-muted-foreground/55 sm:h-10"
+                      className="h-11 w-full rounded-xl bg-transparent pl-3.5 pr-11 text-sm font-medium text-foreground outline-none placeholder:text-muted-foreground/55 sm:h-10"
                       placeholder="••••••••"
                     />
                     <button
@@ -900,7 +988,7 @@ export function RedactionLoginForm() {
                   <button
                     type="submit"
                     disabled={busy}
-                    className="flex h-11 w-full items-center justify-center gap-2 rounded-full wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70 sm:h-10"
+                    className="flex h-10 w-full items-center justify-center gap-2 rounded-full wab-hero-gradient text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-70"
                   >
                     {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <LogIn className="h-4 w-4" aria-hidden />}
                     {loading ? 'Connexion…' : 'Se connecter'}
@@ -1031,7 +1119,7 @@ export function RedactionLoginForm() {
                 </form>
               )}
 
-              <div className="my-4 flex items-center gap-3 text-xs font-medium text-muted-foreground sm:my-3.5">
+              <div className="my-3.5 flex items-center gap-3 text-xs font-medium text-muted-foreground">
                 <span className="h-px flex-1 bg-border" />
                 Ou se connecter avec
                 <span className="h-px flex-1 bg-border" />
@@ -1044,7 +1132,7 @@ export function RedactionLoginForm() {
                     aria-label="Continuer avec Google"
                     onClick={handleGoogleLogin}
                     disabled={busy}
-                    className="flex h-11 items-center justify-center gap-2 rounded-full border border-border bg-background px-3 text-sm font-semibold text-foreground transition-colors hover:border-primary/35 hover:bg-muted disabled:opacity-70 sm:h-10"
+                    className="flex h-10 items-center justify-center gap-2 rounded-full border border-border bg-background px-3 text-sm font-semibold text-foreground transition-colors hover:border-primary/35 hover:bg-muted disabled:opacity-70"
                   >
                     {googleLoading ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden /> : <GoogleGlyph className="h-4 w-4 shrink-0" />}
                     <span>Google</span>
@@ -1061,7 +1149,7 @@ export function RedactionLoginForm() {
                     setWaNotice('');
                     setAuthMode((mode) => (mode === 'whatsapp' ? 'email' : 'whatsapp'));
                   }}
-                  className={`flex h-11 items-center justify-center gap-2 rounded-full border px-3 text-sm font-semibold transition-colors disabled:opacity-70 sm:h-10 ${
+                  className={`flex h-10 items-center justify-center gap-2 rounded-full border px-3 text-sm font-semibold transition-colors disabled:opacity-70 ${
                     authMode === 'whatsapp'
                       ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                       : 'border-border bg-background text-emerald-600 hover:border-emerald-500/40 hover:bg-emerald-500/10 dark:text-emerald-400'
@@ -1078,7 +1166,7 @@ export function RedactionLoginForm() {
             </>
           )}
 
-          <footer className="mt-5 text-center text-[11px] font-medium text-muted-foreground sm:mt-4">
+          <footer className="mt-4 text-center text-[11px] font-medium text-muted-foreground">
             <p>WAB Rédaction{appVersion ? ` · v${appVersion}` : ''}</p>
           </footer>
         </div>
