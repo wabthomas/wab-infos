@@ -120,6 +120,8 @@ public class MainActivity extends AppCompatActivity {
     private volatile boolean webCanScrollUp = false;
     private volatile boolean webPullRefreshBlocked = false;
     private volatile boolean routeAllowsPullRefresh = true;
+    private volatile boolean fullBleedMode = false;
+    private String lastStatusColor = null;
 
     // Gestion de l'upload de fichiers depuis le WebView (<input type="file">)
     private ValueCallback<Uri[]> filePathCallback;
@@ -794,6 +796,7 @@ public class MainActivity extends AppCompatActivity {
                 super.onPageStarted(view, url, favicon);
                 rememberLastPage(url);
                 updatePullRefreshForUrl(url);
+                updateEdgeToEdgeForUrl(url);
                 if (isRedactionProduct()) {
                     rhScreenshotGeneration++;
                     rhScreenshotPolicyKnown = false;
@@ -808,6 +811,7 @@ public class MainActivity extends AppCompatActivity {
                 // Les navigations internes (SPA) ne déclenchent pas onPageStarted : on garde l'URL ici.
                 rememberLastPage(url);
                 updatePullRefreshForUrl(url);
+                updateEdgeToEdgeForUrl(url);
                 if (isRedactionProduct()) {
                     rhScreenshotGeneration++;
                     rhScreenshotPolicyKnown = false;
@@ -1336,17 +1340,75 @@ public class MainActivity extends AppCompatActivity {
                     WindowInsetsCompat.Type.systemBars()
                             | WindowInsetsCompat.Type.displayCutout()
             );
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            if (fullBleedMode) {
+                view.setPadding(bars.left, 0, bars.right, 0);
+                notifyWebSafeInsets(bars.top, bars.bottom);
+            } else {
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                notifyWebSafeInsets(0, 0);
+            }
 
             Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
-            // La WebView est dÃƒÆ’Ã‚Â©jÃƒÆ’Ã‚Â  paddÃƒÆ’Ã‚Â©e des system bars : ne pas recompter la nav
-            // (sinon un trou entre barre dÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢outils et clavier).
-            final int imeForWeb = Math.max(0, ime.bottom - bars.bottom);
+            final int imeForWeb = fullBleedMode ? ime.bottom : Math.max(0, ime.bottom - bars.bottom);
             notifyWebImeBottom(imeForWeb);
 
             return WindowInsetsCompat.CONSUMED;
         });
         ViewCompat.requestApplyInsets(rootLayout);
+    }
+
+    private void notifyWebSafeInsets(int topPx, int bottomPx) {
+        if (webView == null) return;
+        final float density = Math.max(0.5f, getResources().getDisplayMetrics().density);
+        final int topCss = Math.max(0, Math.round(topPx / density));
+        final int bottomCss = Math.max(0, Math.round(bottomPx / density));
+        webView.post(() -> {
+            if (webView == null) return;
+            String script =
+                    "(function(){" +
+                    "  try {" +
+                    "    document.documentElement.style.setProperty('--wab-safe-top','" + topCss + "px');" +
+                    "    document.documentElement.style.setProperty('--wab-safe-bottom','" + bottomCss + "px');" +
+                    "  } catch (e) {}" +
+                    "})();";
+            webView.evaluateJavascript(script, null);
+        });
+    }
+
+    private static boolean isLoginUrl(String url) {
+        if (url == null || url.isEmpty()) return false;
+        try {
+            String path = Uri.parse(url).getPath();
+            return path != null && (path.equals("/login") || path.endsWith("/login"));
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private void updateEdgeToEdgeForUrl(String url) {
+        if (!isRedactionProduct()) return;
+        setFullBleedMode(isLoginUrl(url));
+    }
+
+    private void setFullBleedMode(boolean enabled) {
+        if (fullBleedMode == enabled) return;
+        fullBleedMode = enabled;
+        if (rootLayout != null) {
+            ViewCompat.requestApplyInsets(rootLayout);
+        }
+        if (enabled) {
+            ensureSystemBarsVisible();
+            getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+            WindowInsetsControllerCompat controller =
+                    WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+            if (controller != null) {
+                controller.setAppearanceLightStatusBars(false);
+                controller.setAppearanceLightNavigationBars(false);
+            }
+        } else if (lastStatusColor != null) {
+            applyStatusBarColor(lastStatusColor);
+        }
     }
 
     /** Pousse la hauteur clavier vers le JS en CSS px (WebView). */
@@ -1383,15 +1445,27 @@ public class MainActivity extends AppCompatActivity {
 
     private void applyStatusBarColor(String colorString) {
         try {
+            lastStatusColor = colorString;
             ensureSystemBarsVisible();
             int color = android.graphics.Color.parseColor(colorString);
+            if (rootLayout != null) {
+                rootLayout.setBackgroundColor(color);
+            }
+            if (fullBleedMode) {
+                getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
+                getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+                WindowInsetsControllerCompat controller =
+                        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                if (controller != null) {
+                    controller.setAppearanceLightStatusBars(false);
+                    controller.setAppearanceLightNavigationBars(false);
+                }
+                return;
+            }
             // En edge-to-edge la couleur de barre peut ÃƒÆ’Ã‚Âªtre ignorÃƒÆ’Ã‚Â©e : on colore aussi
             // la zone de padding du layout racine (derriÃƒÆ’Ã‚Â¨re statut / navigation).
             getWindow().setStatusBarColor(color);
             getWindow().setNavigationBarColor(color);
-            if (rootLayout != null) {
-                rootLayout.setBackgroundColor(color);
-            }
 
             double luminance = (0.299 * android.graphics.Color.red(color)
                     + 0.587 * android.graphics.Color.green(color)
@@ -1869,6 +1943,11 @@ public class MainActivity extends AppCompatActivity {
             if (colorHex == null || colorHex.trim().isEmpty()) return;
             String cleaned = colorHex.trim();
             runOnUiThread(() -> applyStatusBarColor(cleaned));
+        }
+
+        @android.webkit.JavascriptInterface
+        public void setEdgeToEdge(boolean enabled) {
+            runOnUiThread(() -> setFullBleedMode(enabled));
         }
 
         @android.webkit.JavascriptInterface
