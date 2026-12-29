@@ -5,6 +5,7 @@ import {
   createPublicJobAlert,
   createPublicJobReport,
   estimatePublicSalary,
+  getEmploiMediaById,
   getObservedSalaryIndex,
   getPublicCompanyPage,
   getPublicJobAvailability,
@@ -76,6 +77,23 @@ export async function GET(
           category: sp.get('category') || undefined,
         }),
       );
+    }
+
+    if (segments.length === 2 && segments[0] === 'media') {
+      const media = await getEmploiMediaById(decodeURIComponent(segments[1]));
+      if (!media) return jsonResponse({ message: 'Média introuvable.' }, 404);
+      const forceDownload = sp.get('download') === '1' || !media.mimeType.startsWith('image/');
+      const safeName = media.fileName.replace(/["\\]/g, '_');
+      return new NextResponse(new Uint8Array(media.bytes), {
+        status: 200,
+        headers: {
+          'Content-Type': media.mimeType,
+          'Content-Length': String(media.bytes.byteLength),
+          'Content-Disposition': `${forceDownload ? 'attachment' : 'inline'}; filename="${safeName}"`,
+          'Cache-Control': 'public, max-age=86400, immutable',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
     }
 
     if (segments.length === 2 && segments[0] === 'jobs' && segments[1] === 'feed.rss') {

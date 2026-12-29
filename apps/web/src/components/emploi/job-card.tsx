@@ -47,7 +47,15 @@ export function timeAgo(value: string | null | undefined): string {
   return months <= 1 ? 'il y a 1 mois' : `il y a ${months} mois`;
 }
 
-function CompanyLogo({ name, logo }: { name: string; logo: string | null | undefined }) {
+export function CompanyLogo({
+  name,
+  logo,
+  size = 'md',
+}: {
+  name: string;
+  logo: string | null | undefined;
+  size?: 'md' | 'lg';
+}) {
   const initials = name
     .split(/\s+/)
     .filter(Boolean)
@@ -55,13 +63,28 @@ function CompanyLogo({ name, logo }: { name: string; logo: string | null | undef
     .map((word) => word[0]?.toUpperCase() ?? '')
     .join('');
 
+  const sizeClass = size === 'lg' ? 'h-14 w-14 sm:h-16 sm:w-16 rounded-2xl text-base' : 'h-12 w-12 rounded-xl text-sm';
+
   return (
-    <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-muted/60 text-sm font-bold text-[#1d3557] dark:text-sky-200">
+    <span
+      className={cn(
+        'flex shrink-0 items-center justify-center overflow-hidden border border-border font-bold shadow-xs',
+        logo
+          ? 'bg-white text-[#1d3557]'
+          : 'bg-muted/60 text-[#1d3557] dark:text-sky-200',
+        sizeClass
+      )}
+    >
       {logo ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={logo} alt="" className="h-full w-full object-contain p-1" loading="lazy" />
+        <img
+          src={logo}
+          alt={name}
+          className="h-full w-full object-contain p-1.5"
+          loading="lazy"
+        />
       ) : (
-        initials || <Building2 className="h-5 w-5" aria-hidden />
+        initials || <Building2 className={size === 'lg' ? 'h-6 w-6' : 'h-5 w-5'} aria-hidden />
       )}
     </span>
   );

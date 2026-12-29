@@ -43,6 +43,7 @@ export function isAllowedEmploiProxyPath(method: string, segments: string[]): bo
 
   if (upperMethod === 'GET') {
     if (segments.length === 1 && segments[0] === 'jobs') return true;
+    if (segments.length === 2 && segments[0] === 'media') return true;
     if (segments.length === 2 && segments[0] === 'jobs') {
       if (segments[1] === 'saved') return false;
       return true; // categories | salary-index | :slug

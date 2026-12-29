@@ -62,25 +62,32 @@ async function proxyEmploiRequest(
     }
   }
 
+  const isMedia = request.method === 'GET' && segments[0] === 'media';
+
   try {
     const upstream = await fetch(targetUrl.toString(), {
       method: request.method,
       headers,
       body,
       cache: 'no-store',
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(isMedia ? 20_000 : 15_000),
     });
 
     const responseType =
       upstream.headers.get('content-type') || 'application/json; charset=utf-8';
     const payload = await upstream.arrayBuffer();
+    const outHeaders: Record<string, string> = {
+      'Content-Type': responseType,
+      'Cache-Control':
+        isMedia && upstream.ok ? 'public, max-age=86400, immutable' : 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    };
+    const disp = upstream.headers.get('content-disposition');
+    if (disp) outHeaders['Content-Disposition'] = disp;
 
     return new NextResponse(payload, {
       status: upstream.status,
-      headers: {
-        'Content-Type': responseType,
-        'Cache-Control': 'private, no-store',
-      },
+      headers: outHeaders,
     });
   } catch {
     return NextResponse.json(

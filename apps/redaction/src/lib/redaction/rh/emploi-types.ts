@@ -107,6 +107,15 @@ export interface EmploiSkillInfo {
   required: boolean;
 }
 
+export interface EmploiMediaItem {
+  id: string;
+  url: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  label?: string | null;
+}
+
 export interface EmploiJobPublicCard {
   id: string;
   slug: string;
@@ -169,6 +178,8 @@ export interface EmploiJobPublicDetail extends EmploiJobPublicCard {
   requireCv: boolean;
   allowGuestApply: boolean;
   screeningQuestions: { id: string; label: string; required?: boolean }[] | null;
+  images: EmploiMediaItem[];
+  attachments: EmploiMediaItem[];
   sourceKind: string;
   sourceName: string | null;
   sourceUrl: string | null;
@@ -223,6 +234,8 @@ export interface EmploiJobInput {
   requireCv?: boolean;
   requireCoverLetter?: boolean;
   screeningQuestions?: { id: string; label: string; required?: boolean }[] | null;
+  images?: EmploiMediaItem[];
+  attachments?: EmploiMediaItem[];
   sourceKind?: string;
   sourceName?: string | null;
   sourceUrl?: string | null;

@@ -38,6 +38,15 @@ export interface JobSkillInfo {
   required: boolean;
 }
 
+export interface JobMediaItem {
+  id: string;
+  url: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  label?: string | null;
+}
+
 export interface JobCard {
   id: string;
   slug: string;
@@ -100,6 +109,8 @@ export interface JobDetailPayload extends JobCard {
   requireCv: boolean;
   allowGuestApply: boolean;
   screeningQuestions: { id: string; label: string; required?: boolean }[] | null;
+  images?: JobMediaItem[];
+  attachments?: JobMediaItem[];
   sourceKind?: string;
   sourceName?: string | null;
   sourceUrl?: string | null;

@@ -24,6 +24,7 @@ import {
   type EmploiJobPublicCard,
   type EmploiJobPublicDetail,
   type EmploiJobStatus,
+  type EmploiMediaItem,
   type EmploiReportRow,
   type EmploiSeniority,
   type EmploiSkillInfo,
@@ -111,6 +112,8 @@ async function runSchemaMigrations(runner: QueryRunner): Promise<void> {
       require_cover_letter boolean NOT NULL DEFAULT false,
       allow_guest_apply boolean NOT NULL DEFAULT true,
       screening_questions jsonb,
+      images jsonb NOT NULL DEFAULT '[]'::jsonb,
+      attachments jsonb NOT NULL DEFAULT '[]'::jsonb,
       source_kind varchar(40) NOT NULL DEFAULT 'DIRECT',
       source_name varchar(120),
       source_url text,
@@ -181,6 +184,19 @@ async function runSchemaMigrations(runner: QueryRunner): Promise<void> {
       status varchar(24) NOT NULL DEFAULT 'OPEN',
       created_at timestamptz NOT NULL DEFAULT now()
     )`,
+    `CREATE TABLE IF NOT EXISTS redaction_rh.emploi_media (
+      id uuid PRIMARY KEY,
+      sha256 varchar(64) NOT NULL UNIQUE,
+      kind varchar(24) NOT NULL,
+      file_name varchar(255) NOT NULL,
+      mime_type varchar(120) NOT NULL,
+      size_bytes integer NOT NULL,
+      bytes bytea NOT NULL,
+      source_url text,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `ALTER TABLE redaction_rh.emploi_jobs ADD COLUMN IF NOT EXISTS images jsonb NOT NULL DEFAULT '[]'::jsonb`,
+    `ALTER TABLE redaction_rh.emploi_jobs ADD COLUMN IF NOT EXISTS attachments jsonb NOT NULL DEFAULT '[]'::jsonb`,
   ];
 
   for (const sql of statements) {
@@ -340,6 +356,8 @@ function rowToJobDetail(row: Record<string, unknown>): EmploiJobPublicDetail {
     ).length
       ? asJsonArray<{ id: string; label: string; required?: boolean }>(row.screening_questions)
       : null,
+    images: asJsonArray<EmploiMediaItem>(row.images),
+    attachments: asJsonArray<EmploiMediaItem>(row.attachments),
     sourceKind: String(row.source_kind || 'DIRECT'),
     sourceName: row.source_name ? String(row.source_name) : null,
     sourceUrl: row.source_url ? String(row.source_url) : null,
@@ -1647,6 +1665,30 @@ function sanitizeJobPayload(input: EmploiJobInput) {
     requireCv: input.requireCv !== false,
     requireCoverLetter: Boolean(input.requireCoverLetter),
     screeningQuestions: input.screeningQuestions?.length ? input.screeningQuestions : null,
+    images: Array.isArray(input.images)
+      ? input.images
+          .filter((item) => item && typeof item.url === 'string' && item.url.trim())
+          .map((item) => ({
+            id: String(item.id || ''),
+            url: item.url.trim(),
+            fileName: String(item.fileName || 'image').slice(0, 255),
+            mimeType: String(item.mimeType || 'image/jpeg').slice(0, 120),
+            sizeBytes: Number(item.sizeBytes) || 0,
+            label: item.label ? String(item.label).slice(0, 200) : null,
+          }))
+      : [],
+    attachments: Array.isArray(input.attachments)
+      ? input.attachments
+          .filter((item) => item && typeof item.url === 'string' && item.url.trim())
+          .map((item) => ({
+            id: String(item.id || ''),
+            url: item.url.trim(),
+            fileName: String(item.fileName || 'document.pdf').slice(0, 255),
+            mimeType: String(item.mimeType || 'application/pdf').slice(0, 120),
+            sizeBytes: Number(item.sizeBytes) || 0,
+            label: item.label ? String(item.label).slice(0, 200) : null,
+          }))
+      : [],
     sourceKind: input.sourceKind?.trim() || 'DIRECT',
     sourceName: input.sourceName?.trim() || null,
     sourceUrl: input.sourceUrl?.trim() || null,
@@ -1684,12 +1726,12 @@ export async function createAdminJob(
       is_remote, is_promoted, requirements, responsibilities, benefits, skills, languages,
       education_level, experience_years_min, experience_years_max, vacancy_count,
       apply_channels, apply_url, apply_email, apply_instructions, require_cv, require_cover_letter,
-      screening_questions, source_kind, source_name, source_url, attribution_text, attribution_url,
+      screening_questions, images, attachments, source_kind, source_name, source_url, attribution_text, attribution_url,
       published_at, expires_at, created_by
     ) VALUES (
       $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,
       $17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,
-      $34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48
+      $34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50
     )`,
     [
       id,
@@ -1732,6 +1774,8 @@ export async function createAdminJob(
       clean.requireCv,
       clean.requireCoverLetter,
       clean.screeningQuestions ? JSON.stringify(clean.screeningQuestions) : null,
+      JSON.stringify(clean.images),
+      JSON.stringify(clean.attachments),
       clean.sourceKind,
       clean.sourceName,
       clean.sourceUrl,
@@ -1814,6 +1858,8 @@ export async function updateAdminJob(
       input.screeningQuestions !== undefined
         ? input.screeningQuestions
         : existing.screeningQuestions,
+    images: input.images !== undefined ? input.images : existing.images,
+    attachments: input.attachments !== undefined ? input.attachments : existing.attachments,
     sourceKind: input.sourceKind ?? existing.sourceKind,
     sourceName: input.sourceName !== undefined ? input.sourceName : existing.sourceName,
     sourceUrl: input.sourceUrl !== undefined ? input.sourceUrl : existing.sourceUrl,
@@ -1840,10 +1886,10 @@ export async function updateAdminJob(
       languages=$27, education_level=$28, experience_years_min=$29, experience_years_max=$30,
       vacancy_count=$31, apply_channels=$32, apply_url=$33, apply_email=$34,
       apply_instructions=$35, require_cv=$36, require_cover_letter=$37,
-      screening_questions=$38, source_kind=$39, source_name=$40, source_url=$41,
-      attribution_text=$42, attribution_url=$43, published_at=$44, expires_at=$45,
+      screening_questions=$38, images=$39, attachments=$40, source_kind=$41, source_name=$42, source_url=$43,
+      attribution_text=$44, attribution_url=$45, published_at=$46, expires_at=$47,
       updated_at=now()
-     WHERE id=$46`,
+     WHERE id=$48`,
     [
       clean.title,
       clean.summary,
@@ -1883,6 +1929,8 @@ export async function updateAdminJob(
       clean.requireCv,
       clean.requireCoverLetter,
       clean.screeningQuestions ? JSON.stringify(clean.screeningQuestions) : null,
+      JSON.stringify(clean.images),
+      JSON.stringify(clean.attachments),
       clean.sourceKind,
       clean.sourceName,
       clean.sourceUrl,
@@ -2250,4 +2298,110 @@ export async function updateAdminReportStatus(
     [status, id],
   );
   return (res.rowCount ?? res.rows.length) > 0;
+}
+
+const UUID_RX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function saveEmploiMedia(
+  input: {
+    kind: 'LOGO' | 'IMAGE' | 'DOCUMENT';
+    fileName: string;
+    mimeType: string;
+    bytes: Buffer;
+    sourceUrl?: string | null;
+    label?: string | null;
+  },
+  runner: QueryRunner = defaultRunner,
+): Promise<EmploiMediaItem> {
+  await ensureEmploiSchema(runner);
+  const sha256 = createHash('sha256').update(input.bytes).digest('hex');
+  const existing = await runner.query(
+    `SELECT id, file_name, mime_type, size_bytes FROM redaction_rh.emploi_media WHERE sha256 = $1 LIMIT 1`,
+    [sha256],
+  );
+  if (existing.rows[0]) {
+    const row = existing.rows[0];
+    const id = String(row.id);
+    return {
+      id,
+      url: `/api/emploi/media/${id}`,
+      fileName: String(row.file_name),
+      mimeType: String(row.mime_type),
+      sizeBytes: Number(row.size_bytes),
+      label: input.label ?? null,
+    };
+  }
+
+  const id = randomUUID();
+  const fileName = (input.fileName || 'fichier').replace(/[^\w.\-() ]+/g, '_').slice(0, 255);
+  const mimeType = (input.mimeType || 'application/octet-stream').slice(0, 120);
+  const sizeBytes = input.bytes.byteLength;
+
+  await runner.query(
+    `INSERT INTO redaction_rh.emploi_media
+       (id, sha256, kind, file_name, mime_type, size_bytes, bytes, source_url)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+     ON CONFLICT (sha256) DO NOTHING`,
+    [id, sha256, input.kind, fileName, mimeType, sizeBytes, input.bytes, input.sourceUrl || null],
+  );
+
+  const saved = await runner.query(
+    `SELECT id, file_name, mime_type, size_bytes FROM redaction_rh.emploi_media WHERE sha256 = $1 LIMIT 1`,
+    [sha256],
+  );
+  const row = saved.rows[0];
+  const finalId = row ? String(row.id) : id;
+  return {
+    id: finalId,
+    url: `/api/emploi/media/${finalId}`,
+    fileName: row ? String(row.file_name) : fileName,
+    mimeType: row ? String(row.mime_type) : mimeType,
+    sizeBytes: row ? Number(row.size_bytes) : sizeBytes,
+    label: input.label ?? null,
+  };
+}
+
+export async function getEmploiMediaById(
+  id: string,
+  runner: QueryRunner = defaultRunner,
+): Promise<{
+  id: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  bytes: Buffer;
+} | null> {
+  if (!UUID_RX.test(id)) return null;
+  await ensureEmploiSchema(runner);
+  const res = await runner.query(
+    `SELECT id, file_name, mime_type, size_bytes, bytes
+     FROM redaction_rh.emploi_media WHERE id = $1 LIMIT 1`,
+    [id],
+  );
+  const row = res.rows[0];
+  if (!row || !row.bytes) return null;
+  const raw = row.bytes;
+  const bytes = Buffer.isBuffer(raw) ? raw : Buffer.from(raw as Uint8Array);
+  return {
+    id: String(row.id),
+    fileName: String(row.file_name || 'fichier'),
+    mimeType: String(row.mime_type || 'application/octet-stream'),
+    sizeBytes: Number(row.size_bytes ?? bytes.byteLength),
+    bytes,
+  };
+}
+
+export async function setEmployerLogoIfEmpty(
+  employerId: string,
+  logoUrl: string,
+  runner: QueryRunner = defaultRunner,
+): Promise<void> {
+  if (!employerId || !logoUrl.trim()) return;
+  await ensureEmploiSchema(runner);
+  await runner.query(
+    `UPDATE redaction_rh.emploi_employers
+     SET logo = $1, updated_at = now()
+     WHERE id = $2 AND (logo IS NULL OR logo = '')`,
+    [logoUrl.trim(), employerId],
+  );
 }

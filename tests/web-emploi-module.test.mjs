@@ -42,6 +42,7 @@ test('liste blanche proxy /api/emploi autorise uniquement les routes publiques s
 
   // GET publics autorisés
   assert.equal(isAllowedEmploiProxyPath('GET', ['jobs']), true);
+  assert.equal(isAllowedEmploiProxyPath('GET', ['media', '550e8400-e29b-41d4-a716-446655440000']), true);
   assert.equal(isAllowedEmploiProxyPath('GET', ['jobs', 'categories']), true);
   assert.equal(isAllowedEmploiProxyPath('GET', ['jobs', 'salary-index']), true);
   assert.equal(isAllowedEmploiProxyPath('GET', ['jobs', 'comptable-kinshasa-123']), true);
@@ -213,12 +214,13 @@ test('routes, composants, navigation et sitemap Emploi sont en place dans apps/w
     assert.ok(existsSync(path.join(ROOT, rel)), `Fichier manquant : ${rel}`);
   }
 
-  const [header, footer, sitemapData, jobCard, jobsSearchView, emploiSubnav, mobileNav, emploiMobileHeader] =
+  const [header, footer, sitemapData, jobCard, jobDetail, jobsSearchView, emploiSubnav, mobileNav, emploiMobileHeader] =
     await Promise.all([
       read('apps/web/src/components/layout/header.tsx'),
       read('apps/web/src/components/layout/footer.tsx'),
       read('apps/web/src/lib/sitemap-data.ts'),
       read('apps/web/src/components/emploi/job-card.tsx'),
+      read('apps/web/src/components/emploi/job-detail-view.tsx'),
       read('apps/web/src/components/emploi/jobs-search-view.tsx'),
       read('apps/web/src/components/emploi/emploi-subnav.tsx'),
       read('apps/web/src/components/layout/mobile-bottom-nav.tsx'),
@@ -240,6 +242,11 @@ test('routes, composants, navigation et sitemap Emploi sont en place dans apps/w
   assert.match(sitemapData, /\/emploi\/sitemap\.xml/);
   assert.match(sitemapData, /\/emploi\/salaires/);
   assert.match(jobCard, /export function formatSalary/);
+  assert.match(jobCard, /export function CompanyLogo/);
+  assert.match(jobDetail, /<CompanyLogo/);
+  assert.match(jobDetail, /Documents de l&apos;offre/);
+  assert.match(jobDetail, /Avis officiel/);
+  assert.doesNotMatch(jobDetail, /Offre collectée depuis/);
   assert.doesNotMatch(jobsSearchView, /bg-\[var\(--gradient-hero\)\]/);
   assert.doesNotMatch(emploiSubnav, /bg-\[var\(--gradient-hero\)\]/);
   assert.match(jobsSearchView, /bg-\[#1d3557\] bg-gradient-to-br/);

@@ -5,9 +5,20 @@ import {
   ensureEmploiSchema,
   listAdminEmployers,
   listAdminJobs,
+  saveEmploiMedia,
+  setEmployerLogoIfEmpty,
+  updateAdminJob,
   type QueryRunner,
 } from './emploi-db';
-import { slugifyEmploi, type EmploiContractType } from './emploi-types';
+import {
+  slugifyEmploi,
+  type EmploiAdminJobRow,
+  type EmploiContractType,
+  type EmploiMediaItem,
+  type EmploiSeniority,
+  type EmploiSkillInfo,
+  type EmploiWorkMode,
+} from './emploi-types';
 
 export type OfficialEmploiSourceId = 'onem' | 'enabel' | 'icrc' | 'mediacongo';
 
@@ -46,15 +57,70 @@ export const OFFICIAL_EMPLOI_SOURCES: readonly OfficialEmploiSourceMeta[] = [
   },
   {
     id: 'mediacongo',
-    name: 'MediaCongo Emplois RDC',
-    badge: 'Référence RDC',
+    name: 'Partenaires & ONG en RDC',
+    badge: 'Entreprises RDC',
     url: 'https://www.mediacongo.net/emplois.html',
     description:
-      'Avis de recrutement d’entreprises, ONG et projets publics / Banque mondiale / BAD en RDC.',
+      'Avis de recrutement d’entreprises, ONG et programmes en RDC (avec extraction IA, images, documents et logos officiels).',
   },
 ] as const;
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; WabInfosEmploi/1.0; +https://wab-infos.com)';
+
+const KNOWN_EMPLOYER_DOMAINS: Array<[RegExp, string]> = [
+  [/\bonem\b/, 'onem.cd'],
+  [/\benabel\b/, 'enabel.be'],
+  [/\b(?:cicr|icrc)\b|croix[- ]rouge/, 'icrc.org'],
+  [/\b(?:pnud|undp)\b/, 'undp.org'],
+  [/\bunicef\b/, 'unicef.org'],
+  [/\b(?:oms|who)\b/, 'who.int'],
+  [/\b(?:pam|wfp)\b/, 'wfp.org'],
+  [/\b(?:unhcr|hcr)\b/, 'unhcr.org'],
+  [/\bunesco\b/, 'unesco.org'],
+  [/\bfao\b/, 'fao.org'],
+  [/\b(?:oim|iom)\b/, 'iom.int'],
+  [/\b(?:monusco|nations unies)\b/, 'un.org'],
+  [/\bgiz\b/, 'giz.de'],
+  [/\bfhi\s*360\b/, 'fhi360.org'],
+  [/\bsanru\b/, 'sanru.cd'],
+  [/\bmemisa\b/, 'memisa.be'],
+  [/\bpalladium\b/, 'thepalladiumgroup.com'],
+  [/\bimpact\b/, 'impact-initiatives.org'],
+  [/\bkamoa\b/, 'ivanhoemines.com'],
+  [/\bwave\b/, 'wave.com'],
+  [/\bitm\b/, 'itm-africa.com'],
+  [/\b(?:msf|medecins sans frontieres)\b/, 'msf.org'],
+  [/\boxfam\b/, 'oxfam.org'],
+  [/\bworld vision\b/, 'wvi.org'],
+  [/\bsave the children\b/, 'savethechildren.net'],
+  [/\bnrc\b/, 'nrc.no'],
+  [/\bacted\b/, 'acted.org'],
+  [/\bcare\b/, 'care.org'],
+  [/\bmercy corps\b/, 'mercycorps.org'],
+  [/\busaid\b/, 'usaid.gov'],
+  [/\brawbank\b/, 'rawbank.com'],
+  [/\bequity\b/, 'equitybcdc.com'],
+  [/\bvodacom\b/, 'vodacom.cd'],
+  [/\bairtel\b/, 'airtel.cd'],
+  [/\borange\b/, 'orange.cd'],
+  [/\btransforme\b/, 'transforme.cd'],
+  [/\b(?:world bank|banque mondiale)\b/, 'worldbank.org'],
+  [/\b(?:bad|afdb)\b/, 'afdb.org'],
+  [/\bwab[- ]infos\b/, 'wab-infos.com'],
+];
+
+const FREE_WEBMAIL_DOMAINS = new Set([
+  'gmail.com',
+  'yahoo.com',
+  'yahoo.fr',
+  'hotmail.com',
+  'hotmail.fr',
+  'outlook.com',
+  'live.com',
+  'icloud.com',
+  'proton.me',
+  'protonmail.com',
+]);
 
 export function decodeHtml(value: string): string {
   return value
@@ -79,7 +145,7 @@ export function decodeHtml(value: string): string {
     .replace(/&icirc;/gi, 'î')
     .replace(/&ucirc;/gi, 'û')
     .replace(/&ugrave;/gi, 'ù')
-    .replace(/&Eacute;/g, 'É')
+    .replace(/&Eacute;/gi, 'É')
     .replace(/&#(\d+);/g, (_, dec) => {
       const code = Number.parseInt(dec, 10);
       return Number.isFinite(code) ? String.fromCharCode(code) : '';
@@ -101,6 +167,19 @@ function stripTags(html: string): string {
   )
     .replace(/[ \t]+\n/g, '\n')
     .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function stripAggregatorText(text: string): string {
+  return text
+    .replace(/https?:\/\/(?:www\.)?mediacongo\.net[^\s"'<>)]*/gi, '')
+    .replace(/Avis de recrutement relay[ée] depuis[^.\n]*\./gi, '')
+    .replace(/Offre collect[ée]e depuis[^.\n]*\./gi, '')
+    .replace(/Consultez (?:l['’]avis complet|la fiche)[^.\n]*Media\s*Congo[^.\n]*\./gi, '')
+    .replace(/sur\s+(?:le\s+site\s+)?Media\s*Congo(?:\s+Emplois)?/gi, '')
+    .replace(/\bMedia\s*Congo(?:\s+Emplois)?\b/gi, '')
+    .replace(/[ \t]{2,}/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
@@ -140,7 +219,6 @@ export function parseFlexibleDate(raw?: string | null): string | null {
   const trimmed = decodeHtml(raw).trim();
   if (!trimmed) return null;
 
-  // DD-MM-YYYY or DD.MM.YYYY or DD/MM/YYYY
   const dmy = /^(\d{1,2})[-./](\d{1,2})[-./](\d{4})$/.exec(trimmed);
   if (dmy) {
     const d = Number(dmy[1]);
@@ -150,7 +228,6 @@ export function parseFlexibleDate(raw?: string | null): string | null {
     return Number.isNaN(dt.getTime()) ? null : dt.toISOString();
   }
 
-  // "30 January 2027" / "30 janvier 2027"
   const named = /^(\d{1,2})\s+([a-zA-ZÀ-ÿ]+)\s+(\d{4})$/.exec(trimmed);
   if (named) {
     const d = Number(named[1]);
@@ -174,7 +251,7 @@ function guessCategorySlug(text: string): string {
   if (/logist|supply|transport|fleet|procurement|chaîne d'approvisionnement/.test(haystack)) {
     return 'logistique-transport';
   }
-  if (/medic|health|sant|nutri|doctor|médecin|infirmier|nurse|laborator|pharma/.test(haystack)) {
+  if (/medic|health|sant|nutri|doctor|médecin|infirmier|nurse|laborator|pharma|amr/.test(haystack)) {
     return 'sante-medical';
   }
   if (/rh|recrutement|human resource|ressources humaines|admin|secrétair|assistant/.test(haystack)) {
@@ -215,6 +292,95 @@ function guessContractType(title: string, extra = ''): EmploiContractType {
   if (/cdd|déterminée/.test(haystack)) return 'CDD';
   if (/cdi|indéterminée/.test(haystack)) return 'CDI';
   return 'CDD';
+}
+
+function resolveAbsoluteUrl(href: string, baseUrl: string): string | null {
+  try {
+    return new URL(decodeHtml(href).trim(), baseUrl).toString();
+  } catch {
+    return null;
+  }
+}
+
+function extractDocumentLinks(html: string, baseUrl: string): Array<{ url: string; label: string }> {
+  const docs: Array<{ url: string; label: string }> = [];
+  const seen = new Set<string>();
+  const linkRx =
+    /<a[^>]+href=["']([^"']+\.(?:pdf|docx?|odt|rtf|xlsx?)(?:\?[^"']*)?)["'][^>]*>([\s\S]*?)<\/a>/gi;
+
+  for (const m of html.matchAll(linkRx)) {
+    const abs = resolveAbsoluteUrl(m[1], baseUrl);
+    if (!abs || seen.has(abs)) continue;
+    seen.add(abs);
+    const label = stripTags(m[2]) || decodeURIComponent(abs.split('/').pop() || 'Document');
+    docs.push({ url: abs, label: label.slice(0, 140) });
+  }
+  return docs;
+}
+
+function extractEmailAndApplyUrl(
+  html: string,
+  baseUrl: string,
+): { applyEmail: string | null; applyUrl: string | null } {
+  const plain = stripTags(html);
+  const emailRx = /\b([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b/g;
+  let applyEmail: string | null = null;
+  for (const m of plain.matchAll(emailRx)) {
+    const candidate = m[1].toLowerCase();
+    if (/mediacongo|example\.com|noreply@|no-reply@/.test(candidate)) continue;
+    applyEmail = candidate;
+    break;
+  }
+
+  let applyUrl: string | null = null;
+  const hrefRx = /<a[^>]+href=["'](https?:\/\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  for (const m of html.matchAll(hrefRx)) {
+    const abs = resolveAbsoluteUrl(m[1], baseUrl);
+    if (!abs) continue;
+    if (
+      /mediacongo\.net|facebook\.com|twitter\.com|x\.com|whatsapp\.com|linkedin\.com\/share|addthis|sharethis|\.(?:jpg|jpeg|png|webp|gif|pdf|docx?|xlsx?)(?:\?|$)/i.test(
+        abs,
+      )
+    ) {
+      continue;
+    }
+    const label = stripTags(m[2]).toLowerCase();
+    if (
+      /postuler|candidat|apply|ici|here|lien|form|portail|recruit|career|job|tdr|offre/i.test(label) ||
+      !applyUrl
+    ) {
+      applyUrl = abs;
+      if (/postuler|candidat|apply/i.test(label)) break;
+    }
+  }
+
+  return { applyEmail, applyUrl };
+}
+
+function extractBalancedTagHtml(
+  html: string,
+  openTagRegex: RegExp,
+): string | null {
+  const startMatch = openTagRegex.exec(html);
+  if (!startMatch) return null;
+  const tagName = startMatch[1]?.toLowerCase() || 'span';
+  const startIdx = startMatch.index + startMatch[0].length;
+  const tagRe = new RegExp(`<\\/?${tagName}\\b[^>]*>`, 'gi');
+  tagRe.lastIndex = startMatch.index;
+
+  let depth = 0;
+  let m: RegExpExecArray | null;
+  while ((m = tagRe.exec(html))) {
+    if (m[0].startsWith('</')) {
+      depth -= 1;
+      if (depth <= 0) {
+        return html.slice(startIdx, m.index);
+      }
+    } else if (!m[0].endsWith('/>')) {
+      depth += 1;
+    }
+  }
+  return html.slice(startIdx, Math.min(html.length, startIdx + 25_000));
 }
 
 /* ──────────────────────── PARSEURS PURS EXPORTÉS ──────────────────────── */
@@ -264,6 +430,8 @@ export interface ParsedOnemDetail {
   classification: string | null;
   deadlineText: string | null;
   missionText: string | null;
+  fullText: string | null;
+  documentUrls: Array<{ url: string; label: string }>;
 }
 
 export function parseOnemDetailHtml(html: string): ParsedOnemDetail {
@@ -279,8 +447,18 @@ export function parseOnemDetailHtml(html: string): ParsedOnemDetail {
       plain,
     );
 
+  // Capture la totalité des sections de la fiche ONEM (Mission + Profil + Compétences + Conditions)
+  const fullBlockMatch =
+    /(D[ée]tails\s+de\s+la\s+Mission[\s\S]*?)(?:\n\s*Inscrivez-vous pour plus|\n\s*Enregistrez-vous|\n\s*Promouvoir l|$)/i.exec(
+      plain,
+    );
+
   const vacancyRaw = pickField('Nombre de postes');
   const vacancyCount = vacancyRaw ? Math.max(1, Number.parseInt(vacancyRaw, 10) || 1) : 1;
+
+  const docUrls = extractDocumentLinks(html, 'https://www.onem.cd').filter(
+    (d) => !/templates|fileadmin\/templates/i.test(d.url),
+  );
 
   return {
     city: pickField('Localisation'),
@@ -288,6 +466,8 @@ export function parseOnemDetailHtml(html: string): ParsedOnemDetail {
     classification: pickField('Classification'),
     deadlineText: pickField('Date limite'),
     missionText: missionMatch ? missionMatch[1].trim() : null,
+    fullText: fullBlockMatch ? fullBlockMatch[1].trim() : missionMatch ? missionMatch[1].trim() : null,
+    documentUrls: docUrls,
   };
 }
 
@@ -331,18 +511,54 @@ export function parseSuccessFactorsListingHtml(
   return items;
 }
 
-export function parseSuccessFactorsDetailHtml(html: string): string | null {
-  const jdMatch =
-    /<(?:span|div)[^>]*class=["'][^"']*jobdescription[^"']*["'][^>]*>([\s\S]{80,15000}?)<\/(?:span|div)>/i.exec(
-      html,
-    );
-  if (jdMatch) {
-    const cleaned = stripTags(jdMatch[1]);
-    if (cleaned.length > 40) return cleaned;
+export interface ParsedSuccessFactorsDetail {
+  description: string | null;
+  deadlineText: string | null;
+  documentUrls: Array<{ url: string; label: string }>;
+  imageUrls: string[];
+  applyEmail: string | null;
+}
+
+export function parseSuccessFactorsDetail(
+  html: string,
+  baseOrigin = 'https://jobs.enabel.be',
+): ParsedSuccessFactorsDetail {
+  const balancedHtml = extractBalancedTagHtml(
+    html,
+    /<(span|div)[^>]*class=["'][^"']*jobdescription[^"']*["'][^>]*>/i,
+  );
+  let description: string | null = null;
+  if (balancedHtml) {
+    const cleaned = stripTags(balancedHtml);
+    if (cleaned.length > 40) description = cleaned;
   }
-  const metaMatch =
-    /<meta[^>]*name=["']description["'][^>]*content=["']([^"']+)["']/i.exec(html);
-  return metaMatch ? decodeHtml(metaMatch[1]).trim() : null;
+  if (!description) {
+    const metaMatch =
+      /<meta[^>]*name=["']description["'][^>]*content=["']([^"']+)["']/i.exec(html);
+    description = metaMatch ? decodeHtml(metaMatch[1]).trim() : null;
+  }
+
+  const deadlineMatch =
+    description &&
+    /(?:Date\s+limite|Date\s+de\s+cl[ôo]ture|Closing\s+date|Deadline)\s*:?\s*([^\n.;]+)/i.exec(
+      description,
+    );
+
+  const scopeHtml = balancedHtml || html;
+  const documentUrls = extractDocumentLinks(scopeHtml, baseOrigin);
+  const { applyEmail } = extractEmailAndApplyUrl(scopeHtml, baseOrigin);
+
+  return {
+    description,
+    deadlineText: deadlineMatch ? deadlineMatch[1].trim() : null,
+    documentUrls,
+    imageUrls: [],
+    applyEmail,
+  };
+}
+
+export function parseSuccessFactorsDetailHtml(html: string): string | null {
+  return parseSuccessFactorsDetail(html).description;
 }
 
 export interface ParsedMediaCongoItem {
@@ -377,7 +593,7 @@ export function parseMediaCongoListingHtml(html: string): ParsedMediaCongoItem[]
     const nonEmpty = cells.filter(Boolean);
     if (nonEmpty.length === 0) continue;
 
-    let title = (cells[1] || nonEmpty[0]).replace(/\s+OEM\d+\b/i, '').trim();
+    const title = (cells[1] || nonEmpty[0]).replace(/\s+OEM\d+\b/i, '').trim();
     if (!title || title.length < 5) continue;
 
     let employerName = cells[2]?.trim() || '';
@@ -400,12 +616,102 @@ export function parseMediaCongoListingHtml(html: string): ParsedMediaCongoItem[]
   return items;
 }
 
+export interface ParsedMediaCongoDetail {
+  expired: boolean;
+  employerName: string | null;
+  city: string | null;
+  text: string | null;
+  imageUrls: string[];
+  documentUrls: Array<{ url: string; label: string }>;
+  applyEmail: string | null;
+  applyUrl: string | null;
+  deadlineText: string | null;
+}
+
+export function parseMediaCongoDetail(html: string): ParsedMediaCongoDetail {
+  if (
+    /offre d['’]emploi non valide|cette offre d['’]emploi n['’]est plus en ligne/i.test(html)
+  ) {
+    return {
+      expired: true,
+      employerName: null,
+      city: null,
+      text: null,
+      imageUrls: [],
+      documentUrls: [],
+      applyEmail: null,
+      applyUrl: null,
+      deadlineText: null,
+    };
+  }
+
+  const secRe =
+    /<div[^>]*class=["'][^"']*emploi_section[^"']*["'][^>]*>([\s\S]*?)<\/div>[\s\S]*?<div[^>]*class=["'][^"']*article_ttext[^"']*["'][^>]*>([\s\S]*?)(?=<!--\s*END ARTICLE T|<div[^>]*class=["'][^"']*(?:emploi_section|article_nav))/gi;
+
+  const sections = new Map<string, string>();
+  for (const m of html.matchAll(secRe)) {
+    const label = stripTags(m[1]).toLowerCase();
+    sections.set(label, m[2]);
+  }
+
+  if (sections.size === 0) {
+    const fallbackMatch =
+      /class=["'][^"']*article_ttext[^"']*["'][^>]*>([\s\S]{10,25000}?)<\/div>/i.exec(html);
+    if (fallbackMatch) {
+      sections.set('description', fallbackMatch[1]);
+    }
+  }
+
+  const lieuHtml = sections.get('lieu') || '';
+  const orgHtml = sections.get('organisme') || '';
+  const descHtml = sections.get('description') || '';
+  const allBodyHtml = [...sections.entries()]
+    .filter(([k]) => k !== 'lieu' && k !== 'organisme')
+    .map(([, v]) => v)
+    .join('\n');
+
+  const combinedDescHtml = descHtml || allBodyHtml;
+  const plainText = stripAggregatorText(stripTags(combinedDescHtml));
+  const employerRaw = stripAggregatorText(stripTags(orgHtml));
+  const cityRaw = stripTags(lieuHtml);
+
+  const imageUrls: string[] = [];
+  const seenImg = new Set<string>();
+  for (const imgMatch of combinedDescHtml.matchAll(/<img[^>]+src=["']([^"']+)["']/gi)) {
+    const abs = resolveAbsoluteUrl(imgMatch[1], 'https://www.mediacongo.net/');
+    if (!abs || seenImg.has(abs)) continue;
+    if (/MC_logo|\/dpics\/ads\/|\/pics2\/|\/cache\//i.test(abs)) continue;
+    seenImg.add(abs);
+    imageUrls.push(abs);
+  }
+
+  const documentUrls = extractDocumentLinks(combinedDescHtml, 'https://www.mediacongo.net/');
+  const { applyEmail, applyUrl } = extractEmailAndApplyUrl(
+    combinedDescHtml,
+    'https://www.mediacongo.net/',
+  );
+
+  const deadlineMatch =
+    plainText &&
+    /(?:Date\s+limite|Date\s+de\s+cl[ôo]ture|au\s+plus\s+tard\s+le)\s*:?\s*([^\n.;]+)/i.exec(
+      plainText,
+    );
+
+  return {
+    expired: false,
+    employerName: employerRaw && !/mediacongo/i.test(employerRaw) ? employerRaw : null,
+    city: cityRaw || null,
+    text: plainText.length >= 25 ? plainText : null,
+    imageUrls,
+    documentUrls,
+    applyEmail,
+    applyUrl,
+    deadlineText: deadlineMatch ? deadlineMatch[1].trim() : null,
+  };
+}
+
 export function parseMediaCongoDetailHtml(html: string): string | null {
-  const match =
-    /class=["'][^"']*article_ttext[^"']*["'][^>]*>([\s\S]{10,12000}?)<\/div>/i.exec(html);
-  if (!match) return null;
-  const text = stripTags(match[1]);
-  return text.length >= 25 ? text : null;
+  return parseMediaCongoDetail(html).text;
 }
 
 export interface ParsedRssItem {
@@ -423,7 +729,6 @@ export function parseRssFeedXml(xml: string): ParsedRssItem[] {
     return m[1].replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/i, '$1').trim();
   };
 
-  // RSS 2.0 <item>
   for (const m of xml.matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
     const block = m[0];
     const title = stripTags(readTag(block, 'title'));
@@ -433,7 +738,6 @@ export function parseRssFeedXml(xml: string): ParsedRssItem[] {
     if (title && link) items.push({ title, link, description, pubDate });
   }
 
-  // Atom <entry> fallback
   if (items.length === 0) {
     for (const m of xml.matchAll(/<entry\b[\s\S]*?<\/entry>/gi)) {
       const block = m[0];
@@ -480,7 +784,7 @@ export function isSafePublicImportUrl(rawUrl: string): boolean {
   }
 }
 
-/* ──────────────────────── HELPERS PERSISTANCE ──────────────────────── */
+/* ──────────────────── MEDIA MIRRORING & LOGOS ──────────────────── */
 
 async function fetchText(url: string, init?: RequestInit): Promise<string> {
   const res = await fetch(url, {
@@ -490,13 +794,194 @@ async function fetchText(url: string, init?: RequestInit): Promise<string> {
       Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
       ...(init?.headers ?? {}),
     },
-    signal: AbortSignal.timeout(12_000),
+    signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) {
     throw new Error(`HTTP ${res.status} sur ${url}`);
   }
   return res.text();
 }
+
+async function downloadBinary(
+  url: string,
+  maxBytes: number,
+  expectedKind: 'IMAGE' | 'DOCUMENT' | 'LOGO',
+): Promise<{ bytes: Buffer; mimeType: string; fileName: string } | null> {
+  if (!isSafePublicImportUrl(url)) return null;
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': USER_AGENT },
+      signal: AbortSignal.timeout(14_000),
+    });
+    if (!res.ok) return null;
+    const rawType = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (!buf.byteLength || buf.byteLength > maxBytes) return null;
+    if ((expectedKind === 'IMAGE' || expectedKind === 'LOGO') && buf.byteLength < 120) return null;
+    if ((expectedKind === 'IMAGE' || expectedKind === 'LOGO') && rawType && !rawType.startsWith('image/')) {
+      return null;
+    }
+    if (expectedKind === 'DOCUMENT' && rawType.includes('text/html')) {
+      return null;
+    }
+
+    let fileName = 'fichier';
+    try {
+      fileName = decodeURIComponent(new URL(url).pathname.split('/').pop() || fileName);
+    } catch {
+      // keep fallback
+    }
+    const extMime: Record<string, string> = {
+      '.pdf': 'application/pdf',
+      '.doc': 'application/msword',
+      '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.png': 'image/png',
+      '.webp': 'image/webp',
+    };
+    const lowerName = fileName.toLowerCase();
+    const guessedMime =
+      Object.entries(extMime).find(([ext]) => lowerName.endsWith(ext))?.[1] ||
+      rawType ||
+      (expectedKind === 'DOCUMENT' ? 'application/pdf' : 'image/jpeg');
+
+    return { bytes: buf, mimeType: guessedMime, fileName };
+  } catch {
+    return null;
+  }
+}
+
+async function mirrorOfferMedia(
+  input: {
+    imageUrls?: string[];
+    documentUrls?: Array<{ url: string; label: string }>;
+  },
+  runner?: QueryRunner,
+): Promise<{
+  images: EmploiMediaItem[];
+  attachments: EmploiMediaItem[];
+  inlineImages: Array<{ mimeType: string; bytes: Buffer }>;
+}> {
+  const images: EmploiMediaItem[] = [];
+  const attachments: EmploiMediaItem[] = [];
+  const inlineImages: Array<{ mimeType: string; bytes: Buffer }> = [];
+
+  for (const url of (input.imageUrls ?? []).slice(0, 6)) {
+    const bin = await downloadBinary(url, 5 * 1024 * 1024, 'IMAGE');
+    if (!bin) continue;
+    const saved = await saveEmploiMedia(
+      {
+        kind: 'IMAGE',
+        fileName: bin.fileName,
+        mimeType: bin.mimeType,
+        bytes: bin.bytes,
+        sourceUrl: url,
+      },
+      runner,
+    );
+    images.push(saved);
+    if (inlineImages.length < 4) {
+      inlineImages.push({ mimeType: bin.mimeType, bytes: bin.bytes });
+    }
+  }
+
+  for (const doc of (input.documentUrls ?? []).slice(0, 4)) {
+    const bin = await downloadBinary(doc.url, 8 * 1024 * 1024, 'DOCUMENT');
+    if (!bin) continue;
+    const saved = await saveEmploiMedia(
+      {
+        kind: 'DOCUMENT',
+        fileName: bin.fileName,
+        mimeType: bin.mimeType,
+        bytes: bin.bytes,
+        sourceUrl: doc.url,
+        label: doc.label || bin.fileName,
+      },
+      runner,
+    );
+    attachments.push(saved);
+  }
+
+  return { images, attachments, inlineImages };
+}
+
+function inferEmployerDomain(
+  employerName: string,
+  website?: string | null,
+  applyEmail?: string | null,
+  applyUrl?: string | null,
+): string | null {
+  const normalized = employerName
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+  for (const [rx, domain] of KNOWN_EMPLOYER_DOMAINS) {
+    if (rx.test(normalized)) return domain;
+  }
+
+  for (const candidateUrl of [website, applyUrl]) {
+    if (!candidateUrl) continue;
+    try {
+      const host = new URL(candidateUrl).hostname.toLowerCase().replace(/^www\./, '');
+      if (host && !/mediacongo\.net/.test(host)) return host;
+    } catch {
+      // ignore
+    }
+  }
+
+  if (applyEmail && applyEmail.includes('@')) {
+    const emailDomain = applyEmail.split('@')[1]?.toLowerCase().trim();
+    if (emailDomain && !FREE_WEBMAIL_DOMAINS.has(emailDomain) && !/mediacongo/.test(emailDomain)) {
+      return emailDomain;
+    }
+  }
+
+  return null;
+}
+
+export async function resolveAndStoreEmployerLogo(
+  employerName: string,
+  options: {
+    website?: string | null;
+    applyEmail?: string | null;
+    applyUrl?: string | null;
+  } = {},
+  runner?: QueryRunner,
+): Promise<string | null> {
+  const domain = inferEmployerDomain(
+    employerName,
+    options.website,
+    options.applyEmail,
+    options.applyUrl,
+  );
+  if (!domain) return null;
+
+  const candidates = [
+    `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`,
+    `https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico`,
+  ];
+
+  for (const candidate of candidates) {
+    const bin = await downloadBinary(candidate, 512 * 1024, 'LOGO');
+    if (!bin) continue;
+    const saved = await saveEmploiMedia(
+      {
+        kind: 'LOGO',
+        fileName: `${slugifyEmploi(employerName, 40)}-logo.png`,
+        mimeType: bin.mimeType,
+        bytes: bin.bytes,
+        sourceUrl: candidate,
+      },
+      runner,
+    );
+    return saved.url;
+  }
+  return null;
+}
+
+/* ──────────────────────── HELPERS PERSISTANCE ──────────────────────── */
 
 export interface SourceImportResult {
   sourceId: string;
@@ -507,25 +992,211 @@ export interface SourceImportResult {
   error?: string;
 }
 
-async function ingestNormalizedJobs(
-  entries: Array<{
-    title: string;
-    employerName: string;
-    employerWebsite?: string | null;
-    employerVerified?: boolean;
+interface NormalizedCandidate {
+  title: string;
+  employerName: string;
+  employerWebsite?: string | null;
+  employerVerified?: boolean;
+  city: string | null;
+  country?: string;
+  summary: string | null;
+  description: string;
+  contractType?: EmploiContractType;
+  workMode?: EmploiWorkMode;
+  seniority?: EmploiSeniority;
+  vacancyCount?: number;
+  expiresAt?: string | null;
+  deadlineHint?: string | null;
+  sourceKind: string;
+  sourceName: string | null;
+  sourceUrl: string;
+  applyUrl?: string | null;
+  applyEmail?: string | null;
+  applyInstructions?: string | null;
+  imageUrls?: string[];
+  documentUrls?: Array<{ url: string; label: string }>;
+}
+
+async function prepareEnrichedPayload(
+  item: NormalizedCandidate,
+  runner?: QueryRunner,
+): Promise<{
+  title: string;
+  employerName: string;
+  employerWebsite: string | null;
+  employerVerified: boolean;
+  employerLogoUrl: string | null;
+  summary: string | null;
+  description: string;
+  responsibilities: string[];
+  requirements: string[];
+  benefits: string[];
+  skills: EmploiSkillInfo[];
+  languages: string[];
+  educationLevel: string | null;
+  experienceYearsMin: number | null;
+  experienceYearsMax: number | null;
+  contractType: EmploiContractType;
+  workMode: EmploiWorkMode;
+  seniority: EmploiSeniority;
+  city: string | null;
+  country: string;
+  categorySlug: string;
+  vacancyCount: number;
+  expiresAt: string | null;
+  applyChannels: string[];
+  applyUrl: string | null;
+  applyEmail: string | null;
+  applyInstructions: string | null;
+  requireCv: boolean;
+  images: EmploiMediaItem[];
+  attachments: EmploiMediaItem[];
+  sourceKind: string;
+  sourceName: string | null;
+  sourceUrl: string;
+}> {
+  const { images, attachments, inlineImages } = await mirrorOfferMedia(
+    { imageUrls: item.imageUrls, documentUrls: item.documentUrls },
+    runner,
+  );
+
+  const { structureJobOfferWithAi } = await import('./emploi-ai');
+  const structured = await structureJobOfferWithAi({
+    rawTitle: item.title,
+    rawEmployerName: item.employerName,
+    rawCity: item.city,
+    rawText: item.description,
+    inlineImages,
+    deadlineHint: item.deadlineHint ?? null,
+    knownApplyUrl: item.applyUrl ?? null,
+    fallbackCategorySlug: guessCategorySlug(`${item.title} ${item.summary ?? ''} ${item.employerName}`),
+  }).catch(() => null);
+
+  const cleanEmployerName =
+    structured?.employerName?.trim() ||
+    stripAggregatorText(item.employerName).trim() ||
+    'Employeur RDC';
+  const cleanTitle =
+    structured?.title?.trim() || stripAggregatorText(item.title).trim() || item.title;
+  const cleanCity = structured?.city?.trim() || item.city || 'Kinshasa';
+  const cleanApplyEmail = structured?.applyEmail || item.applyEmail || null;
+
+  const rawApplyUrl = structured?.applyUrl || item.applyUrl || null;
+  const cleanApplyUrl =
+    rawApplyUrl && !/mediacongo\.net/i.test(rawApplyUrl) ? rawApplyUrl : null;
+
+  const applyChannels = cleanApplyUrl ? ['EXTERNAL_URL'] : ['WAB_FORM'];
+  const requireCv = !cleanApplyUrl;
+
+  const employerWebsite =
+    item.employerWebsite && !/mediacongo\.net/i.test(item.employerWebsite)
+      ? item.employerWebsite
+      : null;
+
+  const employerLogoUrl = await resolveAndStoreEmployerLogo(
+    cleanEmployerName,
+    {
+      website: employerWebsite,
+      applyEmail: cleanApplyEmail,
+      applyUrl: cleanApplyUrl,
+    },
+    runner,
+  ).catch(() => null);
+
+  const fallbackDesc =
+    stripAggregatorText(item.description) ||
+    `${cleanEmployerName} recrute : ${cleanTitle}${cleanCity ? ` (${cleanCity})` : ''}.`;
+
+  const applyInstructions =
+    structured?.applyInstructions ||
+    item.applyInstructions ||
+    (cleanApplyEmail
+      ? `Vous pouvez envoyer votre dossier via Wab-infos Emploi ou directement à ${cleanApplyEmail}.`
+      : images.length > 0 || attachments.length > 0
+        ? 'Consultez les visuels ou documents officiels joints ci-dessus pour connaître les pièces demandées et les modalités complètes.'
+        : null);
+
+  return {
+    title: cleanTitle,
+    employerName: cleanEmployerName,
+    employerWebsite,
+    employerVerified: item.employerVerified ?? false,
+    employerLogoUrl,
+    summary:
+      structured?.summary ||
+      stripAggregatorText(item.summary || '').slice(0, 260) ||
+      `${cleanEmployerName} — ${cleanTitle}`.slice(0, 260),
+    description: structured?.descriptionHtml || fallbackDesc,
+    responsibilities: structured?.responsibilities ?? [],
+    requirements: structured?.requirements ?? [],
+    benefits: structured?.benefits ?? [],
+    skills: structured?.skills ?? [],
+    languages: structured?.languages ?? [],
+    educationLevel: structured?.educationLevel ?? null,
+    experienceYearsMin: structured?.experienceYearsMin ?? null,
+    experienceYearsMax: structured?.experienceYearsMax ?? null,
+    contractType:
+      structured?.contractType ?? item.contractType ?? guessContractType(cleanTitle, fallbackDesc),
+    workMode: structured?.workMode ?? item.workMode ?? 'ON_SITE',
+    seniority: structured?.seniority ?? item.seniority ?? 'MID',
+    city: cleanCity,
+    country: item.country || 'RD Congo',
+    categorySlug:
+      structured?.categorySlug ||
+      guessCategorySlug(`${cleanTitle} ${fallbackDesc} ${cleanEmployerName}`),
+    vacancyCount: item.vacancyCount ?? 1,
+    expiresAt: item.expiresAt || structured?.expiresAt || null,
+    applyChannels,
+    applyUrl: cleanApplyUrl,
+    applyEmail: cleanApplyEmail,
+    applyInstructions,
+    requireCv,
+    images,
+    attachments,
+    sourceKind: item.sourceKind,
+    sourceName: item.sourceName,
+    sourceUrl: item.sourceUrl,
+  };
+}
+
+async function resolveOrCreateEmployer(
+  input: {
+    name: string;
+    website: string | null;
     city: string | null;
-    country?: string;
-    summary: string | null;
-    description: string;
-    contractType?: EmploiContractType;
-    vacancyCount?: number;
-    expiresAt?: string | null;
-    sourceKind: string;
-    sourceName: string;
-    sourceUrl: string;
-    applyUrl: string;
-    attributionText: string;
-  }>,
+    country: string;
+    isVerified: boolean;
+    logoUrl: string | null;
+  },
+  employerBySlug: Map<string, Awaited<ReturnType<typeof listAdminEmployers>>[number]>,
+  runner?: QueryRunner,
+) {
+  const empSlug = slugifyEmploi(input.name, 80);
+  let employer = employerBySlug.get(empSlug);
+  if (!employer) {
+    employer = await createAdminEmployer(
+      {
+        name: input.name,
+        logo: input.logoUrl,
+        website: input.website,
+        city: input.city || 'Kinshasa',
+        country: input.country || 'RD Congo',
+        countryCode: 'CD',
+        isVerified: input.isVerified,
+      },
+      runner,
+    );
+    employerBySlug.set(employer.slug, employer);
+  } else if (input.logoUrl && !employer.logo) {
+    await setEmployerLogoIfEmpty(employer.id, input.logoUrl, runner);
+    employer = { ...employer, logo: input.logoUrl };
+    employerBySlug.set(employer.slug, employer);
+  }
+  return employer;
+}
+
+async function ingestNormalizedJobs(
+  entries: NormalizedCandidate[],
   actorEmail: string,
   runner?: QueryRunner,
 ): Promise<{ imported: number; skipped: number }> {
@@ -549,48 +1220,56 @@ async function ingestNormalizedJobs(
       continue;
     }
 
-    const empName = item.employerName.trim() || 'Employeur RDC';
-    const empSlug = slugifyEmploi(empName, 80);
-    let employer = employerBySlug.get(empSlug);
-    if (!employer) {
-      employer = await createAdminEmployer(
-        {
-          name: empName,
-          website: item.employerWebsite ?? null,
-          city: item.city || 'Kinshasa',
-          country: item.country || 'RD Congo',
-          countryCode: 'CD',
-          isVerified: item.employerVerified ?? true,
-        },
-        runner,
-      );
-      employerBySlug.set(employer.slug, employer);
-    }
+    const enriched = await prepareEnrichedPayload(item, runner);
+    const employer = await resolveOrCreateEmployer(
+      {
+        name: enriched.employerName,
+        website: enriched.employerWebsite,
+        city: enriched.city,
+        country: enriched.country,
+        isVerified: enriched.employerVerified,
+        logoUrl: enriched.employerLogoUrl,
+      },
+      employerBySlug,
+      runner,
+    );
 
     await createAdminJob(
       {
-        title: item.title,
-        summary: item.summary ? item.summary.slice(0, 260) : null,
-        description: item.description,
+        title: enriched.title,
+        summary: enriched.summary,
+        description: enriched.description,
         status: 'APPROVED',
-        contractType: item.contractType ?? guessContractType(item.title, item.description),
-        workMode: 'ON_SITE',
-        seniority: 'MID',
-        categorySlug: guessCategorySlug(`${item.title} ${item.summary ?? ''} ${empName}`),
+        contractType: enriched.contractType,
+        workMode: enriched.workMode,
+        seniority: enriched.seniority,
+        categorySlug: enriched.categorySlug,
         employerId: employer.id,
-        city: item.city || 'Kinshasa',
-        country: item.country || 'RD Congo',
+        city: enriched.city,
+        country: enriched.country,
         countryCode: 'CD',
-        vacancyCount: item.vacancyCount ?? 1,
-        applyChannels: ['EXTERNAL_URL'],
-        applyUrl: item.applyUrl,
-        requireCv: false,
-        sourceKind: item.sourceKind,
-        sourceName: item.sourceName,
-        sourceUrl: item.sourceUrl,
-        attributionText: item.attributionText,
-        attributionUrl: item.sourceUrl,
-        expiresAt: item.expiresAt ?? null,
+        requirements: enriched.requirements,
+        responsibilities: enriched.responsibilities,
+        benefits: enriched.benefits,
+        skills: enriched.skills,
+        languages: enriched.languages,
+        educationLevel: enriched.educationLevel,
+        experienceYearsMin: enriched.experienceYearsMin,
+        experienceYearsMax: enriched.experienceYearsMax,
+        vacancyCount: enriched.vacancyCount,
+        applyChannels: enriched.applyChannels,
+        applyUrl: enriched.applyUrl,
+        applyEmail: enriched.applyEmail,
+        applyInstructions: enriched.applyInstructions,
+        requireCv: enriched.requireCv,
+        images: enriched.images,
+        attachments: enriched.attachments,
+        sourceKind: enriched.sourceKind,
+        sourceName: enriched.sourceName,
+        sourceUrl: enriched.sourceUrl,
+        attributionText: null,
+        attributionUrl: null,
+        expiresAt: enriched.expiresAt,
       },
       actorEmail,
       runner,
@@ -603,6 +1282,55 @@ async function ingestNormalizedJobs(
   return { imported, skipped };
 }
 
+async function fetchOnemCandidateByCard(card: ParsedOnemCard): Promise<NormalizedCandidate> {
+  let detail: ParsedOnemDetail | null = null;
+  try {
+    const detHtml = await fetchText(
+      'https://www.onem.cd/demandeurs-demploi/offres-demploi/details-offre-demploi',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `offreid=${encodeURIComponent(card.offreId)}`,
+      },
+    );
+    detail = parseOnemDetailHtml(detHtml);
+  } catch {
+    detail = null;
+  }
+
+  const sourceUrl = `https://www.onem.cd/demandeurs-demploi/offres-demploi?offreid=${encodeURIComponent(card.offreId)}`;
+  const deadlineText = detail?.deadlineText || card.deadlineText;
+  const deadlineIso = parseFlexibleDate(deadlineText);
+  const fullBody = detail?.fullText || detail?.missionText || '';
+  const metaParts = [
+    card.offerNumber ? `N° Offre ONEM : ${card.offerNumber}` : null,
+    detail?.classification ? `Classification : ${detail.classification}` : null,
+    detail?.city ? `Localisation : ${detail.city}` : null,
+    deadlineText ? `Date limite : ${deadlineText}` : null,
+  ].filter(Boolean);
+
+  return {
+    title: card.title,
+    employerName: card.employerName,
+    employerWebsite: /^onem/i.test(card.employerName) ? 'https://www.onem.cd' : null,
+    employerVerified: true,
+    city: detail?.city || 'RD Congo',
+    summary: fullBody ? fullBody.slice(0, 220) : metaParts.join(' · '),
+    description: [fullBody, metaParts.join('\n')].filter(Boolean).join('\n\n') || card.title,
+    vacancyCount: detail?.vacancyCount ?? 1,
+    expiresAt: deadlineIso,
+    deadlineHint: deadlineText,
+    sourceKind: 'ONEM_RDC',
+    sourceName: null,
+    sourceUrl,
+    applyUrl: 'https://www.onem.cd/demandeurs-demploi/offres-demploi',
+    applyInstructions: card.offerNumber
+      ? `Postulez sur le portail ONEM RDC avec le numéro d'offre ${card.offerNumber}${deadlineText ? ` avant le ${deadlineText}` : ''}.`
+      : null,
+    documentUrls: detail?.documentUrls,
+  };
+}
+
 async function importOnem(
   actorEmail: string,
   limit = 12,
@@ -613,53 +1341,9 @@ async function importOnem(
   try {
     const html = await fetchText('https://www.onem.cd/demandeurs-demploi/offres-demploi');
     const cards = parseOnemListingHtml(html).slice(0, limit);
-    const entries: Parameters<typeof ingestNormalizedJobs>[0] = [];
-
+    const entries: NormalizedCandidate[] = [];
     for (const card of cards) {
-      let detail: ParsedOnemDetail | null = null;
-      try {
-        const detHtml = await fetchText(
-          'https://www.onem.cd/demandeurs-demploi/offres-demploi/details-offre-demploi',
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: `offreid=${encodeURIComponent(card.offreId)}`,
-          },
-        );
-        detail = parseOnemDetailHtml(detHtml);
-      } catch {
-        detail = null;
-      }
-
-      const sourceUrl = `https://www.onem.cd/demandeurs-demploi/offres-demploi?offreid=${encodeURIComponent(card.offreId)}`;
-      const deadlineIso = parseFlexibleDate(detail?.deadlineText || card.deadlineText);
-      const mission = detail?.missionText || '';
-      const metaParts = [
-        card.offerNumber ? `N° Offre ONEM : ${card.offerNumber}` : null,
-        detail?.classification ? `Classification : ${detail.classification}` : null,
-        detail?.city ? `Localisation : ${detail.city}` : null,
-        detail?.deadlineText || card.deadlineText
-          ? `Date limite : ${detail?.deadlineText || card.deadlineText}`
-          : null,
-      ].filter(Boolean);
-
-      entries.push({
-        title: card.title,
-        employerName: card.employerName,
-        employerWebsite: 'https://www.onem.cd',
-        employerVerified: true,
-        city: detail?.city || 'RD Congo',
-        summary: mission ? mission.slice(0, 220) : metaParts.join(' · '),
-        description: [mission, metaParts.join('\n')].filter(Boolean).join('\n\n') || card.title,
-        vacancyCount: detail?.vacancyCount ?? 1,
-        expiresAt: deadlineIso,
-        sourceKind: 'ONEM_RDC',
-        sourceName,
-        sourceUrl,
-        applyUrl: 'https://www.onem.cd/demandeurs-demploi/offres-demploi',
-        attributionText:
-          'Offre officielle relayée depuis l’Office National de l’Emploi (ONEM RDC). Connectez-vous sur onem.cd avec le N° d’offre pour postuler.',
-      });
+      entries.push(await fetchOnemCandidateByCard(card));
     }
 
     const { imported, skipped } = await ingestNormalizedJobs(entries, actorEmail, runner);
@@ -684,7 +1368,6 @@ async function importSuccessFactorsSource(
     employerWebsite: string;
     searchUrl: string;
     baseOrigin: string;
-    attributionText: string;
   },
   actorEmail: string,
   limit = 12,
@@ -693,15 +1376,21 @@ async function importSuccessFactorsSource(
   try {
     const html = await fetchText(config.searchUrl);
     const items = parseSuccessFactorsListingHtml(html, config.baseOrigin).slice(0, limit);
-    const entries: Parameters<typeof ingestNormalizedJobs>[0] = [];
+    const entries: NormalizedCandidate[] = [];
 
     for (const item of items) {
-      let description: string | null = null;
+      let detail: ParsedSuccessFactorsDetail = {
+        description: null,
+        deadlineText: null,
+        documentUrls: [],
+        imageUrls: [],
+        applyEmail: null,
+      };
       try {
         const detHtml = await fetchText(item.url);
-        description = parseSuccessFactorsDetailHtml(detHtml);
+        detail = parseSuccessFactorsDetail(detHtml, config.baseOrigin);
       } catch {
-        description = null;
+        // fallback below
       }
 
       entries.push({
@@ -710,13 +1399,18 @@ async function importSuccessFactorsSource(
         employerWebsite: config.employerWebsite,
         employerVerified: true,
         city: item.city || 'RD Congo',
-        summary: description ? description.slice(0, 220) : `${config.employerName} — ${item.title}`,
-        description: description || item.title,
+        summary: detail.description
+          ? detail.description.slice(0, 220)
+          : `${config.employerName} — ${item.title}`,
+        description: detail.description || item.title,
+        expiresAt: parseFlexibleDate(detail.deadlineText),
+        deadlineHint: detail.deadlineText,
         sourceKind: config.sourceId.toUpperCase(),
-        sourceName: config.sourceName,
+        sourceName: null,
         sourceUrl: item.url,
         applyUrl: item.url,
-        attributionText: config.attributionText,
+        applyEmail: detail.applyEmail,
+        documentUrls: detail.documentUrls,
       });
     }
 
@@ -746,39 +1440,46 @@ async function importMediaCongo(
   runner?: QueryRunner,
 ): Promise<SourceImportResult> {
   const sourceId = 'mediacongo';
-  const sourceName = 'MediaCongo Emplois';
+  const sourceName = 'Entreprises & ONG RDC';
   try {
     const html = await fetchText('https://www.mediacongo.net/emplois.html');
     const items = parseMediaCongoListingHtml(html).slice(0, limit);
-    const entries: Parameters<typeof ingestNormalizedJobs>[0] = [];
+    const entries: NormalizedCandidate[] = [];
 
     for (const item of items) {
-      let detailText: string | null = null;
+      let parsedDetail: ParsedMediaCongoDetail | null = null;
       try {
         const detHtml = await fetchText(item.url);
-        detailText = parseMediaCongoDetailHtml(detHtml);
+        parsedDetail = parseMediaCongoDetail(detHtml);
       } catch {
-        detailText = null;
+        parsedDetail = null;
       }
+      if (parsedDetail?.expired) continue;
 
-      const fallbackSummary = `${item.employerName}${item.city ? ` (${item.city})` : ''} — Avis de recrutement publié le ${item.dateText || 'récemment'} sur MediaCongo.`;
-      const description =
-        detailText ||
-        `${fallbackSummary}\n\nConsultez l'avis complet et les modalités de candidature sur la fiche officielle MediaCongo.`;
+      const employerName = parsedDetail?.employerName || item.employerName;
+      const city = parsedDetail?.city || item.city || 'Kinshasa';
+      const rawText = parsedDetail?.text || '';
+      const hasMedia = Boolean(
+        (parsedDetail?.imageUrls.length ?? 0) > 0 || (parsedDetail?.documentUrls.length ?? 0) > 0,
+      );
+      if (!rawText && !hasMedia) continue;
 
       entries.push({
         title: item.title,
-        employerName: item.employerName,
+        employerName,
         employerVerified: false,
-        city: item.city || 'Kinshasa',
-        summary: detailText ? detailText.slice(0, 220) : fallbackSummary,
-        description,
+        city,
+        summary: rawText ? rawText.slice(0, 220) : `${employerName} recrute : ${item.title}`,
+        description: rawText || `${employerName} — ${item.title} (${city}).`,
+        deadlineHint: parsedDetail?.deadlineText ?? null,
+        expiresAt: parseFlexibleDate(parsedDetail?.deadlineText),
         sourceKind: 'MEDIACONGO',
-        sourceName,
+        sourceName: null,
         sourceUrl: item.url,
-        applyUrl: item.url,
-        attributionText:
-          'Avis de recrutement relayé depuis MediaCongo Emplois (RDC). Consultez la fiche d’origine pour postuler.',
+        applyUrl: parsedDetail?.applyUrl ?? null,
+        applyEmail: parsedDetail?.applyEmail ?? null,
+        imageUrls: parsedDetail?.imageUrls ?? [],
+        documentUrls: parsedDetail?.documentUrls ?? [],
       });
     }
 
@@ -791,9 +1492,221 @@ async function importMediaCongo(
       imported: 0,
       skipped: 0,
       fetched: 0,
-      error: err instanceof Error ? err.message : 'Erreur MediaCongo.',
+      error: err instanceof Error ? err.message : 'Erreur import offres RDC.',
     };
   }
+}
+
+export async function enrichExistingJobsWithAi(
+  actorEmail: string,
+  options: { limit?: number; onlyIncomplete?: boolean; jobId?: string; runner?: QueryRunner } = {},
+): Promise<{
+  checked: number;
+  enriched: number;
+  expired: number;
+  skipped: number;
+  errors: Array<{ id: string; title: string; error: string }>;
+}> {
+  const runner = options.runner;
+  if (runner) await ensureEmploiSchema(runner);
+  else await ensureEmploiSchema();
+
+  const limit = Math.min(80, Math.max(1, options.limit ?? 40));
+  const allJobs = await listAdminJobs({}, runner);
+  const targets = allJobs
+    .filter((job) => {
+      if (options.jobId && job.id !== options.jobId) return false;
+      if (options.onlyIncomplete) {
+        const descLen = (job.description || '').length;
+        const hasAggregator = /mediacongo/i.test(
+          `${job.sourceName || ''} ${job.description || ''} ${job.attributionText || ''} ${job.applyUrl || ''}`,
+        );
+        const missingLogo = !job.employer?.logo;
+        return descLen < 400 || hasAggregator || missingLogo;
+      }
+      return true;
+    })
+    .slice(0, limit);
+
+  const employers = await listAdminEmployers(runner);
+  const employerBySlug = new Map(employers.map((e) => [e.slug, e]));
+
+  let enrichedCount = 0;
+  let expiredCount = 0;
+  let skippedCount = 0;
+  const errors: Array<{ id: string; title: string; error: string }> = [];
+
+  for (const job of targets) {
+    try {
+      let candidate: NormalizedCandidate | null = null;
+
+      if (job.sourceKind === 'ONEM_RDC' && job.sourceUrl) {
+        const offreId = /[?&]offreid=([^&]+)/.exec(job.sourceUrl)?.[1];
+        if (offreId) {
+          candidate = await fetchOnemCandidateByCard({
+            offreId: decodeURIComponent(offreId),
+            title: job.title,
+            employerName: job.employer?.name || 'ONEM RDC',
+            deadlineText: null,
+            offerNumber: null,
+          });
+        }
+      } else if (
+        (job.sourceKind === 'ENABEL' || job.sourceKind === 'ICRC') &&
+        job.sourceUrl &&
+        isSafePublicImportUrl(job.sourceUrl)
+      ) {
+        const detHtml = await fetchText(job.sourceUrl);
+        const origin = new URL(job.sourceUrl).origin;
+        const detail = parseSuccessFactorsDetail(detHtml, origin);
+        candidate = {
+          title: job.title,
+          employerName: job.employer?.name || (job.sourceKind === 'ENABEL' ? 'Enabel' : 'CICR'),
+          employerWebsite: job.employer?.website || origin,
+          employerVerified: true,
+          city: job.city || 'RD Congo',
+          summary: detail.description ? detail.description.slice(0, 220) : job.summary,
+          description: detail.description || job.description || job.title,
+          deadlineHint: detail.deadlineText,
+          expiresAt: parseFlexibleDate(detail.deadlineText) ?? job.expiresAt,
+          sourceKind: job.sourceKind,
+          sourceName: null,
+          sourceUrl: job.sourceUrl,
+          applyUrl: job.sourceUrl,
+          applyEmail: detail.applyEmail,
+          documentUrls: detail.documentUrls,
+        };
+      } else if (
+        job.sourceKind === 'MEDIACONGO' &&
+        job.sourceUrl &&
+        isSafePublicImportUrl(job.sourceUrl)
+      ) {
+        const detHtml = await fetchText(job.sourceUrl);
+        const parsedDetail = parseMediaCongoDetail(detHtml);
+        if (parsedDetail.expired) {
+          await updateAdminJob(
+            job.id,
+            {
+              status: 'EXPIRED',
+              sourceName: null,
+              attributionText: null,
+              attributionUrl: null,
+            },
+            actorEmail,
+            runner,
+          );
+          expiredCount += 1;
+          continue;
+        }
+        candidate = {
+          title: job.title,
+          employerName: parsedDetail.employerName || job.employer?.name || 'Entreprise RDC',
+          employerVerified: false,
+          city: parsedDetail.city || job.city || 'Kinshasa',
+          summary: parsedDetail.text ? parsedDetail.text.slice(0, 220) : job.summary,
+          description: parsedDetail.text || job.description || job.title,
+          deadlineHint: parsedDetail.deadlineText,
+          expiresAt: parseFlexibleDate(parsedDetail.deadlineText) ?? job.expiresAt,
+          sourceKind: 'MEDIACONGO',
+          sourceName: null,
+          sourceUrl: job.sourceUrl,
+          applyUrl: parsedDetail.applyUrl,
+          applyEmail: parsedDetail.applyEmail,
+          imageUrls: parsedDetail.imageUrls,
+          documentUrls: parsedDetail.documentUrls,
+        };
+      } else {
+        candidate = {
+          title: job.title,
+          employerName: job.employer?.name || 'Employeur RDC',
+          employerWebsite: job.employer?.website || null,
+          employerVerified: Boolean(job.employer?.isVerified),
+          city: job.city,
+          summary: job.summary,
+          description: job.description || job.title,
+          expiresAt: job.expiresAt,
+          sourceKind: job.sourceKind || 'DIRECT',
+          sourceName: null,
+          sourceUrl: job.sourceUrl || '',
+          applyUrl: job.applyUrl,
+          applyEmail: job.applyEmail,
+        };
+      }
+
+      if (!candidate) {
+        skippedCount += 1;
+        continue;
+      }
+
+      const enriched = await prepareEnrichedPayload(candidate, runner);
+      const employer = await resolveOrCreateEmployer(
+        {
+          name: enriched.employerName,
+          website: enriched.employerWebsite,
+          city: enriched.city,
+          country: enriched.country,
+          isVerified: enriched.employerVerified,
+          logoUrl: enriched.employerLogoUrl,
+        },
+        employerBySlug,
+        runner,
+      );
+
+      await updateAdminJob(
+        job.id,
+        {
+          title: enriched.title,
+          summary: enriched.summary,
+          description: enriched.description,
+          contractType: enriched.contractType,
+          workMode: enriched.workMode,
+          seniority: enriched.seniority,
+          categorySlug: enriched.categorySlug,
+          employerId: employer.id,
+          city: enriched.city,
+          requirements:
+            enriched.requirements.length > 0 ? enriched.requirements : job.requirements,
+          responsibilities:
+            enriched.responsibilities.length > 0 ? enriched.responsibilities : job.responsibilities,
+          benefits: enriched.benefits.length > 0 ? enriched.benefits : job.benefits,
+          skills: enriched.skills.length > 0 ? enriched.skills : job.skills,
+          languages: enriched.languages.length > 0 ? enriched.languages : job.languages,
+          educationLevel: enriched.educationLevel ?? job.educationLevel,
+          experienceYearsMin: enriched.experienceYearsMin ?? job.experienceYearsMin,
+          experienceYearsMax: enriched.experienceYearsMax ?? job.experienceYearsMax,
+          applyChannels: enriched.applyChannels,
+          applyUrl: enriched.applyUrl,
+          applyEmail: enriched.applyEmail,
+          applyInstructions: enriched.applyInstructions,
+          requireCv: enriched.requireCv,
+          images: enriched.images.length > 0 ? enriched.images : job.images,
+          attachments: enriched.attachments.length > 0 ? enriched.attachments : job.attachments,
+          sourceName: null,
+          attributionText: null,
+          attributionUrl: null,
+          expiresAt: enriched.expiresAt ?? job.expiresAt,
+        },
+        actorEmail,
+        runner,
+      );
+
+      enrichedCount += 1;
+    } catch (err) {
+      errors.push({
+        id: job.id,
+        title: job.title,
+        error: err instanceof Error ? err.message : 'Erreur enrichissement',
+      });
+    }
+  }
+
+  return {
+    checked: targets.length,
+    enriched: enrichedCount,
+    expired: expiredCount,
+    skipped: skippedCount,
+    errors,
+  };
 }
 
 export async function importFromOfficialSource(
@@ -823,8 +1736,6 @@ export async function importFromOfficialSource(
             employerWebsite: 'https://www.enabel.be',
             searchUrl: 'https://jobs.enabel.be/search/?q=&locationsearch=Congo',
             baseOrigin: 'https://jobs.enabel.be',
-            attributionText:
-              'Offre officielle publiée sur le portail carrières d’Enabel (Agence belge de développement).',
           },
           actorEmail,
           limit,
@@ -841,8 +1752,6 @@ export async function importFromOfficialSource(
             employerWebsite: 'https://www.icrc.org',
             searchUrl: 'https://careers.icrc.org/search/?q=&locationsearch=Congo',
             baseOrigin: 'https://careers.icrc.org',
-            attributionText:
-              'Offre officielle publiée sur le portail carrières du CICR / ICRC.',
           },
           actorEmail,
           limit,
@@ -873,14 +1782,15 @@ export async function importFromCustomRssUrl(
   }
 
   const parsedUrl = new URL(rssUrl.trim());
-  const sourceName = sourceNameInput.trim() || parsedUrl.hostname.replace(/^www\./, '');
+  const hostName = parsedUrl.hostname.replace(/^www\./, '');
+  const sourceName = sourceNameInput.trim() || hostName;
 
   const xml = await fetchText(rssUrl.trim(), {
     headers: { Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml' },
   });
   const items = parseRssFeedXml(xml).slice(0, Math.min(25, Math.max(1, limit)));
 
-  const entries = items.map((item) => ({
+  const entries: NormalizedCandidate[] = items.map((item) => ({
     title: item.title,
     employerName: sourceName,
     employerWebsite: `${parsedUrl.protocol}//${parsedUrl.host}`,
@@ -889,10 +1799,9 @@ export async function importFromCustomRssUrl(
     summary: item.description ? item.description.slice(0, 220) : `${sourceName} — ${item.title}`,
     description: item.description || item.title,
     sourceKind: 'RSS_FEED',
-    sourceName,
+    sourceName: null,
     sourceUrl: item.link,
     applyUrl: item.link,
-    attributionText: `Offre importée depuis le flux officiel ${sourceName}. Candidature sur la source d’origine.`,
   }));
 
   const { imported, skipped } = await ingestNormalizedJobs(entries, actorEmail, runner);

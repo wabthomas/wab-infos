@@ -1,6 +1,7 @@
 import { handleError, json, readBody, validOrigin } from '@/lib/redaction/rh/api';
 import { requireRhPermission } from '@/lib/redaction/rh/authorization';
 import {
+  enrichExistingJobsWithAi,
   importFromCustomRssUrl,
   importFromOfficialSource,
   OFFICIAL_EMPLOI_SOURCES,
@@ -8,6 +9,12 @@ import {
 } from '@/lib/redaction/rh/emploi-ingest';
 
 const VALID_SOURCES = new Set<string>(['all', 'onem', 'enabel', 'icrc', 'mediacongo', 'rss']);
+
+function authorizedByInternalSecret(request: Request): boolean {
+  const secret = request.headers.get('x-revalidation-secret')?.trim();
+  const expected = process.env.REVALIDATION_SECRET?.trim();
+  return Boolean(secret && expected && secret === expected);
+}
 
 export async function GET() {
   try {
@@ -19,16 +26,35 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!validOrigin(request)) return json({ error: 'Origine refusée.' }, 403);
+  const hasInternalSecret = authorizedByInternalSecret(request);
+  if (!hasInternalSecret && !validOrigin(request)) {
+    return json({ error: 'Origine refusée.' }, 403);
+  }
   try {
-    const user = await requireRhPermission('hr_manage');
-    const actorEmail = user.email || user.username || 'rh';
+    let actorEmail = 'ai-cron@wab-infos.com';
+    if (!hasInternalSecret) {
+      const user = await requireRhPermission('hr_manage');
+      actorEmail = user.email || user.username || 'rh';
+    }
+
     const body = (await readBody(request, 8_192).catch(() => ({}))) as {
+      action?: string;
       source?: string;
       limit?: number;
+      onlyIncomplete?: boolean;
+      jobId?: string;
       rssUrl?: string;
       sourceName?: string;
     };
+
+    if (body.action === 'enrich-existing') {
+      const summary = await enrichExistingJobsWithAi(actorEmail, {
+        limit: body.limit ?? 40,
+        onlyIncomplete: Boolean(body.onlyIncomplete),
+        jobId: body.jobId?.trim() || undefined,
+      });
+      return json({ action: 'enrich-existing', ...summary });
+    }
 
     const source = body.source || 'all';
     if (!VALID_SOURCES.has(source)) {

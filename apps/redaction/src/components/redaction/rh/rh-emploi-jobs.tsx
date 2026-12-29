@@ -136,6 +136,13 @@ export function RhEmploiJobs({ canManage = true }: { canManage?: boolean }) {
     fetched: number;
     error?: string;
   }> | null>(null);
+  const [enrichReport, setEnrichReport] = useState<{
+    checked: number;
+    enriched: number;
+    expired: number;
+    skipped: number;
+    errors: Array<{ id: string; title: string; error: string }>;
+  } | null>(null);
   const [rssUrl, setRssUrl] = useState('');
   const [rssName, setRssName] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -333,6 +340,7 @@ export function RhEmploiJobs({ canManage = true }: { canManage?: boolean }) {
   async function openSourcesModal() {
     setSourcesModalOpen(true);
     setImportReport(null);
+    setEnrichReport(null);
     if (officialSources.length === 0) {
       try {
         const res = await fetchRedaction('/api/redaction/rh/emploi/import-sources', {
@@ -345,6 +353,44 @@ export function RhEmploiJobs({ canManage = true }: { canManage?: boolean }) {
       } catch {
         // ignore
       }
+    }
+  }
+
+  async function runExistingEnrichment(onlyIncomplete: boolean) {
+    setImporting(true);
+    setImportingSourceId(onlyIncomplete ? 'enrich-incomplete' : 'enrich-all');
+    setError('');
+    setMessage('');
+    setImportReport(null);
+    setEnrichReport(null);
+    try {
+      const res = await fetchRedaction('/api/redaction/rh/emploi/import-sources', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'enrich-existing',
+          onlyIncomplete,
+          limit: 50,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Enrichissement impossible.');
+      setEnrichReport({
+        checked: data.checked ?? 0,
+        enriched: data.enriched ?? 0,
+        expired: data.expired ?? 0,
+        skipped: data.skipped ?? 0,
+        errors: data.errors ?? [],
+      });
+      await load();
+      setMessage(
+        `Enrichissement terminé : ${data.enriched ?? 0} offre(s) complétée(s), ${data.expired ?? 0} expirée(s).`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Enrichissement impossible.');
+    } finally {
+      setImporting(false);
+      setImportingSourceId(null);
     }
   }
 
@@ -1006,7 +1052,7 @@ export function RhEmploiJobs({ canManage = true }: { canManage?: boolean }) {
               <div>
                 <p className="text-sm font-bold text-foreground">Synchronisation complète RDC</p>
                 <p className="text-xs text-muted-foreground">
-                  Importe en une fois depuis ONEM RDC, Enabel RDC, CICR RDC et MediaCongo.
+                  Importe en une fois depuis ONEM RDC, Enabel RDC, CICR RDC et organismes partenaires.
                 </p>
               </div>
               <button
@@ -1021,6 +1067,30 @@ export function RhEmploiJobs({ canManage = true }: { canManage?: boolean }) {
                   <DownloadCloud className="h-3.5 w-3.5" />
                 )}
                 Tout importer
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5">
+              <div>
+                <p className="flex items-center gap-1.5 text-sm font-bold text-foreground">
+                  <Sparkles className="h-4 w-4 text-amber-600" /> Réparer &amp; enrichir les offres existantes (IA + logos + médias)
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Récupère le contenu complet, images et PDF, restructure par IA, ajoute le logo de l&apos;entreprise et retire les mentions agrégateur.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={importing}
+                onClick={() => void runExistingEnrichment(false)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-amber-600/30 bg-amber-600 px-3.5 text-xs font-semibold text-white shadow-sm hover:bg-amber-700 disabled:opacity-60"
+              >
+                {importing && importingSourceId === 'enrich-all' ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5" />
+                )}
+                Enrichir toutes les offres
               </button>
             </div>
 
@@ -1098,6 +1168,18 @@ export function RhEmploiJobs({ canManage = true }: { canManage?: boolean }) {
                 Importer ce flux RSS/Atom
               </button>
             </div>
+
+            {enrichReport ? (
+              <div className="space-y-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs">
+                <p className="flex items-center gap-1.5 font-bold text-emerald-800 dark:text-emerald-200">
+                  <CheckCircle2 className="h-4 w-4" /> Enrichissement IA terminé
+                </p>
+                <p className="text-foreground/90">
+                  {enrichReport.checked} vérifiée(s) · <strong>{enrichReport.enriched} enrichie(s)</strong> · {enrichReport.expired} expirée(s) archivée(s)
+                  {enrichReport.errors.length ? ` · ${enrichReport.errors.length} erreur(s)` : ''}
+                </p>
+              </div>
+            ) : null}
 
             {importReport ? (
               <div className="space-y-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs">

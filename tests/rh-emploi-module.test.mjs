@@ -17,6 +17,7 @@ import {
   estimatePublicSalary,
   getAdminApplicationCv,
   getEmploiAdminDashboard,
+  getEmploiMediaById,
   getObservedSalaryIndex,
   getPublicCompanyPage,
   getPublicJobAvailability,
@@ -31,7 +32,9 @@ import {
   listAdminReports,
   listPublicCategories,
   recordPublicJobView,
+  saveEmploiMedia,
   searchPublicJobs,
+  setEmployerLogoIfEmpty,
   submitPublicApplication,
   trackPublicApplication,
   unsubscribeJobAlert,
@@ -39,6 +42,7 @@ import {
   updateAdminJob,
   updateAdminReportStatus,
 } from '../apps/redaction/src/lib/redaction/rh/emploi-db';
+import { stripAggregatorMentions } from '../apps/redaction/src/lib/redaction/rh/emploi-ai';
 import { buildAdminRhNavStructure } from '../apps/redaction/src/lib/redaction/rh/rh-admin-nav';
 import { buildAdminAccountGroups } from '../apps/redaction/src/lib/redaction/rh/account-menu';
 import { rhScreenInfo } from '../apps/redaction/src/lib/redaction/rh/rh-screens';
@@ -46,11 +50,13 @@ import {
   isSafePublicImportUrl,
   OFFICIAL_EMPLOI_SOURCES,
   parseFlexibleDate,
+  parseMediaCongoDetail,
   parseMediaCongoDetailHtml,
   parseMediaCongoListingHtml,
   parseOnemDetailHtml,
   parseOnemListingHtml,
   parseRssFeedXml,
+  parseSuccessFactorsDetail,
   parseSuccessFactorsDetailHtml,
   parseSuccessFactorsListingHtml,
 } from '../apps/redaction/src/lib/redaction/rh/emploi-ingest';
@@ -239,6 +245,51 @@ test('emploi-db (PGlite) : cycle complet RH Emploi + portail public autonome', a
     const dash = await getEmploiAdminDashboard(pg);
     assert.equal(dash.activeJobs, 1);
     assert.equal(dash.interviewApplications, 1);
+
+    // 5. Stockage média local (images / PDF / logo employeur) & persistance sur offre
+    const imgMedia = await saveEmploiMedia(
+      {
+        kind: 'IMAGE',
+        fileName: 'avis-enabel.jpg',
+        mimeType: 'image/jpeg',
+        bytes: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]),
+        sourceUrl: 'https://example.org/avis.jpg',
+      },
+      pg,
+    );
+    const pdfMedia = await saveEmploiMedia(
+      {
+        kind: 'DOCUMENT',
+        fileName: 'tdr.pdf',
+        mimeType: 'application/pdf',
+        bytes: Buffer.from('%PDF-1.4 tdr document'),
+        label: 'Termes de référence',
+      },
+      pg,
+    );
+    const logoMedia = await saveEmploiMedia(
+      {
+        kind: 'LOGO',
+        fileName: 'congo-logo.png',
+        mimeType: 'image/png',
+        bytes: Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]),
+      },
+      pg,
+    );
+    await setEmployerLogoIfEmpty(emp2.id, logoMedia.url, pg);
+    await updateAdminJob(
+      draftJob.id,
+      { images: [imgMedia], attachments: [pdfMedia] },
+      'admin@wab-infos.com',
+      pg,
+    );
+    const loadedMedia = await getEmploiMediaById(pdfMedia.id, pg);
+    assert.equal(loadedMedia?.fileName, 'tdr.pdf');
+    assert.equal(loadedMedia?.mimeType, 'application/pdf');
+    const detailWithMedia = await getPublicJobBySlug(published.slug, pg);
+    assert.equal(detailWithMedia?.employer?.logo, logoMedia.url);
+    assert.equal(detailWithMedia?.images.length, 1);
+    assert.equal(detailWithMedia?.attachments.length, 1);
   } finally {
     await pg.close();
   }
@@ -372,11 +423,17 @@ test('parseurs sources officielles RDC (ONEM, Enabel/CICR, MediaCongo, RSS) & an
   assert.equal(sfItems.length, 1);
   assert.equal(sfItems[0].city, 'Kisangani');
   const sfDet = parseSuccessFactorsDetailHtml(
-    `<span class="jobdescription">${'A'.repeat(90)} description officielle Enabel.</span>`,
+    `<span class="jobdescription"><span>Intro Enabel</span><p>${'B'.repeat(90)} description officielle Enabel complète.</p></span>`,
   );
-  assert.ok(sfDet?.includes('description officielle Enabel'));
+  assert.ok(sfDet?.includes('description officielle Enabel complète'));
+  const sfFull = parseSuccessFactorsDetail(
+    `<span class="jobdescription"><span>Contexte RDC</span><span>Mission principale longue ${'C'.repeat(80)}</span>Date limite : 30-01-2027 <a href="/files/tdr.pdf">Télécharger TDR</a></span>`,
+    'https://jobs.enabel.be',
+  );
+  assert.ok(sfFull.description?.includes('Mission principale longue'));
+  assert.equal(sfFull.documentUrls[0]?.url, 'https://jobs.enabel.be/files/tdr.pdf');
 
-  // 3. MediaCongo
+  // 3. Organisme RDC (images, PDF, email, expiration & suppression mention agrégateur)
   const mcHtml = `
     <table>
       <tr><td></td><td><a href="emploi-societe-45500_fhi360_consultant.html">Consultant AMR OEM45500</a></td><td>FHI360</td><td>Kinshasa</td><td>25.12.2026</td><td></td></tr>
@@ -390,6 +447,35 @@ test('parseurs sources officielles RDC (ONEM, Enabel/CICR, MediaCongo, RSS) & an
   assert.equal(
     parseMediaCongoDetailHtml('<div class="article_ttext"><p>Description complète du poste basé à Kinshasa avec dossier de candidature.</p></div>')?.includes('Description complète'),
     true,
+  );
+  const mcDet = parseMediaCongoDetail(`
+    <div class="emploi_section">Lieu</div>
+    <div class="article_ttext"><p>Goma</p></div>
+    <!-- END ARTICLE TTEXT -->
+    <div class="emploi_section">Organisme</div>
+    <div class="article_ttext"><p>SANRU ASBL</p></div>
+    <!-- END ARTICLE TTEXT -->
+    <div class="emploi_section">Description</div>
+    <div class="article_ttext">
+      <p>Recrutement d'un auditeur interne. Envoyez votre CV à recrutement@sanru.cd</p>
+      <p><img src="dpics/filesmanager/jobaof/2026/12/sanru_01.jpg" /></p>
+      <p><a href="dpics/filesmanager/tdr-sanru.pdf">Télécharger les TDR</a></p>
+    </div>
+    <!-- END ARTICLE TTEXT -->
+  `);
+  assert.equal(mcDet.expired, false);
+  assert.equal(mcDet.employerName, 'SANRU ASBL');
+  assert.equal(mcDet.city, 'Goma');
+  assert.equal(mcDet.applyEmail, 'recrutement@sanru.cd');
+  assert.deepEqual(mcDet.imageUrls, ['https://www.mediacongo.net/dpics/filesmanager/jobaof/2026/12/sanru_01.jpg']);
+  assert.equal(mcDet.documentUrls[0]?.url, 'https://www.mediacongo.net/dpics/filesmanager/tdr-sanru.pdf');
+
+  const mcExpired = parseMediaCongoDetail(`<div class="avis_title">Offre d'emploi non valide</div>`);
+  assert.equal(mcExpired.expired, true);
+
+  assert.equal(
+    stripAggregatorMentions('Offre SANRU ASBL relayée sur MediaCongo Emplois via https://www.mediacongo.net/emploi-1.html'),
+    'Offre SANRU ASBL relayée via',
   );
 
   // 4. RSS + anti-SSRF

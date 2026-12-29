@@ -10,9 +10,11 @@ import {
   CheckCircle2,
   ChevronLeft,
   Clock,
+  Download,
   ExternalLink,
   FileText,
   GraduationCap,
+  Image as ImageIcon,
   Languages,
   Loader2,
   Mail,
@@ -22,8 +24,10 @@ import {
   Users,
   Wallet,
   Wifi,
+  X,
 } from 'lucide-react';
 import {
+  CompanyLogo,
   formatSalary,
   JobResultCard,
   JobStatusBadge,
@@ -68,6 +72,7 @@ export function JobDetailView({
   const [submitting, setSubmitting] = useState(false);
   const [trackUrl, setTrackUrl] = useState<string | null>(null);
   const [reported, setReported] = useState(false);
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
   const slug = detail.slug;
 
@@ -167,42 +172,49 @@ export function JobDetailView({
 
           <div className="card-elevated rounded-2xl p-4 sm:p-6">
             <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <h1 className="font-display break-words text-xl font-bold leading-snug text-foreground sm:text-2xl lg:text-3xl">
-                  {detail.title}
-                </h1>
-                <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                  {detail.employer?.slug ? (
-                    <Link
-                      href={`/emploi/entreprises/${detail.employer.slug}`}
-                      className="inline-flex min-w-0 items-center gap-1 break-words font-semibold text-foreground hover:text-primary"
-                    >
-                      {company}
-                      {detail.employer.isVerified ? (
-                        <BadgeCheck className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
-                      ) : null}
-                    </Link>
-                  ) : (
-                    <span className="inline-flex min-w-0 items-center gap-1 break-words font-semibold text-foreground">
-                      {company}
-                      {detail.employer?.isVerified ? (
-                        <BadgeCheck className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
-                      ) : null}
-                    </span>
-                  )}
-                  {detail.city || detail.country ? (
-                    <span className="inline-flex items-center gap-1">
-                      <MapPin className="h-4 w-4 shrink-0" aria-hidden />
-                      {[detail.district, detail.city, detail.country].filter(Boolean).join(', ')}
-                    </span>
-                  ) : null}
-                  {detail.publishedAt ? (
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="h-4 w-4 shrink-0" aria-hidden />
-                      Publiée {timeAgo(detail.publishedAt)}
-                    </span>
-                  ) : null}
-                </p>
+              <div className="flex min-w-0 flex-1 items-start gap-3.5 sm:gap-4">
+                <CompanyLogo
+                  name={company}
+                  logo={detail.employer?.logo ?? detail.shop?.logo}
+                  size="lg"
+                />
+                <div className="min-w-0 flex-1">
+                  <h1 className="font-display break-words text-xl font-bold leading-snug text-foreground sm:text-2xl lg:text-3xl">
+                    {detail.title}
+                  </h1>
+                  <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                    {detail.employer?.slug ? (
+                      <Link
+                        href={`/emploi/entreprises/${detail.employer.slug}`}
+                        className="inline-flex min-w-0 items-center gap-1 break-words font-semibold text-foreground hover:text-primary"
+                      >
+                        {company}
+                        {detail.employer.isVerified ? (
+                          <BadgeCheck className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+                        ) : null}
+                      </Link>
+                    ) : (
+                      <span className="inline-flex min-w-0 items-center gap-1 break-words font-semibold text-foreground">
+                        {company}
+                        {detail.employer?.isVerified ? (
+                          <BadgeCheck className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+                        ) : null}
+                      </span>
+                    )}
+                    {detail.city || detail.country ? (
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="h-4 w-4 shrink-0" aria-hidden />
+                        {[detail.district, detail.city, detail.country].filter(Boolean).join(', ')}
+                      </span>
+                    ) : null}
+                    {detail.publishedAt ? (
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="h-4 w-4 shrink-0" aria-hidden />
+                        Publiée {timeAgo(detail.publishedAt)}
+                      </span>
+                    ) : null}
+                  </p>
+                </div>
               </div>
 
               <button
@@ -255,27 +267,6 @@ export function JobDetailView({
                 </span>
               ) : null}
             </div>
-
-            {detail.sourceName ? (
-              <p className="mt-4 rounded-xl bg-muted/60 p-3 text-xs text-muted-foreground">
-                Offre collectée depuis {detail.sourceName}.{' '}
-                {detail.attributionText ??
-                  "Wab-infos Emploi republie cette annonce et renvoie vers la source d'origine pour postuler."}
-                {detail.attributionUrl ? (
-                  <>
-                    {' '}
-                    <a
-                      className="font-semibold text-primary underline"
-                      href={detail.attributionUrl}
-                      target="_blank"
-                      rel="noreferrer nofollow"
-                    >
-                      Voir la source
-                    </a>
-                  </>
-                ) : null}
-              </p>
-            ) : null}
           </div>
 
           {detail.employer?.description || detail.employer?.industry || detail.employer?.website ? (
@@ -313,6 +304,66 @@ export function JobDetailView({
             <section className="card-elevated rounded-2xl p-4 sm:p-5">
               <h2 className="text-base font-bold text-foreground">Description du poste</h2>
               <JobDescription value={detail.description} />
+            </section>
+          ) : null}
+
+          {detail.attachments && detail.attachments.length > 0 ? (
+            <section className="card-elevated rounded-2xl p-4 sm:p-5">
+              <h2 className="flex items-center gap-2 text-base font-bold text-foreground">
+                <FileText className="h-4 w-4 text-primary" aria-hidden />
+                Documents de l&apos;offre
+              </h2>
+              <ul className="mt-3 space-y-2">
+                {detail.attachments.map((doc) => (
+                  <li key={doc.id || doc.url}>
+                    <a
+                      href={`${doc.url}${doc.url.includes('?') ? '&' : '?'}download=1`}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/70 px-3.5 py-2.5 text-sm transition-colors hover:border-primary/40 hover:bg-muted/60"
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <FileText className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+                        <span className="truncate font-semibold text-foreground">
+                          {doc.label || doc.fileName}
+                        </span>
+                      </span>
+                      <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-primary">
+                        {doc.sizeBytes > 0 ? `${Math.max(1, Math.round(doc.sizeBytes / 1024))} Ko · ` : ''}
+                        <Download className="h-3.5 w-3.5" aria-hidden /> Télécharger
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {detail.images && detail.images.length > 0 ? (
+            <section className="card-elevated rounded-2xl p-4 sm:p-5">
+              <h2 className="flex items-center gap-2 text-base font-bold text-foreground">
+                <ImageIcon className="h-4 w-4 text-primary" aria-hidden />
+                Avis officiel &amp; visuels ({detail.images.length})
+              </h2>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {detail.images.map((img, idx) => (
+                  <button
+                    key={img.id || img.url}
+                    type="button"
+                    onClick={() => setLightboxUrl(img.url)}
+                    className="group relative overflow-hidden rounded-xl border border-border bg-white text-left shadow-xs transition-all hover:border-primary/50 hover:shadow-md"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={img.url}
+                      alt={`${detail.title} — page ${idx + 1}`}
+                      className="max-h-96 w-full object-contain bg-white"
+                      loading="lazy"
+                    />
+                    <span className="block border-t border-border/60 bg-muted/40 px-3 py-1.5 text-[11px] font-medium text-muted-foreground group-hover:text-primary">
+                      Page {idx + 1} · Cliquer pour agrandir
+                    </span>
+                  </button>
+                ))}
+              </div>
             </section>
           ) : null}
 
@@ -442,15 +493,21 @@ export function JobDetailView({
               <div className="space-y-3">
                 <p className="font-bold text-foreground">Postuler à cette offre</p>
                 <p className="text-sm text-muted-foreground">
-                  Cette offre collectée se postule directement chez l’employeur.
+                  Candidatez directement auprès de <strong>{company}</strong> via le portail de
+                  recrutement officiel.
                 </p>
+                {detail.applyInstructions ? (
+                  <p className="rounded-xl bg-muted/60 p-3 text-xs text-muted-foreground">
+                    {detail.applyInstructions}
+                  </p>
+                ) : null}
                 <a
                   href={detail.applyUrl ?? '#'}
                   target="_blank"
                   rel="noreferrer nofollow"
                   className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
                 >
-                  Postuler sur le site d’origine <ExternalLink className="h-4 w-4" aria-hidden />
+                  Postuler chez {company} <ExternalLink className="h-4 w-4" aria-hidden />
                 </a>
               </div>
             ) : (
@@ -680,6 +737,32 @@ export function JobDetailView({
               Postuler à cette offre
             </a>
           )}
+        </div>
+      ) : null}
+
+      {lightboxUrl ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Aperçu du visuel de l'offre"
+          onClick={() => setLightboxUrl(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-xs"
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxUrl(null)}
+            aria-label="Fermer l'aperçu"
+            className="absolute right-4 top-4 inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={lightboxUrl}
+            alt={detail.title}
+            onClick={(event) => event.stopPropagation()}
+            className="max-h-[90vh] max-w-full rounded-xl bg-white object-contain shadow-2xl"
+          />
         </div>
       ) : null}
     </div>
