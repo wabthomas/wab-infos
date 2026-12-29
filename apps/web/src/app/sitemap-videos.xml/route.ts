@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getVideoPagePath, siteConfig } from '@/config/site';
 import { getAllVideosForSitemap } from '@/lib/strapi';
-import { getChannelRecentVideos } from '@/lib/youtube-channel';
+import { getChannelLatestVideos } from '@/lib/youtube-channel';
 import { getStrapiMediaAbsoluteUrl } from '@/lib/utils';
 import { getYoutubeThumbnailUrl } from '@/lib/seo';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET() {
   const entries: {
@@ -42,7 +44,7 @@ export async function GET() {
   try {
     const channelId = siteConfig.youtubeChannelId;
     if (channelId) {
-      const recent = await getChannelRecentVideos(channelId, 100);
+      const recent = await getChannelLatestVideos(channelId, 100, { revalidate: 3600 });
       for (const video of recent) {
         addEntry({
           youtubeId: video.videoId,
@@ -60,12 +62,13 @@ export async function GET() {
   const urls = entries
     .map((video) => {
       const pageUrl = `${siteConfig.url}${getVideoPagePath(video.youtubeId)}`;
+      const description = video.description.trim().slice(0, 2048);
       return `  <url>
     <loc>${escapeXml(pageUrl)}</loc>
     <video:video>
       <video:thumbnail_loc>${escapeXml(video.thumbnail)}</video:thumbnail_loc>
       <video:title>${escapeXml(video.title)}</video:title>
-      <video:description>${escapeXml(video.description)}</video:description>
+      <video:description>${escapeXml(description)}</video:description>
       <video:player_loc allow_embed="yes">${escapeXml(`https://www.youtube.com/embed/${video.youtubeId}`)}</video:player_loc>
       <video:publication_date>${video.publishedAt}</video:publication_date>
       <video:family_friendly>yes</video:family_friendly>
@@ -85,7 +88,7 @@ ${urls}
   return new NextResponse(xml, {
     headers: {
       'Content-Type': 'application/xml; charset=utf-8',
-      'Cache-Control': 'public, max-age=3600, s-maxage=3600',
+      'Cache-Control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=7200',
     },
   });
 }

@@ -98,3 +98,18 @@ test('rédacteur IA : aucune troncature brute .slice(0, 70) / .slice(0, 160) sur
   );
   assert.equal(truncate('RDC : titre court complet', 70), 'RDC : titre court complet');
 });
+
+test('sitemap vidéos : pagination YouTube playlistItems (100 vidéos récentes) + force-dynamic', async () => {
+  const [yt, videoRoute, sitemapData] = await Promise.all([
+    read('apps/web/src/lib/youtube-channel.ts'),
+    read('apps/web/src/app/sitemap-videos.xml/route.ts'),
+    read('apps/web/src/lib/sitemap-data.ts'),
+  ]);
+
+  assert.match(yt, /nextPageToken/);
+  assert.match(yt, /pageToken/);
+  assert.match(videoRoute, /export const dynamic = 'force-dynamic';/);
+  assert.match(videoRoute, /getChannelLatestVideos\(channelId, 100/);
+  assert.match(videoRoute, /\.slice\(0, 2048\)/);
+  assert.match(sitemapData, /getChannelLatestVideos\(channelId, 100/);
+});

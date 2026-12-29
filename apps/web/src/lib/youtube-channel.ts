@@ -654,45 +654,57 @@ function isHiddenPlaylistVideo(title: string): boolean {
 async function getPlaylistVideosFromApi(
   playlistId: string,
   apiKey: string,
-  limit: number
+  limit: number,
+  revalidate = 600
 ): Promise<YoutubeChannelVideo[]> {
   try {
-    const url = new URL('https://www.googleapis.com/youtube/v3/playlistItems');
-    url.searchParams.set('part', 'snippet');
-    url.searchParams.set('playlistId', playlistId);
-    url.searchParams.set('maxResults', String(Math.min(limit, 50)));
-    url.searchParams.set('key', apiKey);
-
-    const response = await fetch(url, { next: { revalidate: 600 } });
-    if (!response.ok) return [];
-
-    const data = (await response.json()) as {
-      items?: {
-        snippet?: {
-          title?: string;
-          description?: string;
-          publishedAt?: string;
-          resourceId?: { videoId?: string };
-        };
-      }[];
-    };
-
     const videos: YoutubeChannelVideo[] = [];
-    for (const item of data.items ?? []) {
-      const snippet = item.snippet;
-      const videoId = snippet?.resourceId?.videoId;
-      const title = snippet?.title?.trim();
-      if (!videoId || !title || isHiddenPlaylistVideo(title) || !snippet.publishedAt) continue;
-      videos.push({
-        videoId,
-        title,
-        publishedAt: snippet.publishedAt,
-        link: `https://www.youtube.com/watch?v=${videoId}&list=${playlistId}`,
-        description: snippet.description
-          ? truncateVideoDescription(snippet.description)
-          : undefined,
-      });
-      if (videos.length >= limit) break;
+    let pageToken: string | undefined;
+    const maxPages = Math.min(Math.max(Math.ceil(limit / 50), 1), 4);
+
+    for (let page = 0; page < maxPages && videos.length < limit; page++) {
+      const remaining = limit - videos.length;
+      const url = new URL('https://www.googleapis.com/youtube/v3/playlistItems');
+      url.searchParams.set('part', 'snippet');
+      url.searchParams.set('playlistId', playlistId);
+      url.searchParams.set('maxResults', String(Math.min(remaining, 50)));
+      if (pageToken) url.searchParams.set('pageToken', pageToken);
+      url.searchParams.set('key', apiKey);
+
+      const response = await fetch(url, { next: { revalidate } });
+      if (!response.ok) break;
+
+      const data = (await response.json()) as {
+        nextPageToken?: string;
+        items?: {
+          snippet?: {
+            title?: string;
+            description?: string;
+            publishedAt?: string;
+            resourceId?: { videoId?: string };
+          };
+        }[];
+      };
+
+      for (const item of data.items ?? []) {
+        const snippet = item.snippet;
+        const videoId = snippet?.resourceId?.videoId;
+        const title = snippet?.title?.trim();
+        if (!videoId || !title || isHiddenPlaylistVideo(title) || !snippet.publishedAt) continue;
+        videos.push({
+          videoId,
+          title,
+          publishedAt: snippet.publishedAt,
+          link: `https://www.youtube.com/watch?v=${videoId}&list=${playlistId}`,
+          description: snippet.description
+            ? truncateVideoDescription(snippet.description)
+            : undefined,
+        });
+        if (videos.length >= limit) break;
+      }
+
+      pageToken = data.nextPageToken;
+      if (!pageToken) break;
     }
     return videos;
   } catch {
@@ -716,14 +728,20 @@ async function getPlaylistVideos(
   );
 }
 
-/** Dernières mises en ligne : jusqu'à 24 via l'API, sinon le flux RSS (15 max). */
+/** Dernières mises en ligne : jusqu'à 100+ via l'API paginée, sinon le flux RSS (15 max). */
 export async function getChannelLatestVideos(
   channelId: string,
-  limit = LATEST_UPLOADS_LIMIT
+  limit = LATEST_UPLOADS_LIMIT,
+  options?: { revalidate?: number }
 ): Promise<YoutubeChannelVideo[]> {
   const apiKey = process.env.YOUTUBE_API_KEY;
   if (apiKey && channelId.startsWith('UC')) {
-    const uploads = await getPlaylistVideosFromApi(`UU${channelId.slice(2)}`, apiKey, limit);
+    const uploads = await getPlaylistVideosFromApi(
+      `UU${channelId.slice(2)}`,
+      apiKey,
+      limit,
+      options?.revalidate ?? 600
+    );
     if (uploads.length) return uploads;
   }
   return getChannelRecentVideos(channelId, Math.min(limit, 15));

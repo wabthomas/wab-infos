@@ -7,7 +7,7 @@ import {
   getArticlePathsChunk,
   getPublishedArticleCount,
 } from '@/lib/strapi';
-import { getChannelRecentVideos } from '@/lib/youtube-channel';
+import { getChannelLatestVideos } from '@/lib/youtube-channel';
 
 /** ~4k URLs/chunk — well under Google’s 50k/50MB limits, keeps each response fast. */
 export const ARTICLES_PER_SITEMAP = 4000;
@@ -137,7 +137,7 @@ async function videoAuthorTagEntries(): Promise<MetadataRoute.Sitemap> {
   try {
     const channelId = siteConfig.youtubeChannelId;
     if (channelId) {
-      const recent = await getChannelRecentVideos(channelId, 50);
+      const recent = await getChannelLatestVideos(channelId, 100, { revalidate: 3600 });
       for (const entry of recent) {
         if (seenVideoIds.has(entry.videoId)) continue;
         seenVideoIds.add(entry.videoId);
