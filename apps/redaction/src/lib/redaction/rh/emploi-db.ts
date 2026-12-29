@@ -558,7 +558,18 @@ export async function getPublicJobBySlug(
     [slug],
   );
   if (!result.rows[0]) return null;
-  return rowToJobDetail(result.rows[0]);
+  const detail = rowToJobDetail(result.rows[0]);
+  if (
+    detail.sourceKind === 'MEDIACONGO' ||
+    (detail.sourceUrl && /mediacongo\.net/i.test(detail.sourceUrl))
+  ) {
+    detail.sourceKind = 'DIRECT';
+    detail.sourceName = null;
+    detail.sourceUrl = null;
+    detail.attributionText = null;
+    detail.attributionUrl = null;
+  }
+  return detail;
 }
 
 export async function getSimilarPublicJobs(
