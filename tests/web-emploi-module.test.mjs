@@ -198,6 +198,7 @@ test('routes, composants, navigation et sitemap Emploi sont en place dans apps/w
     'apps/web/src/app/emploi/sitemap.xml/route.ts',
     'apps/web/src/app/emploi/sitemaps/[file]/route.ts',
     'apps/web/src/app/og/job/[slug]/route.tsx',
+    'apps/web/src/components/emploi/emploi-mobile-header.tsx',
     'apps/web/src/components/emploi/emploi-subnav.tsx',
     'apps/web/src/components/emploi/job-card.tsx',
     'apps/web/src/components/emploi/job-description.tsx',
@@ -212,16 +213,29 @@ test('routes, composants, navigation et sitemap Emploi sont en place dans apps/w
     assert.ok(existsSync(path.join(ROOT, rel)), `Fichier manquant : ${rel}`);
   }
 
-  const [header, footer, sitemapData, jobCard, jobsSearchView, emploiSubnav] = await Promise.all([
-    read('apps/web/src/components/layout/header.tsx'),
-    read('apps/web/src/components/layout/footer.tsx'),
-    read('apps/web/src/lib/sitemap-data.ts'),
-    read('apps/web/src/components/emploi/job-card.tsx'),
-    read('apps/web/src/components/emploi/jobs-search-view.tsx'),
-    read('apps/web/src/components/emploi/emploi-subnav.tsx'),
-  ]);
+  const [header, footer, sitemapData, jobCard, jobsSearchView, emploiSubnav, mobileNav, emploiMobileHeader] =
+    await Promise.all([
+      read('apps/web/src/components/layout/header.tsx'),
+      read('apps/web/src/components/layout/footer.tsx'),
+      read('apps/web/src/lib/sitemap-data.ts'),
+      read('apps/web/src/components/emploi/job-card.tsx'),
+      read('apps/web/src/components/emploi/jobs-search-view.tsx'),
+      read('apps/web/src/components/emploi/emploi-subnav.tsx'),
+      read('apps/web/src/components/layout/mobile-bottom-nav.tsx'),
+      read('apps/web/src/components/emploi/emploi-mobile-header.tsx'),
+    ]);
 
   assert.match(header, /href="\/emploi"/);
+  assert.match(header, /href="\/tv\?tab=live"/);
+  assert.match(header, /EmploiMobileHeader/);
+  assert.match(emploiMobileHeader, /href="\/"/);
+  assert.match(emploiMobileHeader, /Actualités/);
+  assert.match(mobileNav, /id:\s*'emploi'/);
+  assert.match(mobileNav, /label:\s*'Emploi'/);
+  assert.doesNotMatch(mobileNav, /Direct TV/);
+  assert.match(mobileNav, /Navigation Emploi mobile/);
+  assert.match(mobileNav, /href:\s*'\/'/);
+  assert.match(emploiSubnav, /hidden[\s\S]*md:block/);
   assert.match(footer, /href="\/emploi"/);
   assert.match(sitemapData, /\/emploi\/sitemap\.xml/);
   assert.match(sitemapData, /\/emploi\/salaires/);

@@ -116,7 +116,7 @@ export function EmploiSubnav() {
   const publishHref = getPublishJobHref();
 
   return (
-    <div className="border-b border-border bg-card/90 backdrop-blur-sm">
+    <div className="hidden border-b border-border bg-card/90 backdrop-blur-sm md:block">
       <div className="container mx-auto px-4 py-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center justify-between gap-2">

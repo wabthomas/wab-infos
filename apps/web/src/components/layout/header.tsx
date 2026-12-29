@@ -3,10 +3,24 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Briefcase, ChevronRight, HeartHandshake, Menu, Tv, UserRound, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  BellRing,
+  Briefcase,
+  ChevronRight,
+  HeartHandshake,
+  Menu,
+  PlusCircle,
+  Radio,
+  TrendingUp,
+  Tv,
+  UserRound,
+  X,
+} from 'lucide-react';
 import { siteConfig } from '@/config/site';
 import { getVisibleNavLinks, isNativeCapacitorFromUserAgent, normalizeSiteSupportSettings } from '@wab-infos/shared';
 import { SiteLogo } from '@/components/brand/site-logo';
+import { EmploiMobileHeader } from '@/components/emploi/emploi-mobile-header';
 import { HeaderAuthLink } from '@/components/layout/header-auth-link';
 import { HeaderSearch } from '@/components/layout/header-search';
 import { MobileMenuAppVersion } from '@/components/layout/mobile-menu-app-version';
@@ -17,6 +31,7 @@ import { PushAlertsIconButton } from '@/components/layout/push-alerts-icon-butto
 import { useSiteChrome } from '@/components/providers/site-chrome-context';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { useAutoHideOnScroll } from '@/hooks/use-auto-hide-on-scroll';
+import { getPublishJobHref } from '@/lib/emploi/config';
 import { resolveNavCategories } from '@/lib/resolve-nav-categories';
 import { cn } from '@/lib/utils';
 
@@ -37,6 +52,8 @@ export function Header({ menuOpen: menuOpenProp, onMenuOpenChange }: HeaderProps
   const sentinelRef = useRef<HTMLDivElement>(null);
   const rubricsScrollRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
+  const isEmploiPath = pathname === '/emploi' || pathname.startsWith('/emploi/');
+  const isTvPage = pathname === '/tv';
   const headerVisible = useAutoHideOnScroll({ threshold: 40, delta: 6 });
 
   const mainNavCategories = useMemo(
@@ -148,6 +165,7 @@ export function Header({ menuOpen: menuOpenProp, onMenuOpenChange }: HeaderProps
         className={cn(
           // sticky (pas fixed+spacer) : évite la bande vide sous le menu sur mobile / APK.
           'sticky top-0 z-50 w-full border-b border-border bg-background supports-[backdrop-filter]:bg-background/95 supports-[backdrop-filter]:backdrop-blur-sm',
+          isEmploiPath && 'max-md:border-[#0f2540] max-md:bg-[#0f2540]',
           'max-md:will-change-transform max-md:transition-[transform,opacity,box-shadow] max-md:duration-[380ms] max-md:ease-[cubic-bezier(0.22,1,0.36,1)]',
           'md:transition-[box-shadow] md:duration-300 md:ease-out',
           isPinned && 'shadow-md',
@@ -155,7 +173,9 @@ export function Header({ menuOpen: menuOpenProp, onMenuOpenChange }: HeaderProps
           isPinned && showChrome && 'max-md:translate-y-0 max-md:opacity-100'
         )}
       >
-        <header className="w-full">
+        {isEmploiPath ? <EmploiMobileHeader /> : null}
+
+        <header className={cn('w-full', isEmploiPath && 'hidden md:block')}>
           <div className="container relative mx-auto flex h-14 items-center justify-between gap-2 px-3 md:h-[4.5rem] md:gap-4 md:px-4">
             <div className="z-10 flex min-w-0 flex-1 items-center justify-start gap-0.5 md:gap-2">
               <button
@@ -203,6 +223,41 @@ export function Header({ menuOpen: menuOpenProp, onMenuOpenChange }: HeaderProps
                   {subscribeLabel}
                 </Link>
               ) : null}
+              <Link
+                href="/tv?tab=live"
+                aria-label="Direct TV"
+                title="Direct TV"
+                aria-current={isTvPage ? 'page' : undefined}
+                className={cn(
+                  'inline-flex h-9 items-center justify-center gap-1 rounded-full px-2 text-[11px] font-bold transition-colors md:hidden',
+                  isTvPage
+                    ? 'bg-red-600 text-white shadow-sm'
+                    : 'bg-red-600/10 text-red-600 hover:bg-red-600/15 dark:bg-red-500/15 dark:text-red-400'
+                )}
+              >
+                <span className="relative flex h-2 w-2 shrink-0" aria-hidden>
+                  <span
+                    className={cn(
+                      'absolute inline-flex h-full w-full animate-ping rounded-full opacity-75',
+                      isTvPage ? 'bg-white' : 'bg-red-500'
+                    )}
+                  />
+                  <span
+                    className={cn(
+                      'relative inline-flex h-2 w-2 rounded-full',
+                      isTvPage ? 'bg-white' : 'bg-red-600'
+                    )}
+                  />
+                </span>
+                <Radio className="h-4 w-4 shrink-0" aria-hidden />
+                <span
+                  className={cn(
+                    showSubscribeMobile ? 'hidden min-[430px]:inline' : 'hidden min-[360px]:inline'
+                  )}
+                >
+                  Direct
+                </span>
+              </Link>
               {chrome.headerPushAlertsEnabled ? (
                 <div className="flex items-center md:hidden">
                   <PushAlertsIconButton />
@@ -236,7 +291,13 @@ export function Header({ menuOpen: menuOpenProp, onMenuOpenChange }: HeaderProps
           </div>
         </header>
 
-        <nav className="border-t border-border/70 bg-background lg:hidden" aria-label="Rubriques">
+        <nav
+          className={cn(
+            'border-t border-border/70 bg-background lg:hidden',
+            isEmploiPath && 'hidden md:block'
+          )}
+          aria-label="Rubriques"
+        >
           <div
             ref={rubricsScrollRef}
             className="flex flex-nowrap items-center gap-0 overflow-x-auto overflow-y-hidden px-1 py-0 scrollbar-none touch-pan-x overscroll-x-contain [-webkit-overflow-scrolling:touch] sm:px-2"
@@ -378,6 +439,61 @@ export function Header({ menuOpen: menuOpenProp, onMenuOpenChange }: HeaderProps
                 ) : null}
 
                 <div className="flex-1 overflow-y-auto">
+                  {isEmploiPath ? (
+                    <section className="border-b border-border bg-[#0f2540]/5 px-5 py-4 dark:bg-sky-950/20 md:hidden">
+                      <h2 className="mb-3 text-[11px] font-bold uppercase tracking-[0.18em] text-[#1d3557] dark:text-sky-300">
+                        Wab-infos Emploi
+                      </h2>
+                      <div className="space-y-2">
+                        <Link
+                          href={getPublishJobHref()}
+                          onClick={() => setMenuOpen(false)}
+                          className="flex items-center justify-center gap-2 rounded-xl bg-[#c41e3a] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#a61830]"
+                        >
+                          <PlusCircle className="h-4 w-4 shrink-0" aria-hidden />
+                          Publier une offre
+                        </Link>
+                        <div className="grid grid-cols-3 gap-1.5 pt-1">
+                          <Link
+                            href="/emploi"
+                            onClick={() => setMenuOpen(false)}
+                            className="flex flex-col items-center gap-1 rounded-xl border border-border bg-background px-2 py-2 text-center text-[11px] font-semibold text-foreground transition-colors hover:bg-muted"
+                          >
+                            <Briefcase className="h-4 w-4 text-[#1d3557] dark:text-sky-300" aria-hidden />
+                            Offres d&apos;emploi
+                          </Link>
+                          <Link
+                            href="/emploi/salaires"
+                            onClick={() => setMenuOpen(false)}
+                            className="flex flex-col items-center gap-1 rounded-xl border border-border bg-background px-2 py-2 text-center text-[11px] font-semibold text-foreground transition-colors hover:bg-muted"
+                          >
+                            <TrendingUp className="h-4 w-4 text-[#1d3557] dark:text-sky-300" aria-hidden />
+                            Salaires
+                          </Link>
+                          <Link
+                            href="/emploi#alerte-emploi"
+                            onClick={() => setMenuOpen(false)}
+                            className="flex flex-col items-center gap-1 rounded-xl border border-border bg-background px-2 py-2 text-center text-[11px] font-semibold text-foreground transition-colors hover:bg-muted"
+                          >
+                            <BellRing className="h-4 w-4 text-[#c41e3a]" aria-hidden />
+                            Alertes emploi
+                          </Link>
+                        </div>
+                        <Link
+                          href="/"
+                          onClick={() => setMenuOpen(false)}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-[#1d3557]/25 bg-[#1d3557] px-3.5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#162844]"
+                        >
+                          <span className="flex items-center gap-2">
+                            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
+                            Retour sur le site principal — Actualités
+                          </span>
+                          <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
+                        </Link>
+                      </div>
+                    </section>
+                  ) : null}
+
                   <section className="border-b border-border pb-2">
                     <h2 className="px-5 pb-2 pt-5 text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
                       Rubriques
