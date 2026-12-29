@@ -83,12 +83,12 @@ function SubnavSearchFields({
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Métier, entreprise, mot-clé…"
+          placeholder="Métier, mot-clé…"
           aria-label="Rechercher une offre d'emploi"
           className="h-9 w-full bg-transparent pl-9 pr-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
         />
       </div>
-      <div className="relative w-32 shrink-0 border-l border-border sm:w-44">
+      <div className="relative w-28 shrink-0 border-l border-border sm:w-36">
         <MapPin className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <input
           type="text"
@@ -153,7 +153,7 @@ export function EmploiSubnav() {
             </a>
           </div>
 
-          <div className="flex flex-1 items-center gap-3 lg:max-w-xl lg:justify-end">
+          <div className="flex flex-1 items-center gap-3 lg:max-w-2xl lg:justify-end">
             <Suspense
               fallback={<div className="h-11 w-full animate-pulse rounded-xl bg-muted" aria-hidden />}
             >

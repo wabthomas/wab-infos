@@ -186,7 +186,7 @@ function FiltersPanel({
 function RecruiterCard() {
   const employerUrl = getWabMarketEmployerUrl();
   return (
-    <div className="overflow-hidden rounded-2xl bg-[var(--gradient-hero)] p-5 text-white shadow-lg">
+    <div className="overflow-hidden rounded-2xl bg-[#1d3557] bg-gradient-to-br from-[#1d3557] via-[#8b1538] to-[#c41e3a] p-5 text-white shadow-lg">
       <div className="space-y-3">
         <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15">
           <Building2 className="h-5 w-5" aria-hidden />
@@ -365,7 +365,7 @@ export function JobsSearchView({
 
   return (
     <div className="bg-background">
-      <section className="relative overflow-hidden bg-[var(--gradient-hero)] text-white">
+      <section className="relative overflow-hidden bg-[#1d3557] bg-gradient-to-br from-[#1d3557] via-[#8b1538] to-[#c41e3a] text-white">
         <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 left-1/4 h-72 w-72 rounded-full bg-black/20 blur-3xl" />
         <div className="container relative mx-auto px-4 py-7 sm:py-10">
