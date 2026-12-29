@@ -3,7 +3,7 @@ import type { RhCapabilities } from './permissions';
 
 /** Menu de l’onglet « Vous » (espaces RH). Les icônes et teintes sont des clés : rendu côté client. */
 export type AccountIcon =
-  | 'arrows' | 'badge' | 'bell' | 'book' | 'calendar' | 'camera' | 'clipboard' | 'clock' | 'database' | 'lock' | 'lockKey' | 'sheet'
+  | 'arrows' | 'badge' | 'bell' | 'book' | 'briefcase' | 'calendar' | 'camera' | 'clipboard' | 'clock' | 'database' | 'lock' | 'lockKey' | 'sheet'
   | 'history' | 'home' | 'image' | 'dashboard' | 'mail' | 'chat' | 'message' | 'news' | 'pen' | 'settings' | 'sparkles' | 'check'
   | 'user' | 'users' | 'wallet' | 'phone' | 'palette' | 'key' | 'document' | 'shield' | 'scanFace' | 'globe';
 export type AccountTone = 'blue' | 'violet' | 'green' | 'rose' | 'slate' | 'amber' | 'orange' | 'teal' | 'sky';
@@ -195,6 +195,15 @@ export function buildAdminAccountGroups({ flags, capabilities, rhOnly, hasPerson
       ...when(hr, { href: '/rh/presence', label: 'Présence', text: 'Pointages signés par l’équipe', icon: 'check', tone: 'green' }),
       ...when(hr, { href: '/rh/conges', label: 'Congés', text: 'Demandes et validations', icon: 'calendar', tone: 'amber' }),
     ] },
+    ...whenGroup(hr, {
+      title: 'Recrutement & Emploi',
+      items: [
+        { href: '/rh/emploi', label: 'Offres d’emploi', text: 'Publier, modifier et importer des offres', icon: 'briefcase', tone: 'blue' },
+        { href: '/rh/emploi/candidatures', label: 'Candidatures reçues', text: 'Consulter les CV et mettre à jour le suivi', icon: 'clipboard', tone: 'green' },
+        { href: '/rh/emploi/entreprises', label: 'Entreprises partenaires', text: 'Organisations et recruteurs vérifiés', icon: 'users', tone: 'violet' },
+        { href: '/rh/emploi/alertes', label: 'Alertes & signalements', text: 'Abonnés aux alertes et modération', icon: 'bell', tone: 'amber' },
+      ],
+    }),
     { title: 'Finances', items: [
       ...when(finance, { href: '/rh/remunerations', label: 'Rémunérations', text: 'Montants mensuels', icon: 'wallet', tone: 'green' }),
       ...when(finance, { href: '/rh/retraits', label: 'Retraits', text: 'Soldes et paiements', icon: 'arrows', tone: 'sky' }),

@@ -21,7 +21,7 @@ import type { AccountGroup, AccountIcon, AccountTone, RhAccountProfile, RhProfil
 
 /** Les icônes sont désignées par clé : un composant serveur ne peut pas transmettre de fonction. */
 const ICONS: Record<AccountIcon, typeof Home> = {
-  arrows: ArrowDownUp, badge: BadgeCheck, bell: Bell, book: BookUser, calendar: CalendarDays, camera: Camera,
+  arrows: ArrowDownUp, badge: BadgeCheck, bell: Bell, book: BookUser, briefcase: Briefcase, calendar: CalendarDays, camera: Camera,
   clipboard: ClipboardList, clock: Clock, database: DatabaseZap, lock: FileLock2, lockKey: LockKeyhole,
   sheet: FileSpreadsheet, history: History, home: Home, image: Image, dashboard: LayoutDashboard, mail: Mail,
   chat: MessageCircle, message: MessageSquare, news: Newspaper, pen: PenLine, settings: Settings, sparkles: Sparkles,

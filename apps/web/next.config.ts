@@ -31,7 +31,6 @@ const nextConfig: NextConfig = {
       { protocol: 'https', hostname: 'app.wab-infos.com', pathname: '/wp-content/uploads/**' },
       { protocol: 'https', hostname: 'wab-infos.com', pathname: '/wp-content/uploads/**' },
       { protocol: 'https', hostname: '**.wab-infos.com', pathname: '/**' },
-      { protocol: 'https', hostname: 'wabmarket.app', pathname: '/**' },
       { protocol: 'https', hostname: 'i.ytimg.com', pathname: '/**' },
       { protocol: 'https', hostname: 'img.youtube.com', pathname: '/**' },
       { protocol: 'https', hostname: 'picsum.photos', pathname: '/**' },

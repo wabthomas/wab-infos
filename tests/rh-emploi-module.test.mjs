@@ -1,0 +1,308 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { PGlite } from '@electric-sql/pglite';
+
+import {
+  buildPublicJobsRss,
+  createAdminEmployer,
+  createAdminJob,
+  createPublicJobAlert,
+  createPublicJobReport,
+  deleteAdminAlert,
+  ensureEmploiSchema,
+  estimatePublicSalary,
+  getAdminApplicationCv,
+  getEmploiAdminDashboard,
+  getObservedSalaryIndex,
+  getPublicCompanyPage,
+  getPublicJobAvailability,
+  getPublicJobBySlug,
+  getPublicPlacePage,
+  getPublicSitemapIndex,
+  getPublicSitemapSection,
+  listAdminAlerts,
+  listAdminApplications,
+  listAdminEmployers,
+  listAdminJobs,
+  listAdminReports,
+  listPublicCategories,
+  recordPublicJobView,
+  searchPublicJobs,
+  submitPublicApplication,
+  trackPublicApplication,
+  unsubscribeJobAlert,
+  updateAdminApplication,
+  updateAdminJob,
+  updateAdminReportStatus,
+} from '../apps/redaction/src/lib/redaction/rh/emploi-db';
+import { buildAdminRhNavStructure } from '../apps/redaction/src/lib/redaction/rh/rh-admin-nav';
+import { buildAdminAccountGroups } from '../apps/redaction/src/lib/redaction/rh/account-menu';
+import { rhScreenInfo } from '../apps/redaction/src/lib/redaction/rh/rh-screens';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+test('emploi-db (PGlite) : cycle complet RH Emploi + portail public autonome', async () => {
+  const pg = new PGlite();
+  try {
+    await ensureEmploiSchema(pg);
+
+    // 1. Seed catégories & employeur par défaut
+    const cats = await listPublicCategories(pg);
+    assert.ok(cats.length >= 13);
+    assert.ok(cats.some((c) => c.slug === 'journalisme-medias'));
+
+    const employers = await listAdminEmployers(pg);
+    assert.equal(employers.length, 1);
+    assert.equal(employers[0].slug, 'wab-infos');
+
+    // 2. Créer un employeur & une offre brouillon -> publiée
+    const emp2 = await createAdminEmployer(
+      {
+        name: 'Congo Digital Lab',
+        industry: 'Tech',
+        city: 'Kinshasa',
+        isVerified: true,
+      },
+      pg,
+    );
+    assert.equal(emp2.slug, 'congo-digital-lab');
+
+    const draftJob = await createAdminJob(
+      {
+        title: 'Développeur Fullstack Senior',
+        employerId: emp2.id,
+        categorySlug: 'informatique-tech',
+        contractType: 'CDI',
+        workMode: 'HYBRID',
+        city: 'Kinshasa',
+        salaryMin: 1500,
+        salaryMax: 2200,
+        salaryCurrency: 'USD',
+        salaryPeriod: 'MONTH',
+        salaryDisclosed: true,
+        summary: 'Piloter nos plateformes web à Kinshasa.',
+        description: 'Développement Next.js et PostgreSQL.',
+        responsibilities: ['Concevoir les APIs'],
+        requirements: ['3 ans d’expérience'],
+        benefits: ['Mutuelle santé'],
+        status: 'DRAFT',
+      },
+      'admin@wab-infos.com',
+      pg,
+    );
+    assert.equal(draftJob.status, 'DRAFT');
+
+    // Un brouillon n'apparaît pas dans la recherche publique
+    const beforePub = await searchPublicJobs({}, pg);
+    assert.equal(beforePub.items.length, 0);
+
+    // Publication
+    const published = await updateAdminJob(
+      draftJob.id,
+      { status: 'APPROVED' },
+      'admin@wab-infos.com',
+      pg,
+    );
+    assert.equal(published?.status, 'APPROVED');
+
+    // Recherche publique + fiche détail + disponibilité + vues idempotentes
+    const afterPub = await searchPublicJobs({ q: 'Fullstack', city: 'Kinshasa' }, pg);
+    assert.equal(afterPub.items.length, 1);
+    assert.equal(afterPub.items[0].slug, published.slug);
+
+    const detail = await getPublicJobBySlug(published.slug, pg);
+    assert.ok(detail);
+    assert.equal(detail.employer?.name, 'Congo Digital Lab');
+
+    const avail = await getPublicJobAvailability(published.slug, pg);
+    assert.equal(avail.state, 'live');
+
+    const v1 = await recordPublicJobView(published.slug, '10.0.0.1|UA', pg);
+    const v2 = await recordPublicJobView(published.slug, '10.0.0.1|UA', pg);
+    assert.equal(v1.counted, true);
+    assert.equal(v2.counted, false);
+
+    // 3. Candidature avec CV binaire + anti-doublon + suivi + gestion RH
+    const pdfBytes = Buffer.from('%PDF-1.4 sample cv content');
+    const applyRes = await submitPublicApplication(
+      published.slug,
+      {
+        guestName: 'Jean Mukendi',
+        guestEmail: 'jean@example.com',
+        phone: '+243990000001',
+        city: 'Kinshasa',
+        coverLetter: 'Très motivé.',
+        consent: true,
+      },
+      { fileName: 'jean-cv.pdf', mimeType: 'application/pdf', bytes: pdfBytes },
+      pg,
+    );
+    assert.equal(applyRes.duplicate, false);
+    assert.ok(applyRes.trackToken);
+
+    const dupApply = await submitPublicApplication(
+      published.slug,
+      {
+        guestName: 'Jean Mukendi',
+        guestEmail: 'JEAN@example.com',
+        consent: true,
+      },
+      { fileName: 'jean-cv.pdf', mimeType: 'application/pdf', bytes: pdfBytes },
+      pg,
+    );
+    assert.equal(dupApply.duplicate, true);
+    assert.equal(dupApply.trackToken, applyRes.trackToken);
+
+    // Téléchargement CV côté RH + passage en SHORTLISTED
+    const apps = await listAdminApplications({ jobId: published.id }, pg);
+    assert.equal(apps.length, 1);
+    assert.equal(apps[0].hasCv, true);
+
+    const cvFile = await getAdminApplicationCv(apps[0].id, pg);
+    assert.equal(cvFile?.fileName, 'jean-cv.pdf');
+    assert.equal(cvFile?.bytes.toString(), '%PDF-1.4 sample cv content');
+
+    const updatedApp = await updateAdminApplication(
+      apps[0].id,
+      { status: 'INTERVIEW', notes: 'Entretien lundi 10h' },
+      'rh@wab-infos.com',
+      pg,
+    );
+    assert.equal(updatedApp?.status, 'INTERVIEW');
+
+    const tracked = await trackPublicApplication(applyRes.trackToken, pg);
+    assert.equal(tracked?.status, 'INTERVIEW');
+    assert.equal(tracked?.employerViewed, true);
+    assert.ok((tracked?.timeline.length ?? 0) >= 2);
+
+    // 4. Alertes, signalements, SEO, RSS, salaires & dashboard RH
+    const alertCreated = await createPublicJobAlert(
+      {
+        email: 'candidat@example.com',
+        keywords: ['dev', 'react'],
+        city: 'Kinshasa',
+        consent: true,
+      },
+      pg,
+    );
+    assert.equal((await listAdminAlerts(pg)).length, 1);
+    await unsubscribeJobAlert(alertCreated.unsubscribeToken, pg);
+    assert.equal((await listAdminAlerts(pg))[0].isActive, false);
+    assert.equal(await deleteAdminAlert(alertCreated.alert.id, pg), true);
+
+    await createPublicJobReport(
+      published.slug,
+      { reason: 'FEE_REQUEST', details: 'Test report' },
+      pg,
+    );
+    const reports = await listAdminReports(pg);
+    assert.equal(reports.length, 1);
+    await updateAdminReportStatus(reports[0].id, 'RESOLVED', pg);
+
+    const companyPage = await getPublicCompanyPage(emp2.slug, pg);
+    assert.equal(companyPage?.openJobs, 1);
+    const placePage = await getPublicPlacePage('informatique-tech', 'Kinshasa', pg);
+    assert.equal(placePage?.total, 1);
+    assert.equal(placePage?.indexable, false);
+
+    const sitemapIdx = await getPublicSitemapIndex(pg);
+    assert.equal(sitemapIdx.sections[0].count, 1);
+    const sitemapJobs = await getPublicSitemapSection('jobs', 1, pg);
+    assert.equal(sitemapJobs.entries[0].path, `/emploi/${published.slug}`);
+
+    const rss = await buildPublicJobsRss('https://wab-infos.com', 10, pg);
+    assert.ok(rss.includes(`<link>https://wab-infos.com/emploi/${published.slug}</link>`));
+
+    const salaryIdx = await getObservedSalaryIndex({}, pg);
+    assert.equal(salaryIdx.postingsAnalyzed, 1);
+    const salaryEst = await estimatePublicSalary({ categorySlug: 'informatique-tech' }, pg);
+    assert.equal(salaryEst.insufficientData, true);
+
+    const adminJobs = await listAdminJobs({}, pg);
+    assert.equal(adminJobs.length, 1);
+    const dash = await getEmploiAdminDashboard(pg);
+    assert.equal(dash.activeJobs, 1);
+    assert.equal(dash.interviewApplications, 1);
+  } finally {
+    await pg.close();
+  }
+});
+
+test('navigation RH, écrans et pages App Router Emploi sont en place dans apps/redaction', async () => {
+  const nav = buildAdminRhNavStructure({
+    capabilities: {
+      teamRead: true,
+      hrManage: true,
+      financeRead: true,
+      financeManage: true,
+      accessManage: true,
+    },
+    flags: { rhEnabled: true, financeEnabled: true },
+  });
+  const emploiGroup = nav.groups.find((g) => g.id === 'emploi');
+  assert.ok(emploiGroup);
+  assert.deepEqual(
+    emploiGroup.items.map((i) => i.href),
+    ['/rh/emploi', '/rh/emploi/candidatures', '/rh/emploi/entreprises', '/rh/emploi/alertes'],
+  );
+
+  const accountGroups = buildAdminAccountGroups({
+    flags: {
+      rhEnabled: true,
+      rolesEnabled: true,
+      serviceCardsEnabled: true,
+      chatEnabled: true,
+      financeEnabled: true,
+      withdrawalsEnabled: true,
+      documentsEnabled: true,
+      contractsEnabled: true,
+      disputesEnabled: true,
+      notificationsEnabled: true,
+      cvEnabled: true,
+      youtubeEnabled: true,
+    },
+    capabilities: {
+      teamRead: true,
+      hrManage: true,
+      financeRead: true,
+      financeManage: true,
+      accessManage: true,
+    },
+    rhOnly: false,
+    hasPerson: true,
+  });
+  assert.ok(accountGroups.some((g) => g.title === 'Recrutement & Emploi'));
+
+  const screen = rhScreenInfo('/rh/emploi/candidatures');
+  assert.equal(screen?.parent, '/rh/emploi');
+  assert.equal(screen?.title, 'Candidatures reçues');
+
+  const files = [
+    'apps/redaction/src/app/api/redaction/public/emploi/[...path]/route.ts',
+    'apps/redaction/src/app/api/redaction/rh/emploi/jobs/route.ts',
+    'apps/redaction/src/app/api/redaction/rh/emploi/jobs/[id]/route.ts',
+    'apps/redaction/src/app/api/redaction/rh/emploi/employers/route.ts',
+    'apps/redaction/src/app/api/redaction/rh/emploi/employers/[id]/route.ts',
+    'apps/redaction/src/app/api/redaction/rh/emploi/applications/route.ts',
+    'apps/redaction/src/app/api/redaction/rh/emploi/applications/[id]/route.ts',
+    'apps/redaction/src/app/api/redaction/rh/emploi/applications/[id]/cv/route.ts',
+    'apps/redaction/src/app/api/redaction/rh/emploi/alerts/route.ts',
+    'apps/redaction/src/app/api/redaction/rh/emploi/reports/route.ts',
+    'apps/redaction/src/app/api/redaction/rh/emploi/import-reliefweb/route.ts',
+    'apps/redaction/src/app/(editor)/rh/emploi/page.tsx',
+    'apps/redaction/src/app/(editor)/rh/emploi/candidatures/page.tsx',
+    'apps/redaction/src/app/(editor)/rh/emploi/entreprises/page.tsx',
+    'apps/redaction/src/app/(editor)/rh/emploi/alertes/page.tsx',
+  ];
+  for (const rel of files) {
+    assert.ok(existsSync(path.join(ROOT, rel)), `Fichier manquant : ${rel}`);
+  }
+
+  const configWeb = await readFile(path.join(ROOT, 'apps/web/src/lib/emploi/config.ts'), 'utf8');
+  assert.doesNotMatch(configWeb, /wab-?market/i);
+  assert.match(configWeb, /\/api\/redaction\/public\/emploi/);
+});

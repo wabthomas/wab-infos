@@ -20,7 +20,8 @@ export type AdminRhIconKey =
   | 'settings'
   | 'user'
   | 'calculator'
-  | 'scale';
+  | 'scale'
+  | 'briefcase';
 
 export interface AdminRhSubItem {
   href: string;
@@ -81,6 +82,20 @@ export function buildAdminRhNavStructure({
       if (cvOn) items.push({ href: '/rh/cv', label: 'CV collaborateurs', icon: 'book' });
     }
     groups.push({ id: 'equipe', label: 'Équipe & suivi', icon: 'users', items });
+  }
+
+  if (capabilities?.hrManage && rhOn) {
+    groups.push({
+      id: 'emploi',
+      label: 'Recrutement & Emploi',
+      icon: 'briefcase',
+      items: [
+        { href: '/rh/emploi', label: 'Offres d’emploi', icon: 'briefcase', exact: true },
+        { href: '/rh/emploi/candidatures', label: 'Candidatures', icon: 'clipboard' },
+        { href: '/rh/emploi/entreprises', label: 'Entreprises', icon: 'users' },
+        { href: '/rh/emploi/alertes', label: 'Alertes & signalements', icon: 'settings' },
+      ],
+    });
   }
 
   if (capabilities?.financeRead && financeOn) {

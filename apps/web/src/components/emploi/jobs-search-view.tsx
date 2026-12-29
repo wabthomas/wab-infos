@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
@@ -15,7 +16,7 @@ import {
 import { JobAlertBox } from '@/components/emploi/job-alert-box';
 import { JobResultCard, WORK_MODE_LABEL } from '@/components/emploi/job-card';
 import { emploiClient } from '@/lib/emploi/client';
-import { getWabMarketEmployerUrl } from '@/lib/emploi/config';
+import { getPublishJobHref } from '@/lib/emploi/config';
 import type {
   JobCard,
   JobCategoryInfo,
@@ -184,7 +185,7 @@ function FiltersPanel({
 }
 
 function RecruiterCard() {
-  const employerUrl = getWabMarketEmployerUrl();
+  const publishHref = getPublishJobHref();
   return (
     <div className="overflow-hidden rounded-2xl bg-[#1d3557] bg-gradient-to-br from-[#1d3557] via-[#8b1538] to-[#c41e3a] p-5 text-white shadow-lg">
       <div className="space-y-3">
@@ -194,17 +195,15 @@ function RecruiterCard() {
         <div>
           <p className="text-base font-bold">Vous recrutez ?</p>
           <p className="mt-1 text-sm text-white/90">
-            Publiez votre offre et recevez les candidatures directement par e-mail.
+            Confiez votre annonce à notre rédaction RH et recevez les candidatures par e-mail.
           </p>
         </div>
-        <a
-          href={employerUrl}
-          target="_blank"
-          rel="noopener noreferrer"
+        <Link
+          href={publishHref}
           className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-white px-4 text-sm font-bold text-[#8b1538] shadow-sm transition-colors hover:bg-white/90"
         >
           Publier une offre <ArrowRight className="h-4 w-4" aria-hidden />
-        </a>
+        </Link>
       </div>
     </div>
   );

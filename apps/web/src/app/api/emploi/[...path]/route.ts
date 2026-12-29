@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getWabMarketApiBaseUrl, isAllowedEmploiProxyPath } from '@/lib/emploi/config';
+import { getEmploiApiBaseUrl, isAllowedEmploiProxyPath } from '@/lib/emploi/config';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -21,7 +21,7 @@ async function proxyEmploiRequest(
   }
 
   const targetUrl = new URL(
-    `${getWabMarketApiBaseUrl()}/${segments.map((s) => encodeURIComponent(s)).join('/')}`
+    `${getEmploiApiBaseUrl()}/${segments.map((s) => encodeURIComponent(s)).join('/')}`
   );
   const incomingUrl = new URL(request.url);
   targetUrl.search = incomingUrl.search;

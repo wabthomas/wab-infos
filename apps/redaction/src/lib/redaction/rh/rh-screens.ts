@@ -28,6 +28,10 @@ export const RH_SCREENS: Record<string, RhScreen> = {
   '/rh/audit': { eyebrow: 'TRAÇABILITÉ', title: 'Journal' },
   '/rh/acces': { eyebrow: 'ADMINISTRATION', title: 'Accès RH' },
   '/rh/parametres': { eyebrow: 'ADMINISTRATION', title: 'Paramètres RH' },
+  '/rh/emploi': { eyebrow: 'RECRUTEMENT & EMPLOI', title: 'Offres d’emploi' },
+  '/rh/emploi/candidatures': { eyebrow: 'RECRUTEMENT & EMPLOI', title: 'Candidatures reçues' },
+  '/rh/emploi/entreprises': { eyebrow: 'RECRUTEMENT & EMPLOI', title: 'Entreprises partenaires' },
+  '/rh/emploi/alertes': { eyebrow: 'RECRUTEMENT & EMPLOI', title: 'Alertes & signalements' },
   '/rh/plus': { eyebrow: 'MON COMPTE', title: 'Mon compte' },
   '/mon-rh': { eyebrow: 'MON ESPACE', title: 'Mon espace RH' },
   '/mon-rh/conges': { eyebrow: 'TEMPS & DISPONIBILITÉ', title: 'Mes congés' },
@@ -79,6 +83,9 @@ const PARENTS: Record<string, string> = {
   '/mon-rh/parametres/2fa': '/mon-rh/plus',
   '/mon-rh/parametres/passkeys': '/mon-rh/plus',
   '/mon-rh/parametres/biometrie': '/mon-rh/plus',
+  '/rh/emploi/candidatures': '/rh/emploi',
+  '/rh/emploi/entreprises': '/rh/emploi',
+  '/rh/emploi/alertes': '/rh/emploi',
 };
 
 /** Destinations de la barre basse : elles gardent la barre en plus de la flèche (décision n° 6). */

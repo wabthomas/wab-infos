@@ -35,8 +35,8 @@ function loadTsModule(relPath, customMocks = {}) {
   return mod.exports;
 }
 
-test('liste blanche proxy /api/emploi autorise uniquement les routes publiques sûres', () => {
-  const { isAllowedEmploiProxyPath, getWabMarketApiBaseUrl } = loadTsModule(
+test('liste blanche proxy /api/emploi autorise uniquement les routes publiques sûres vers RH', () => {
+  const { isAllowedEmploiProxyPath, getEmploiApiBaseUrl, getPublishJobHref } = loadTsModule(
     'apps/web/src/lib/emploi/config.ts'
   );
 
@@ -69,8 +69,9 @@ test('liste blanche proxy /api/emploi autorise uniquement les routes publiques s
   assert.equal(isAllowedEmploiProxyPath('POST', ['jobs', '..', 'apply']), false);
   assert.equal(isAllowedEmploiProxyPath('GET', ['jobs', 'a/b']), false);
 
-  // Normalisation /api/v1
-  assert.ok(getWabMarketApiBaseUrl().endsWith('/api/v1'));
+  // Pointe vers l'API RH de wab-infos, sans aucune dépendance wab-market
+  assert.ok(getEmploiApiBaseUrl().endsWith('/api/redaction/public/emploi'));
+  assert.equal(getPublishJobHref(), '/contact?sujet=emploi');
 });
 
 test('buildJobPostingJsonLd et jsonLdToScriptText produisent un schema Google Jobs sûr', () => {

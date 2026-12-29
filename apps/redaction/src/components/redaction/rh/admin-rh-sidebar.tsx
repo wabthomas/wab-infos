@@ -6,6 +6,7 @@ import {
   ArrowDownUp,
   ArrowLeft,
   BookOpen,
+  Briefcase,
   Calculator,
   CalendarDays,
   ChevronDown,
@@ -57,6 +58,7 @@ const ICONS: Record<AdminRhIconKey, typeof LayoutDashboard> = {
   user: CircleUserRound,
   calculator: Calculator,
   scale: Scale,
+  briefcase: Briefcase,
 };
 
 function RhDirectLink({

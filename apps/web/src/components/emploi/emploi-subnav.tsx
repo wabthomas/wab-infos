@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState, type FormEvent } from 'react';
 import { BellRing, Briefcase, MapPin, PlusCircle, Search, TrendingUp } from 'lucide-react';
-import { getWabMarketEmployerUrl } from '@/lib/emploi/config';
+import { getPublishJobHref } from '@/lib/emploi/config';
 import { cn } from '@/lib/utils';
 
 const SUBNAV_LINKS = [
@@ -113,7 +113,7 @@ function SubnavSearchFields({
 
 export function EmploiSubnav() {
   const pathname = usePathname() ?? '/emploi';
-  const employerUrl = getWabMarketEmployerUrl();
+  const publishHref = getPublishJobHref();
 
   return (
     <div className="border-b border-border bg-card/90 backdrop-blur-sm">
@@ -142,15 +142,13 @@ export function EmploiSubnav() {
               })}
             </nav>
 
-            <a
-              href={employerUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+            <Link
+              href={publishHref}
               className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/15 lg:hidden"
             >
               <PlusCircle className="h-3.5 w-3.5" aria-hidden />
               Publier
-            </a>
+            </Link>
           </div>
 
           <div className="flex flex-1 items-center gap-3 lg:max-w-2xl lg:justify-end">
@@ -160,15 +158,13 @@ export function EmploiSubnav() {
               <SubnavSearchForm />
             </Suspense>
 
-            <a
-              href={employerUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+            <Link
+              href={publishHref}
               className="hidden shrink-0 items-center gap-1.5 rounded-xl bg-[#1d3557] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#162844] lg:inline-flex"
             >
               <PlusCircle className="h-4 w-4" aria-hidden />
               Publier une offre
-            </a>
+            </Link>
           </div>
         </div>
       </div>

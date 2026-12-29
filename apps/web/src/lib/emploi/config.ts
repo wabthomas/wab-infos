@@ -1,26 +1,25 @@
-const DEFAULT_WAB_MARKET_API = 'http://127.0.0.1:4100/api/v1';
+const DEFAULT_REDACTION_ORIGIN = 'https://app.wab-infos.com';
 const SAFE_SEGMENT = /^[a-zA-Z0-9._%-]+$/;
 
 /**
- * URL de base de l'API Wab-Market (côté serveur / proxy uniquement).
- * Toujours normalisée avec `/api/v1`.
+ * URL de base de l'API Emploi intégrée au module RH (`apps/redaction`).
  */
-export function getWabMarketApiBaseUrl(): string {
-  const raw =
-    process.env.WAB_MARKET_API_URL ||
-    process.env.WAB_EMPLOI_API_URL ||
-    DEFAULT_WAB_MARKET_API;
-  const trimmed = raw.trim().replace(/\/+$/, '');
-  if (!trimmed) return DEFAULT_WAB_MARKET_API;
-  return /\/api\/v1$/i.test(trimmed) ? trimmed : `${trimmed}/api/v1`;
+export function getEmploiApiBaseUrl(): string {
+  const explicit = process.env.EMPLOI_API_URL?.trim();
+  if (explicit) return explicit.replace(/\/+$/, '');
+
+  const redactionOrigin = (
+    process.env.REDACTION_URL?.trim() ||
+    process.env.NEXT_PUBLIC_REDACTION_URL?.trim() ||
+    DEFAULT_REDACTION_ORIGIN
+  ).replace(/\/+$/, '');
+
+  return `${redactionOrigin}/api/redaction/public/emploi`;
 }
 
-/** URL publique de l'espace recruteur Wab-Market pour publier une offre. */
-export function getWabMarketEmployerUrl(): string {
-  return (
-    process.env.NEXT_PUBLIC_WAB_MARKET_EMPLOYER_URL?.trim() ||
-    'https://wabmarket.app/employeur'
-  );
+/** Lien interne Wab-infos pour publier / soumettre une offre d'emploi. */
+export function getPublishJobHref(): string {
+  return '/contact?sujet=emploi';
 }
 
 function isSafeSegment(segment: string): boolean {
@@ -31,7 +30,7 @@ function isSafeSegment(segment: string): boolean {
 
 /**
  * Liste blanche stricte des endpoints publics exposés par le proxy `/api/emploi/*`.
- * Aucune route privée/admin/auth de Wab-Market n'est relayée.
+ * Aucune route privée/admin/auth n'est relayée.
  */
 export function isAllowedEmploiProxyPath(method: string, segments: string[]): boolean {
   const upperMethod = method.toUpperCase();

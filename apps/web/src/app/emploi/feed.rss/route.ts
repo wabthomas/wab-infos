@@ -1,5 +1,5 @@
 import { siteConfig } from '@/config/site';
-import { getWabMarketApiBaseUrl } from '@/lib/emploi/config';
+import { getEmploiApiBaseUrl } from '@/lib/emploi/config';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -8,9 +8,8 @@ export const dynamic = 'force-dynamic';
  * Flux RSS des offres d'emploi, servi sous https://wab-infos.com/emploi/feed.rss.
  */
 export async function GET() {
-  const siteBase = siteConfig.url.replace(/\/+$/, '');
   try {
-    const upstream = await fetch(`${getWabMarketApiBaseUrl()}/jobs/feed.rss`, {
+    const upstream = await fetch(`${getEmploiApiBaseUrl()}/jobs/feed.rss`, {
       headers: { Accept: 'application/rss+xml, application/xml' },
       signal: AbortSignal.timeout(10_000),
       next: { revalidate: 900 },
@@ -18,10 +17,7 @@ export async function GET() {
     if (!upstream.ok) {
       return new Response('Flux emploi indisponible', { status: 503 });
     }
-    const rawXml = await upstream.text();
-    const xml = rawXml
-      .replace(/https?:\/\/(?:www\.)?wabmarket\.app\/emploi/gi, `${siteBase}/emploi`)
-      .replace(/Wab-Market Emploi/g, `${siteConfig.name} Emploi`);
+    const xml = await upstream.text();
 
     return new Response(xml, {
       headers: {
@@ -33,3 +29,4 @@ export async function GET() {
     return new Response('Flux emploi indisponible', { status: 503 });
   }
 }
+

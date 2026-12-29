@@ -1,5 +1,5 @@
 import { siteConfig } from '@/config/site';
-import { getWabMarketApiBaseUrl } from '@/lib/emploi/config';
+import { getEmploiApiBaseUrl } from '@/lib/emploi/config';
 import type { JobDetailPayload } from '@/lib/emploi/types';
 
 export interface EmploiSitemapEntry {
@@ -154,7 +154,7 @@ export async function fetchEmploiServer<T>(
 ): Promise<T | null> {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   try {
-    const response = await fetch(`${getWabMarketApiBaseUrl()}${normalizedPath}`, {
+    const response = await fetch(`${getEmploiApiBaseUrl()}${normalizedPath}`, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(8000),
       ...(revalidate > 0 ? { next: { revalidate } } : { cache: 'no-store' }),
