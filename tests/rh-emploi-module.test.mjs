@@ -361,14 +361,19 @@ test('navigation RH, écrans et pages App Router Emploi sont en place dans apps/
     'apps/redaction/src/app/(editor)/rh/emploi/candidatures/page.tsx',
     'apps/redaction/src/app/(editor)/rh/emploi/entreprises/page.tsx',
     'apps/redaction/src/app/(editor)/rh/emploi/alertes/page.tsx',
+    'apps/redaction/src/lib/redaction/rh/emploi-ocr.ts',
   ];
   for (const rel of files) {
     assert.ok(existsSync(path.join(ROOT, rel)), `Fichier manquant : ${rel}`);
   }
 
-  const configWeb = await readFile(path.join(ROOT, 'apps/web/src/lib/emploi/config.ts'), 'utf8');
+  const [configWeb, aiSrc] = await Promise.all([
+    readFile(path.join(ROOT, 'apps/web/src/lib/emploi/config.ts'), 'utf8'),
+    readFile(path.join(ROOT, 'apps/redaction/src/lib/redaction/rh/emploi-ai.ts'), 'utf8'),
+  ]);
   assert.doesNotMatch(configWeb, /wab-?market/i);
   assert.match(configWeb, /\/api\/redaction\/public\/emploi/);
+  assert.match(aiSrc, /ocrOfferImages/);
 });
 
 test('parseurs sources officielles RDC (ONEM, Enabel/CICR, MediaCongo, RSS) & anti-SSRF', () => {

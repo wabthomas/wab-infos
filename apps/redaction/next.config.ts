@@ -15,7 +15,7 @@ const nextConfig: NextConfig = {
   // Prévisualisation Arena : le domaine de preview est dynamique (*.e2b.app).
   // Sans cela, Next.js bloque les ressources de dev (HMR, chunks client) → page blanche.
   allowedDevOrigins: ['*.e2b.app'],
-  serverExternalPackages: ['sharp', 'pg', 'firebase-admin'],
+  serverExternalPackages: ['sharp', 'pg', 'firebase-admin', 'tesseract.js'],
   poweredByHeader: false,
   images: {
     minimumCacheTTL: 60 * 60 * 24,

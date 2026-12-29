@@ -9,7 +9,7 @@ import path from 'node:path';
 const appDir = path.join(process.cwd(), 'apps', 'redaction');
 const serverDir = path.join(appDir, '.next', 'server');
 const targetDir = path.join(appDir, '.next', 'node_modules');
-const packages = ['pg', 'firebase-admin', 'sharp', 'pdfjs-dist'];
+const packages = ['pg', 'firebase-admin', 'sharp', 'pdfjs-dist', 'tesseract.js'];
 
 function hashAliases(root, pkg) {
   const found = new Set();

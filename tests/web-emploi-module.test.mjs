@@ -190,6 +190,7 @@ test('routes, composants, navigation et sitemap Emploi sont en place dans apps/w
     'apps/web/src/app/emploi/page.tsx',
     'apps/web/src/app/emploi/[slug]/layout.tsx',
     'apps/web/src/app/emploi/[slug]/page.tsx',
+    'apps/web/src/app/emploi/[slug]/postuler/page.tsx',
     'apps/web/src/app/emploi/[slug]/[city]/page.tsx',
     'apps/web/src/app/emploi/entreprises/[slug]/page.tsx',
     'apps/web/src/app/emploi/salaires/page.tsx',
@@ -201,6 +202,7 @@ test('routes, composants, navigation et sitemap Emploi sont en place dans apps/w
     'apps/web/src/app/og/job/[slug]/route.tsx',
     'apps/web/src/components/emploi/emploi-mobile-header.tsx',
     'apps/web/src/components/emploi/emploi-subnav.tsx',
+    'apps/web/src/components/emploi/job-apply-view.tsx',
     'apps/web/src/components/emploi/job-card.tsx',
     'apps/web/src/components/emploi/job-description.tsx',
     'apps/web/src/components/emploi/job-alert-box.tsx',
@@ -246,6 +248,9 @@ test('routes, composants, navigation et sitemap Emploi sont en place dans apps/w
   assert.match(jobDetail, /<CompanyLogo/);
   assert.match(jobDetail, /Documents de l&apos;offre/);
   assert.match(jobDetail, /Avis officiel/);
+  assert.match(jobDetail, /\/postuler/);
+  assert.doesNotMatch(jobDetail, />En bref</);
+  assert.doesNotMatch(jobDetail, /Envoyer ma candidature/);
   assert.doesNotMatch(jobDetail, /Offre collectée depuis/);
   assert.doesNotMatch(jobsSearchView, /bg-\[var\(--gradient-hero\)\]/);
   assert.doesNotMatch(emploiSubnav, /bg-\[var\(--gradient-hero\)\]/);

@@ -257,6 +257,28 @@ export async function structureJobOfferWithAi(input: {
     return null;
   }
 
+  let ocrText = '';
+  let usedOcr = false;
+  if (cleanedRawText.length < 400 && hasImages && input.inlineImages) {
+    try {
+      const { ocrOfferImages } = await import('./emploi-ocr');
+      const scanned = await ocrOfferImages(input.inlineImages, { maxPages: 6 });
+      ocrText = stripAggregatorMentions(scanned);
+      usedOcr = ocrText.length >= 40;
+    } catch {
+      ocrText = '';
+    }
+  }
+
+  const effectiveRawText = [
+    cleanedRawText.length >= 30 ? cleanedRawText : '',
+    ocrText,
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+    .slice(0, 14_000)
+    .trim();
+
   const systemPrompt = buildAiSystemPrompt();
   const userPrompt = [
     `Titre brut : ${stripAggregatorMentions(input.rawTitle)}`,
@@ -266,9 +288,12 @@ export async function structureJobOfferWithAi(input: {
     input.knownApplyUrl && !/mediacongo\.net/i.test(input.knownApplyUrl)
       ? `Lien de candidature officiel connu : ${input.knownApplyUrl}`
       : '',
+    usedOcr
+      ? "Note : Ce texte provient d'un scan OCR d'affiches d'offre : corrige les éventuelles coquilles OCR évidentes sans jamais inventer de faits, et rédige une Description du poste complète, fluide et structurée en HTML."
+      : '',
     '',
-    cleanedRawText
-      ? `Contenu source :\n${cleanedRawText}`
+    effectiveRawText
+      ? `Contenu source :\n${effectiveRawText}`
       : 'Le texte complet de l’offre se trouve sur les images/affiches jointes : transcris-le fidèlement et structure-le.',
   ]
     .filter(Boolean)
@@ -277,12 +302,7 @@ export async function structureJobOfferWithAi(input: {
   let rawJson: RawAiOfferJson | null = null;
 
   try {
-    if (cleanedRawText.length < 220 && hasImages && input.inlineImages) {
-      rawJson = await callGeminiVisionForJob(systemPrompt, userPrompt, input.inlineImages).catch(
-        () => null,
-      );
-    }
-    if (!rawJson && cleanedRawText.length >= 30) {
+    if (effectiveRawText.length >= 40) {
       const { completeJson } = await import('../../ai/complete-json');
       const result = await completeJson<RawAiOfferJson>({
         system: systemPrompt,
@@ -292,11 +312,88 @@ export async function structureJobOfferWithAi(input: {
       });
       rawJson = result.data;
     }
+    if (!rawJson && effectiveRawText.length < 40 && hasImages && input.inlineImages) {
+      rawJson = await callGeminiVisionForJob(systemPrompt, userPrompt, input.inlineImages).catch(
+        () => null,
+      );
+    }
   } catch {
+    if (usedOcr && ocrText.length >= 60) {
+      const fallbackEmployer =
+        stripAggregatorMentions(input.rawEmployerName).trim() || 'Employeur RDC';
+      const fallbackTitle = stripAggregatorMentions(input.rawTitle).trim() || input.rawTitle;
+      const htmlParagraphs = ocrText
+        .split(/\n{2,}/)
+        .map((p) => `<p>${p.replace(/\n/g, '<br />')}</p>`)
+        .join('');
+      return {
+        title: fallbackTitle.slice(0, 240),
+        employerName: fallbackEmployer.slice(0, 180),
+        summary: `${fallbackEmployer} — ${fallbackTitle}`.slice(0, 260),
+        descriptionHtml: htmlParagraphs,
+        responsibilities: [],
+        requirements: [],
+        benefits: [],
+        skills: [],
+        languages: [],
+        educationLevel: null,
+        experienceYearsMin: null,
+        experienceYearsMax: null,
+        contractType: 'CDD',
+        workMode: 'ON_SITE',
+        seniority: 'MID',
+        city: input.rawCity ?? null,
+        categorySlug:
+          input.fallbackCategorySlug && VALID_CATEGORIES.has(input.fallbackCategorySlug)
+            ? input.fallbackCategorySlug
+            : 'autres',
+        expiresAt: null,
+        applyEmail: null,
+        applyUrl: sanitizeApplyUrl(input.knownApplyUrl),
+        applyInstructions: null,
+      };
+    }
     return null;
   }
 
-  if (!rawJson || typeof rawJson !== 'object') return null;
+  if (!rawJson || typeof rawJson !== 'object') {
+    if (usedOcr && ocrText.length >= 60) {
+      const fallbackEmployer =
+        stripAggregatorMentions(input.rawEmployerName).trim() || 'Employeur RDC';
+      const fallbackTitle = stripAggregatorMentions(input.rawTitle).trim() || input.rawTitle;
+      const htmlParagraphs = ocrText
+        .split(/\n{2,}/)
+        .map((p) => `<p>${p.replace(/\n/g, '<br />')}</p>`)
+        .join('');
+      return {
+        title: fallbackTitle.slice(0, 240),
+        employerName: fallbackEmployer.slice(0, 180),
+        summary: `${fallbackEmployer} — ${fallbackTitle}`.slice(0, 260),
+        descriptionHtml: htmlParagraphs,
+        responsibilities: [],
+        requirements: [],
+        benefits: [],
+        skills: [],
+        languages: [],
+        educationLevel: null,
+        experienceYearsMin: null,
+        experienceYearsMax: null,
+        contractType: 'CDD',
+        workMode: 'ON_SITE',
+        seniority: 'MID',
+        city: input.rawCity ?? null,
+        categorySlug:
+          input.fallbackCategorySlug && VALID_CATEGORIES.has(input.fallbackCategorySlug)
+            ? input.fallbackCategorySlug
+            : 'autres',
+        expiresAt: null,
+        applyEmail: null,
+        applyUrl: sanitizeApplyUrl(input.knownApplyUrl),
+        applyInstructions: null,
+      };
+    }
+    return null;
+  }
 
   const fallbackTitle = stripAggregatorMentions(input.rawTitle).trim();
   const title = stripAggregatorMentions(rawJson.title || '').trim() || fallbackTitle;

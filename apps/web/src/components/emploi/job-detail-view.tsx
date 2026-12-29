@@ -7,7 +7,6 @@ import {
   BadgeCheck,
   Briefcase,
   Calendar,
-  CheckCircle2,
   ChevronLeft,
   Clock,
   Download,
@@ -16,7 +15,6 @@ import {
   GraduationCap,
   Image as ImageIcon,
   Languages,
-  Loader2,
   Mail,
   MapPin,
   Share2,
@@ -37,15 +35,7 @@ import {
 import { JobBulletList, JobDescription } from '@/components/emploi/job-description';
 import { useToast } from '@/components/ui/toast';
 import { emploiClient, EmploiApiError } from '@/lib/emploi/client';
-import type { ApplyToJobPayload, JobCard, JobDetailPayload } from '@/lib/emploi/types';
-
-function absoluteUrl(path: string): string {
-  return typeof window === 'undefined' ? path : `${window.location.origin}${path}`;
-}
-
-const MAX_CV_BYTES = 5 * 1024 * 1024;
-const ACCEPTED_CV_TYPES =
-  'application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+import type { JobCard, JobDetailPayload } from '@/lib/emploi/types';
 
 export function JobDetailView({
   initialJob,
@@ -57,20 +47,6 @@ export function JobDetailView({
   const { success, error } = useToast();
   const [detail, setDetail] = useState<JobDetailPayload>(initialJob);
   const [similar, setSimilar] = useState<JobCard[]>(initialSimilar);
-
-  const [form, setForm] = useState<ApplyToJobPayload>({
-    consent: false,
-    guestEmail: '',
-    guestName: '',
-    phone: '',
-    city: '',
-    coverLetter: '',
-    linkedInUrl: '',
-    portfolioUrl: '',
-  });
-  const [file, setFile] = useState<File | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [trackUrl, setTrackUrl] = useState<string | null>(null);
   const [reported, setReported] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
@@ -90,36 +66,6 @@ export function JobDetailView({
         .catch(() => undefined);
     }
   }, [slug, initialSimilar.length]);
-
-  const submitApplication = async () => {
-    if (!form.consent) {
-      error('Consentement requis', 'Merci d’accepter le traitement de votre candidature.');
-      return;
-    }
-    if (!form.guestEmail?.includes('@')) {
-      error('E-mail requis', 'Indiquez votre e-mail : il sert à suivre votre candidature.');
-      return;
-    }
-    if (detail.requireCv && !file) {
-      error('CV requis', 'Cette offre demande un CV (PDF, Word, JPG ou PNG — 5 Mo max).');
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const data = await emploiClient.applyToJob(slug, form, file);
-      setTrackUrl(`/emploi/suivi/${data.trackToken ?? ''}`);
-      setDetail((prev) => ({ ...prev, applies: prev.applies + (data.duplicate ? 0 : 1) }));
-      success('Candidature envoyée', data.message);
-    } catch (caught) {
-      const msg =
-        caught instanceof EmploiApiError
-          ? caught.message
-          : 'Candidature non envoyée. Réessayez.';
-      error('Échec de l’envoi', msg);
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   const reportJob = async () => {
     if (reported) return;
@@ -144,9 +90,6 @@ export function JobDetailView({
     detail.applyChannels.length === 1 &&
     !detail.applyChannels.includes('WAB_FORM') &&
     Boolean(detail.applyUrl);
-
-  const inputClass =
-    'h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30';
 
   return (
     <div className="bg-background">
@@ -290,13 +233,6 @@ export function JobDetailView({
                   Site web <ExternalLink className="h-3.5 w-3.5" aria-hidden />
                 </a>
               ) : null}
-            </section>
-          ) : null}
-
-          {detail.summary ? (
-            <section className="card-elevated rounded-2xl p-4 sm:p-5">
-              <h2 className="text-base font-bold text-foreground">En bref</h2>
-              <JobDescription value={detail.summary} />
             </section>
           ) : null}
 
@@ -461,37 +397,9 @@ export function JobDetailView({
           className="min-w-0 scroll-mt-24 space-y-4 lg:sticky lg:top-24 lg:self-start"
         >
           <div className="card-elevated space-y-3 rounded-2xl p-4 sm:p-5">
-            {trackUrl ? (
-              <div className="space-y-3 text-center">
-                <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" aria-hidden />
-                <p className="font-bold text-foreground">Candidature envoyée</p>
-                <p className="text-sm text-muted-foreground">
-                  Elle a été transmise au recruteur par e-mail avec votre CV. Conservez ce lien
-                  pour suivre son avancement :
-                </p>
-                <div className="flex gap-2">
-                  <input readOnly value={absoluteUrl(trackUrl)} className={inputClass} />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void navigator.clipboard.writeText(absoluteUrl(trackUrl));
-                      success('Lien copié', 'Le lien de suivi a été copié.');
-                    }}
-                    className="shrink-0 rounded-xl border border-border px-3 text-xs font-semibold hover:bg-muted"
-                  >
-                    Copier
-                  </button>
-                </div>
-                <Link
-                  href={trackUrl}
-                  className="inline-flex h-10 w-full items-center justify-center rounded-xl border border-border text-sm font-semibold hover:bg-muted"
-                >
-                  Ouvrir le suivi
-                </Link>
-              </div>
-            ) : externalOnly ? (
+            {externalOnly ? (
               <div className="space-y-3">
-                <p className="font-bold text-foreground">Postuler à cette offre</p>
+                <p className="font-bold text-foreground">Intéressé(e) par ce poste ?</p>
                 <p className="text-sm text-muted-foreground">
                   Candidatez directement auprès de <strong>{company}</strong> via le portail de
                   recrutement officiel.
@@ -511,166 +419,27 @@ export function JobDetailView({
                 </a>
               </div>
             ) : (
-              <>
-                <p className="font-bold text-foreground">Postuler à cette offre</p>
-                <p className="text-xs text-muted-foreground">
-                  Aucun compte nécessaire : indiquez votre e-mail, vous recevrez un lien personnel
-                  de suivi.
+              <div className="space-y-3">
+                <p className="font-bold text-foreground">Intéressé(e) par ce poste ?</p>
+                <p className="text-sm text-muted-foreground">
+                  Déposez votre candidature en ligne auprès de <strong>{company}</strong> sur la
+                  page dédiée.
                 </p>
-
-                <input
-                  type="text"
-                  value={form.guestName ?? ''}
-                  onChange={(event) =>
-                    setForm((previous) => ({ ...previous, guestName: event.target.value }))
-                  }
-                  placeholder="Nom complet"
-                  aria-label="Nom complet"
-                  className={inputClass}
-                />
-                <input
-                  type="email"
-                  value={form.guestEmail ?? ''}
-                  onChange={(event) =>
-                    setForm((previous) => ({ ...previous, guestEmail: event.target.value }))
-                  }
-                  placeholder="E-mail (obligatoire pour le suivi)"
-                  aria-label="Adresse e-mail"
-                  className={inputClass}
-                />
-                <input
-                  type="tel"
-                  value={form.phone ?? ''}
-                  onChange={(event) =>
-                    setForm((previous) => ({ ...previous, phone: event.target.value }))
-                  }
-                  placeholder="Téléphone / WhatsApp"
-                  aria-label="Téléphone ou WhatsApp"
-                  className={inputClass}
-                />
-                <input
-                  type="text"
-                  value={form.city ?? ''}
-                  onChange={(event) =>
-                    setForm((previous) => ({ ...previous, city: event.target.value }))
-                  }
-                  placeholder="Ville de résidence"
-                  aria-label="Ville de résidence"
-                  className={inputClass}
-                />
-                <input
-                  type="url"
-                  value={form.linkedInUrl ?? ''}
-                  onChange={(event) =>
-                    setForm((previous) => ({ ...previous, linkedInUrl: event.target.value }))
-                  }
-                  placeholder="Profil LinkedIn (facultatif)"
-                  aria-label="Profil LinkedIn"
-                  className={inputClass}
-                />
-                <input
-                  type="url"
-                  value={form.portfolioUrl ?? ''}
-                  onChange={(event) =>
-                    setForm((previous) => ({ ...previous, portfolioUrl: event.target.value }))
-                  }
-                  placeholder="Portfolio / site (facultatif)"
-                  aria-label="Portfolio ou site web"
-                  className={inputClass}
-                />
-
-                <textarea
-                  value={form.coverLetter ?? ''}
-                  onChange={(event) =>
-                    setForm((previous) => ({ ...previous, coverLetter: event.target.value }))
-                  }
-                  placeholder={
-                    detail.requireCoverLetter
-                      ? 'Lettre de motivation (obligatoire)'
-                      : 'Message au recruteur (facultatif)'
-                  }
-                  rows={4}
-                  className="w-full rounded-xl border border-border bg-background p-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-                />
-
-                <label className="block text-sm">
-                  <span className="mb-1.5 flex items-center gap-1.5 font-semibold text-foreground">
-                    <FileText className="h-4 w-4 text-primary" aria-hidden />
-                    CV {detail.requireCv ? '(obligatoire)' : '(facultatif)'}
-                  </span>
-                  <input
-                    type="file"
-                    accept={ACCEPTED_CV_TYPES}
-                    onChange={(event) => {
-                      const selected = event.target.files?.[0] ?? null;
-                      if (selected && selected.size > MAX_CV_BYTES) {
-                        error('Fichier trop lourd', 'Le CV ne doit pas dépasser 5 Mo.');
-                        event.target.value = '';
-                        setFile(null);
-                        return;
-                      }
-                      setFile(selected);
-                    }}
-                    className="block w-full text-xs text-muted-foreground file:mr-2 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-primary-foreground"
-                  />
-                  <span className="mt-1 block text-[11px] text-muted-foreground">
-                    PDF, Word (.docx), JPG ou PNG — 5 Mo maximum.
-                  </span>
-                </label>
-
-                {detail.screeningQuestions && detail.screeningQuestions.length > 0 ? (
-                  <div className="space-y-2">
-                    <p className="text-sm font-semibold text-foreground">Questions du recruteur</p>
-                    {detail.screeningQuestions.map((question) => (
-                      <input
-                        key={question.id}
-                        type="text"
-                        placeholder={question.label}
-                        onChange={(event) =>
-                          setForm((previous) => ({
-                            ...previous,
-                            answers: {
-                              ...(previous.answers ?? {}),
-                              [question.id]: event.target.value,
-                            },
-                          }))
-                        }
-                        className={inputClass}
-                      />
-                    ))}
-                  </div>
+                {detail.applyInstructions ? (
+                  <p className="rounded-xl bg-muted/60 p-3 text-xs text-muted-foreground">
+                    {detail.applyInstructions}
+                  </p>
                 ) : null}
-
-                <label className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
-                  <input
-                    type="checkbox"
-                    checked={form.consent}
-                    onChange={(event) =>
-                      setForm((previous) => ({ ...previous, consent: event.target.checked }))
-                    }
-                    className="mt-0.5 rounded border-border accent-primary"
-                  />
-                  <span>
-                    J’accepte que ma candidature et mon CV soient transmis à ce recruteur et
-                    conservés pour le suivi.
-                  </span>
-                </label>
-
-                <button
-                  type="button"
-                  onClick={() => void submitApplication()}
-                  disabled={submitting}
-                  className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:opacity-60"
+                <Link
+                  href={`/emploi/${detail.slug}/postuler`}
+                  className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
                 >
-                  {submitting ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
-                  ) : null}
-                  Envoyer ma candidature
-                </button>
+                  Postuler à cette offre
+                </Link>
                 <p className="text-center text-[11px] text-muted-foreground">
-                  Votre CV part directement dans la boîte e-mail du recruteur.
+                  Formulaire rapide sans compte · suivi de candidature par e-mail.
                 </p>
-              </>
+              </div>
             )}
           </div>
 
@@ -718,27 +487,25 @@ export function JobDetailView({
         </aside>
       </div>
 
-      {!trackUrl ? (
-        <div className="fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-40 border-t border-border bg-card/95 p-3 shadow-[0_-8px_24px_rgba(15,23,42,0.12)] backdrop-blur md:bottom-0 lg:hidden">
-          {externalOnly ? (
-            <a
-              href={detail.applyUrl ?? '#'}
-              target="_blank"
-              rel="noreferrer nofollow"
-              className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-primary text-sm font-semibold text-primary-foreground"
-            >
-              Postuler <ExternalLink className="h-4 w-4" aria-hidden />
-            </a>
-          ) : (
-            <a
-              href="#candidature"
-              className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-primary text-sm font-semibold text-primary-foreground"
-            >
-              Postuler à cette offre
-            </a>
-          )}
-        </div>
-      ) : null}
+      <div className="fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-40 border-t border-border bg-card/95 p-3 shadow-[0_-8px_24px_rgba(15,23,42,0.12)] backdrop-blur md:bottom-0 lg:hidden">
+        {externalOnly ? (
+          <a
+            href={detail.applyUrl ?? '#'}
+            target="_blank"
+            rel="noreferrer nofollow"
+            className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-primary text-sm font-semibold text-primary-foreground"
+          >
+            Postuler <ExternalLink className="h-4 w-4" aria-hidden />
+          </a>
+        ) : (
+          <Link
+            href={`/emploi/${detail.slug}/postuler`}
+            className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-primary text-sm font-semibold text-primary-foreground"
+          >
+            Postuler à cette offre
+          </Link>
+        )}
+      </div>
 
       {lightboxUrl ? (
         <div

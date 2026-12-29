@@ -3,6 +3,7 @@ import {
   createAdminEmployer,
   createAdminJob,
   ensureEmploiSchema,
+  getEmploiMediaById,
   listAdminEmployers,
   listAdminJobs,
   saveEmploiMedia,
@@ -881,7 +882,7 @@ async function mirrorOfferMedia(
       runner,
     );
     images.push(saved);
-    if (inlineImages.length < 4) {
+    if (inlineImages.length < 6) {
       inlineImages.push({ mimeType: bin.mimeType, bytes: bin.bytes });
     }
   }
@@ -1014,6 +1015,7 @@ interface NormalizedCandidate {
   applyEmail?: string | null;
   applyInstructions?: string | null;
   imageUrls?: string[];
+  existingImages?: EmploiMediaItem[];
   documentUrls?: Array<{ url: string; label: string }>;
 }
 
@@ -1059,6 +1061,16 @@ async function prepareEnrichedPayload(
     { imageUrls: item.imageUrls, documentUrls: item.documentUrls },
     runner,
   );
+
+  if (inlineImages.length === 0 && item.existingImages?.length) {
+    for (const stored of item.existingImages.slice(0, 6)) {
+      if (!stored.id) continue;
+      const bin = await getEmploiMediaById(stored.id, runner).catch(() => null);
+      if (bin && bin.mimeType.startsWith('image/')) {
+        inlineImages.push({ mimeType: bin.mimeType, bytes: bin.bytes });
+      }
+    }
+  }
 
   const { structureJobOfferWithAi } = await import('./emploi-ai');
   const structured = await structureJobOfferWithAi({
@@ -1522,7 +1534,8 @@ export async function enrichExistingJobsWithAi(
           `${job.sourceName || ''} ${job.description || ''} ${job.attributionText || ''} ${job.applyUrl || ''}`,
         );
         const missingLogo = !job.employer?.logo;
-        return descLen < 400 || hasAggregator || missingLogo;
+        const imageWithoutText = (job.images?.length ?? 0) > 0 && descLen < 900;
+        return descLen < 400 || hasAggregator || missingLogo || imageWithoutText;
       }
       return true;
     })
@@ -1613,6 +1626,7 @@ export async function enrichExistingJobsWithAi(
           applyUrl: parsedDetail.applyUrl,
           applyEmail: parsedDetail.applyEmail,
           imageUrls: parsedDetail.imageUrls,
+          existingImages: job.images,
           documentUrls: parsedDetail.documentUrls,
         };
       } else {
