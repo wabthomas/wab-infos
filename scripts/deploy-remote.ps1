@@ -1,4 +1,4 @@
-﻿# Deploiement Wab-infos -> N0C via SSH (Windows).
+# Deploiement Wab-infos -> N0C via SSH (Windows).
 # Usage:
 #   npm run deploy:web
 #   npm run deploy:redaction
@@ -74,7 +74,7 @@ function Restart-RemotePassenger {
   # Turbopack peut externaliser pg sous un nom hashÃ© (pg-<hash>) absent de node_modules.
   # On recrÃ©e l'alias attendu Ã  partir du paquet pg installÃ© avant de redÃ©marrer.
   $appDir = "$RemoteBase/$AppRelativePath"
-  $shim = 'cd ' + $appDir + ' && for pkg in pg firebase-admin sharp; do if [ -d "node_modules/$pkg" ]; then for name in $(grep -rhoE "$pkg-[a-f0-9]{8,}" .next/server 2>/dev/null | sort -u); do [ -e "node_modules/$name" ] || cp -r "node_modules/$pkg" "node_modules/$name"; done; fi; done'
+  $shim = 'cd ' + $appDir + ' && for pkg in pg firebase-admin sharp tesseract.js; do if [ -d "node_modules/$pkg" ]; then for name in $(grep -rhoE "$pkg-[a-f0-9]{8,}" .next/server 2>/dev/null | sort -u); do [ -e "node_modules/$name" ] || cp -r "node_modules/$pkg" "node_modules/$name"; done; fi; done'
   Invoke-Remote -SshHost $SshHost -Command "$shim && mkdir -p $appDir/tmp && touch $appDir/tmp/restart.txt && echo restart Passenger: $AppRelativePath"
 }
 

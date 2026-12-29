@@ -25,11 +25,10 @@ export async function ocrOfferImages(
 
   if (candidates.length === 0) return '';
 
-  const [{ createWorker }, sharpMod] = await Promise.all([
+  const [{ createWorker }, sharp] = await Promise.all([
     import('tesseract.js'),
-    import('sharp'),
+    import('sharp').then((m) => m.default ?? m).catch(() => null),
   ]);
-  const sharp = sharpMod.default;
   const cachePath = path.join(os.tmpdir(), 'wab-tesseract-cache');
 
   let worker: Awaited<ReturnType<typeof createWorker>> | null = null;
@@ -43,16 +42,23 @@ export async function ocrOfferImages(
     for (let idx = 0; idx < candidates.length; idx += 1) {
       const img = candidates[idx];
       try {
-        const prepared = await sharp(img.bytes)
-          .rotate()
-          .resize({ width: 1800, withoutEnlargement: true })
-          .grayscale()
-          .normalise()
-          .sharpen()
-          .png()
-          .toBuffer();
+        let inputBuffer: Buffer = img.bytes;
+        if (typeof sharp === 'function') {
+          try {
+            inputBuffer = await sharp(img.bytes)
+              .rotate()
+              .resize({ width: 1800, withoutEnlargement: true })
+              .grayscale()
+              .normalise()
+              .sharpen()
+              .png()
+              .toBuffer();
+          } catch {
+            inputBuffer = img.bytes;
+          }
+        }
 
-        const res = await worker.recognize(prepared);
+        const res = await worker.recognize(inputBuffer);
         const text = cleanOcrText(res?.data?.text || '');
         if (text.length >= 20) {
           pages.push(
