@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 import { publishNewYoutubeVideoNewsletters } from '@/lib/newsletter/send-youtube-videos';
 import { publishNewYoutubeVideoPushes } from '@/lib/push/publish-youtube-videos';
+import { publishNewYoutubeVideoSocials } from '@/lib/social/publish-youtube-videos';
 import { siteConfig } from '@/config/site';
 import { checkRateLimit, clientAddressFromHeaders, rateLimitHeaders } from '@/lib/security/rate-limit';
 
@@ -64,15 +66,20 @@ export async function POST(request: NextRequest) {
     }
     const videoIds = extractVideoIdsFromAtom(xml);
 
+    revalidatePath('/tv');
+    revalidatePath('/sitemap-videos.xml');
+    revalidatePath('/feed-tv.xml');
+
     // Même si le XML est vide / inattendu, rescanner le flux frais.
-    const [push, newsletter] = await Promise.all([
+    const [push, newsletter, social] = await Promise.all([
       publishNewYoutubeVideoPushes(),
       videoIds[0]
         ? publishNewYoutubeVideoNewsletters(videoIds[0])
         : publishNewYoutubeVideoNewsletters(),
+      publishNewYoutubeVideoSocials({ targetVideoId: videoIds[0] }),
     ]);
 
-    return NextResponse.json({ ok: true, videoIds, push, newsletter });
+    return NextResponse.json({ ok: true, videoIds, push, newsletter, social });
   } catch (error) {
     console.error('[webhooks/youtube]', error);
     return NextResponse.json({ error: 'Webhook failed' }, { status: 500 });

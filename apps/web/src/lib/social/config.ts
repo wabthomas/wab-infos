@@ -1,8 +1,9 @@
 export const socialConfig = {
   enabled: process.env.SOCIAL_PUBLISH_ENABLED === 'true',
   sendOnPublish: process.env.SOCIAL_SEND_ON_PUBLISH === 'true',
+  sendOnYoutube: process.env.SOCIAL_SEND_ON_YOUTUBE !== 'false',
   secret: process.env.SOCIAL_SECRET || process.env.REVALIDATION_SECRET || '',
-  siteUrl: process.env.NEXT_PUBLIC_SITE_URL || 'https://app.wab-infos.com',
+  siteUrl: (process.env.NEXT_PUBLIC_SITE_URL || 'https://wab-infos.com').replace(/\/$/, ''),
   facebook: {
     pageId: process.env.FACEBOOK_PAGE_ID || '',
     accessToken: process.env.FACEBOOK_PAGE_ACCESS_TOKEN || '',

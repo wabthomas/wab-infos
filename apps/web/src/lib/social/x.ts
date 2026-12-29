@@ -7,6 +7,14 @@ export interface XPostResult {
   error?: string;
 }
 
+export interface XCredentialsCheck {
+  ok: boolean;
+  configured: boolean;
+  username?: string;
+  userId?: string;
+  error?: string;
+}
+
 function percentEncode(value: string): string {
   return encodeURIComponent(value).replace(/[!'()*]/g, (c) =>
     `%${c.charCodeAt(0).toString(16).toUpperCase()}`
@@ -55,7 +63,7 @@ export async function postToX(text: string): Promise<XPostResult> {
     return { ok: false, error: 'x_not_configured' };
   }
 
-  const url = 'https://api.twitter.com/2/tweets';
+  const url = 'https://api.x.com/2/tweets';
 
   try {
     const res = await fetch(url, {
@@ -65,22 +73,72 @@ export async function postToX(text: string): Promise<XPostResult> {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ text }),
+      signal: AbortSignal.timeout(12_000),
     });
 
-    const data = (await res.json()) as {
+    const data = (await res.json().catch(() => ({}))) as {
       data?: { id?: string };
       errors?: { detail?: string; message?: string }[];
+      detail?: string;
+      title?: string;
     };
 
     if (!res.ok) {
       const err = data.errors?.[0];
-      return { ok: false, error: err?.detail ?? err?.message ?? `x_http_${res.status}` };
+      return {
+        ok: false,
+        error: err?.detail ?? err?.message ?? data.detail ?? data.title ?? `x_http_${res.status}`,
+      };
     }
 
     return { ok: true, tweetId: data.data?.id };
   } catch (err) {
     return {
       ok: false,
+      error: err instanceof Error ? err.message : 'x_request_failed',
+    };
+  }
+}
+
+/** Vérifie la validité des clés OAuth 1.0a X via GET /2/users/me (sans publier). */
+export async function verifyXCredentials(): Promise<XCredentialsCheck> {
+  const { apiKey, apiSecret, accessToken, accessTokenSecret } = socialConfig.x;
+  if (!apiKey || !apiSecret || !accessToken || !accessTokenSecret) {
+    return { ok: false, configured: false, error: 'x_not_configured' };
+  }
+
+  const url = 'https://api.x.com/2/users/me';
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: { Authorization: oauth1Header('GET', url) },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8_000),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      data?: { id?: string; username?: string };
+      errors?: { detail?: string; message?: string }[];
+      detail?: string;
+      title?: string;
+    };
+    if (!res.ok) {
+      const err = data.errors?.[0];
+      return {
+        ok: false,
+        configured: true,
+        error: err?.detail ?? err?.message ?? data.detail ?? data.title ?? `x_http_${res.status}`,
+      };
+    }
+    return {
+      ok: true,
+      configured: true,
+      userId: data.data?.id,
+      username: data.data?.username,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      configured: true,
       error: err instanceof Error ? err.message : 'x_request_failed',
     };
   }

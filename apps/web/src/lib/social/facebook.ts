@@ -6,6 +6,26 @@ export interface FacebookPostResult {
   error?: string;
 }
 
+export interface FacebookCredentialsCheck {
+  ok: boolean;
+  configured: boolean;
+  pageId?: string;
+  pageName?: string;
+  error?: string;
+}
+
+interface FacebookGraphError {
+  message?: string;
+  code?: number;
+  error_subcode?: number;
+}
+
+function formatFacebookError(error: FacebookGraphError | undefined, status: number): string {
+  if (!error?.message) return `facebook_http_${status}`;
+  const codes = [error.code, error.error_subcode].filter((v) => v !== undefined);
+  return codes.length ? `${error.message} (code ${codes.join('/')})` : error.message;
+}
+
 /** Publie un lien sur la page Facebook (aperçu via og:* du site, pas de params picture/name). */
 export async function postToFacebook(message: string, link: string): Promise<FacebookPostResult> {
   const { pageId, accessToken } = socialConfig.facebook;
@@ -23,18 +43,60 @@ export async function postToFacebook(message: string, link: string): Promise<Fac
     const res = await fetch(`https://graph.facebook.com/v21.0/${pageId}/feed`, {
       method: 'POST',
       body,
+      signal: AbortSignal.timeout(12_000),
     });
 
-    const data = (await res.json()) as { id?: string; error?: { message?: string } };
+    const data = (await res.json()) as { id?: string; error?: FacebookGraphError };
 
     if (!res.ok) {
-      return { ok: false, error: data.error?.message ?? `facebook_http_${res.status}` };
+      return { ok: false, error: formatFacebookError(data.error, res.status) };
     }
 
     return { ok: true, postId: data.id };
   } catch (err) {
     return {
       ok: false,
+      error: err instanceof Error ? err.message : 'facebook_request_failed',
+    };
+  }
+}
+
+/** Vérifie la validité du token de page Facebook (sans publier). */
+export async function verifyFacebookCredentials(): Promise<FacebookCredentialsCheck> {
+  const { pageId, accessToken } = socialConfig.facebook;
+  if (!pageId || !accessToken) {
+    return { ok: false, configured: false, error: 'facebook_not_configured' };
+  }
+
+  try {
+    const res = await fetch(
+      `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}?fields=id,name&access_token=${encodeURIComponent(accessToken)}`,
+      { cache: 'no-store', signal: AbortSignal.timeout(8_000) }
+    );
+    const data = (await res.json().catch(() => ({}))) as {
+      id?: string;
+      name?: string;
+      error?: FacebookGraphError;
+    };
+    if (!res.ok) {
+      return {
+        ok: false,
+        configured: true,
+        pageId,
+        error: formatFacebookError(data.error, res.status),
+      };
+    }
+    return {
+      ok: true,
+      configured: true,
+      pageId: data.id ?? pageId,
+      pageName: data.name,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      configured: true,
+      pageId,
       error: err instanceof Error ? err.message : 'facebook_request_failed',
     };
   }
