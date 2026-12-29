@@ -3,18 +3,11 @@
 import Link from 'next/link';
 import { ExternalLink, Mail, Radio, Rss, Tv } from 'lucide-react';
 import { siteConfig } from '@/config/site';
-import { getVisibleNavLinks, type SocialFollowPlatform } from '@wab-infos/shared';
+import { getVisibleNavLinks } from '@wab-infos/shared';
 import { SiteLogo } from '@/components/brand/site-logo';
+import { FlaticonSocialIcon } from '@/components/ui/flaticon-social';
 import { useSiteChrome } from '@/components/providers/site-chrome-context';
 import { resolveNavCategories } from '@/lib/resolve-nav-categories';
-
-const SOCIAL_ABBR: Record<SocialFollowPlatform, string> = {
-  whatsapp: 'WA',
-  facebook: 'f',
-  x: '𝕏',
-  youtube: '▶',
-  tiktok: '♪',
-};
 
 export function Footer() {
   const { chrome, socialLinks } = useSiteChrome();
@@ -87,10 +80,11 @@ export function Footer() {
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={link.label}
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-sm font-bold text-white/80 transition-all hover:text-white"
+                    title={link.label}
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-white/80 transition-all hover:scale-105 hover:bg-white/10 hover:text-white"
                     style={{ borderColor: `${link.brandColor}55` }}
                   >
-                    {SOCIAL_ABBR[link.id]}
+                    <FlaticonSocialIcon platform={link.id} className="text-[18px]" />
                   </a>
                 ))}
               </div>

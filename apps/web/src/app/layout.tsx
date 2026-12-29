@@ -27,6 +27,8 @@ import { SiteChromeProvider } from '@/components/providers/site-chrome-context';
 import { UserPreferencesProvider } from '@/components/providers/user-preferences-provider';
 import { ToastProvider } from '@/components/ui/toast';
 import { SkipLink } from '@/components/accessibility/skip-link';
+import '@flaticon/flaticon-uicons/css/brands/all.css';
+import '@flaticon/flaticon-uicons/css/regular/rounded.css';
 import './globals.css';
 
 export const metadata: Metadata = {
