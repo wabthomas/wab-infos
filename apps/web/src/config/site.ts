@@ -52,7 +52,10 @@ export const siteConfig = {
 export const siteSocialProfiles = [
   'https://facebook.com/wabinfos',
   'https://twitter.com/wabinfos',
+  'https://x.com/wabinfos',
   siteConfig.youtubeChannelUrl,
+  'https://tiktok.com/@wabinfostv',
+  'https://whatsapp.com/channel/0029VaD4Z9a1CYobJ2TWBD07',
 ] as const;
 
 /** Mots-clés éditoriaux (meta keywords, pages thématiques) */

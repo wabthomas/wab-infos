@@ -12,6 +12,7 @@ import {
   findRelatedArticles,
   formatRelatedForPrompt,
   sanitizeGeneratedArticleHtml,
+  truncateAtWordBoundary,
 } from '@/lib/ai/editorial';
 import { consumeAiQuota } from '@/lib/ai/quotas';
 import { listCategoriesForAi } from '@/lib/ai/strapi-ai';
@@ -286,10 +287,10 @@ function normalizeActions(
     if (type === 'set_seo') {
       actions.push({
         type: 'set_seo',
-        seoTitle: typeof row.seoTitle === 'string' ? row.seoTitle.trim().slice(0, 70) : undefined,
+        seoTitle: typeof row.seoTitle === 'string' ? truncateAtWordBoundary(row.seoTitle, 70) : undefined,
         seoDescription:
           typeof row.seoDescription === 'string'
-            ? row.seoDescription.trim().slice(0, 160)
+            ? truncateAtWordBoundary(row.seoDescription, 160)
             : undefined,
         focusKeyphrase:
           typeof row.focusKeyphrase === 'string'
@@ -888,8 +889,10 @@ ${clip((merged.contentHtml || '').replace(/<[^>]+>/g, ' '), 5_000)}`,
         if (meta && (meta.seoTitle || meta.seoDescription || meta.focusKeyphrase)) {
           const seoAction: EditorChatAction = {
             type: 'set_seo',
-            seoTitle: meta.seoTitle?.trim().slice(0, 70) || merged.seoTitle,
-            seoDescription: meta.seoDescription?.trim().slice(0, 160) || merged.seoDescription,
+            seoTitle: meta.seoTitle ? truncateAtWordBoundary(meta.seoTitle, 70) : merged.seoTitle,
+            seoDescription: meta.seoDescription
+              ? truncateAtWordBoundary(meta.seoDescription, 160)
+              : merged.seoDescription,
             focusKeyphrase: meta.focusKeyphrase?.trim().slice(0, 120) || merged.focusKeyphrase,
           };
           const candidate = [

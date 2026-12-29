@@ -9,6 +9,7 @@ import { siteConfig } from '@/config/site';
 import { purgeCloudflareUrls } from '@/lib/cache/cloudflare';
 import { getIndexingHealth } from '@/lib/seo/health';
 import { getSiteSettings } from '@/lib/site-settings.server';
+import { notifyWebSubHubs } from '@/lib/seo/websub';
 import { hasValidInternalSecret } from '@/lib/security/rate-limit';
 
 const ALWAYS_PURGE = [
@@ -78,7 +79,7 @@ export async function POST(request: Request) {
     const uniqueGoogle = [...new Set(googleUrls)].slice(0, 40);
     const googleType = body.type === 'URL_DELETED' ? 'URL_DELETED' : 'URL_UPDATED';
 
-    const [indexNow, google, cloudflare] = await Promise.all([
+    const [indexNow, google, cloudflare, websub] = await Promise.all([
       seo.indexNowEnabled !== false
         ? notifyIndexNow(uniqueIndexNow)
         : Promise.resolve({ ok: false as const, status: undefined }),
@@ -94,9 +95,10 @@ export async function POST(request: Request) {
       // Les sitemaps/feeds doivent refléter l’article tout de suite, même si le
       // HTML de l’article a déjà été coupé par la purge de /api/revalidate.
       purgeCloudflareUrls([...uniqueIndexNow, ...ALWAYS_PURGE]),
+      notifyWebSubHubs([`${siteConfig.url}/feed.xml`]),
     ]);
 
-    const ok = indexNow.ok || google.ok;
+    const ok = indexNow.ok || google.ok || websub.ok;
     return NextResponse.json({
       ok,
       submitted: uniqueIndexNow.length,
@@ -116,6 +118,7 @@ export async function POST(request: Request) {
         errors: 'errors' in google ? google.errors ?? [] : [],
       },
       cloudflare,
+      websub,
       health: getIndexingHealth(),
     });
   } catch {

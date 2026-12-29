@@ -11,6 +11,7 @@ import {
   findRelatedArticles,
   formatRelatedForPrompt,
   sanitizeGeneratedArticleHtml,
+  truncateAtWordBoundary,
   type RelatedArticleLink,
 } from '@/lib/ai/editorial';
 import { consumeAiQuota } from '@/lib/ai/quotas';
@@ -92,8 +93,8 @@ RÈGLES ABSOLUES
 4. HTML sémantique uniquement : <h2> (attaque), <p>, <h3>, <ul>, <li>, <strong>, <em>, <a>. Pas de script, style, iframe.
 5. SEO OBLIGATOIRE :
    - focusKeyphrase : expression COURTE de 2 mots exacts (ex. « Félix Tshisekedi », « inondations Kinshasa », jamais 4+ mots). Cette expression exacte DOIT apparaître MOT POUR MOT (sans changer l'ordre ni ajouter de mot au milieu) dans seoTitle, dans seoDescription, dans le premier <h2>/<p> ET 3 à 4 fois dans le corps HTML.
-   - seoTitle : 45–64 caractères MAXIMUM (phrase complète, ne dépasse jamais 65 caractères), contient focusKeyphrase.
-   - seoDescription : 120–155 caractères, contient focusKeyphrase.
+   - seoTitle : 45–64 caractères MAXIMUM (phrase complète sans jamais couper un mot), contient focusKeyphrase. Pour tout sujet RDC, ancre quand pertinent en tête avec le lieu ou pays (ex. « RDC : … », « Kinshasa : … », « Nord-Kivu : … », « Ituri : … ») pour Google « À la une ».
+   - seoDescription : 120–155 caractères (phrase complète sans couper de mot), contient focusKeyphrase.
 6. categorySlug parmi : ${rubriques || 'politique'}.
 7. Réponds UNIQUEMENT par un objet JSON valide, sans texte autour.
 ${breakingGuide}
@@ -346,8 +347,8 @@ export async function reformulateImportedArticle(
     title: draft.title.trim().slice(0, 300),
     excerpt: draft.excerpt.trim().slice(0, 500),
     content: contentHtml,
-    seoTitle: draft.seoTitle.trim().slice(0, 70),
-    seoDescription: draft.seoDescription.trim().slice(0, 160),
+    seoTitle: truncateAtWordBoundary(draft.seoTitle, 70),
+    seoDescription: truncateAtWordBoundary(draft.seoDescription, 160),
     seoMeta,
     readingTime: readingTimeFromHtml(contentHtml),
     author: author.documentId,

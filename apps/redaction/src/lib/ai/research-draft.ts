@@ -9,6 +9,7 @@ import {
   findRelatedArticles,
   formatRelatedForPrompt,
   sanitizeGeneratedArticleHtml,
+  truncateAtWordBoundary,
   type RelatedArticleLink,
 } from '@/lib/ai/editorial';
 import { consumeAiQuota } from '@/lib/ai/quotas';
@@ -165,7 +166,7 @@ RÈGLES
 1. N'invente aucun fait, chiffre, nom ou citation absent des éléments fournis.
 2. Si une information n'est pas confirmée, attribue-la (« selon… », « d'après… »).
 3. Reformule entièrement : aucune phrase recopiée de la source.
-4. SEO discret : focusKeyphrase (2–4 mots du sujet réel, présente dans l'attaque et 2–4 fois dans le corps), seoTitle 45–68 caractères (jamais plus de 70) informatif et accrocheur, seoDescription 120–158 caractères. Le SEO ne doit jamais dégrader le style.
+4. SEO discret : focusKeyphrase (2–4 mots du sujet réel, présente dans l'attaque et 2–4 fois dans le corps), seoTitle 45–64 caractères (phrase complète sans couper de mot ; pour un sujet RDC, ancre quand pertinent en tête « RDC : … », « Kinshasa : … », etc.), seoDescription 120–155 caractères (phrase complète sans couper de mot). Le SEO ne doit jamais dégrader le style.
 5. categorySlug parmi : ${rubriques || 'politique'}.
 6. JSON uniquement. Pas d'image dans le HTML. "sources" : uniquement l'URL réellement fournie, sinon [].
 
@@ -239,8 +240,8 @@ async function buildProposal(
     excerpt: draft.excerpt.trim().slice(0, 500),
     contentHtml: content,
     focusKeyphrase: draft.focusKeyphrase?.trim() || '',
-    seoTitle: draft.seoTitle.trim().slice(0, 70),
-    seoDescription: draft.seoDescription.trim().slice(0, 160),
+    seoTitle: truncateAtWordBoundary(draft.seoTitle, 70),
+    seoDescription: truncateAtWordBoundary(draft.seoDescription, 160),
     categorySlug: category?.slug ?? draft.categorySlug ?? null,
     categoryDocumentId: category?.documentId ?? null,
     featuredImage,

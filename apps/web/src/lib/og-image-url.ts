@@ -90,10 +90,10 @@ function addMediaCandidate(
 ): void {
   if (!media) return;
 
-  /** Largeurs des breakpoints Strapi (large/medium/small), utilisées pour déclarer la taille réelle. */
+  /** Image originale pleine résolution en priorité (exigence >= 1200 px Google Top Stories / Discover). */
   const entries: { url?: string; rank: number; maxWidth?: number }[] = [
-    { url: media.formats?.large?.url, rank: baseRank, maxWidth: 1000 },
-    { url: media.url, rank: baseRank + 1 },
+    { url: media.url, rank: baseRank },
+    { url: media.formats?.large?.url, rank: baseRank + 1, maxWidth: 1000 },
     { url: media.formats?.medium?.url, rank: baseRank + 2, maxWidth: 750 },
     { url: media.formats?.small?.url, rank: baseRank + 3, maxWidth: 500 },
   ];

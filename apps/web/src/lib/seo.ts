@@ -25,6 +25,50 @@ function stripHtml(html: string): string {
   return html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+function truncateAtWordBoundary(text: string, maxLength: number): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean || clean.length <= maxLength) return clean;
+
+  const sliced = clean.slice(0, maxLength + 1);
+  const lastSpace = sliced.lastIndexOf(' ');
+  const candidate = lastSpace >= Math.floor(maxLength * 0.55) ? sliced.slice(0, lastSpace) : clean.slice(0, maxLength);
+
+  return candidate
+    .replace(/[\s:;,\-–—/]+$/g, '')
+    .replace(/\s+(?:de|du|des|d['’]|à|au|aux|en|et|ou|pour|par|sur|dans|avec|le|la|les|un|une|l['’])$/i, '')
+    .trim();
+}
+
+function isMidWordTruncatedPrefix(candidate: string, full: string): boolean {
+  if (!candidate || !full || candidate.length >= full.length) return false;
+  if (!full.startsWith(candidate)) return false;
+  const nextChar = full.charAt(candidate.length);
+  return /[a-zA-ZÀ-ÿ0-9]/.test(nextChar);
+}
+
+function resolveCleanArticleTitle(article: Pick<Article, 'title' | 'seoTitle'>): string {
+  const seo = article.seoTitle?.trim() || '';
+  const title = article.title?.trim() || '';
+  if (!seo) return title;
+  if (title && isMidWordTruncatedPrefix(seo, title)) {
+    return title;
+  }
+  return seo;
+}
+
+function resolveCleanArticleDescription(article: Pick<Article, 'excerpt' | 'seoDescription'>): string {
+  const seo = article.seoDescription?.trim() || '';
+  const excerpt = article.excerpt?.trim() || '';
+  if (!seo) return excerpt;
+  if (seo.length >= 155 && !/[.!?…»"')\]\u2026]$/.test(seo)) {
+    if (excerpt && !isMidWordTruncatedPrefix(seo, excerpt)) {
+      return truncateAtWordBoundary(excerpt, 160);
+    }
+    return truncateAtWordBoundary(seo.slice(0, -1), 159);
+  }
+  return seo;
+}
+
 function collectArticleImages(article: Article): string[] {
   const { url } = resolveArticleOgImage(article);
   return [url];
@@ -85,6 +129,10 @@ export function generateOrganizationJsonLd(): WithContext<NewsMediaOrganization>
       name: editorialConfig.country,
     },
     sameAs: [...siteSocialProfiles],
+    publishingPrinciples: `${siteConfig.url}/a-propos`,
+    correctionsPolicy: `${siteConfig.url}/a-propos#deontologie`,
+    actionableFeedbackPolicy: `${siteConfig.url}/contact`,
+    masthead: `${siteConfig.url}/a-propos`,
     contactPoint: {
       '@type': 'ContactPoint',
       contactType: 'customer service',
@@ -152,8 +200,16 @@ export function generateArticleJsonLd(
 
   const publishedYear = new Date(displayDate).getUTCFullYear();
 
-  const rawHeadline = (article.seoTitle || article.title || '').trim();
-  const headline = rawHeadline.length > 110 ? `${rawHeadline.slice(0, 107).trimEnd()}...` : rawHeadline;
+  const cleanTitle = resolveCleanArticleTitle(article);
+  const rawHeadline = (cleanTitle || article.seoTitle || article.title || '').trim();
+  const headline = rawHeadline.length > 110 ? truncateAtWordBoundary(rawHeadline, 110) : rawHeadline;
+  const cleanDescription = resolveCleanArticleDescription(article);
+  const isHouseDesk = Boolean(
+    article.author &&
+      (article.author.slug === 'redaction-wabinfos' ||
+        article.author.name.toLowerCase().includes('rédaction') ||
+        article.author.name.toLowerCase().includes('redaction'))
+  );
 
   return {
     '@context': 'https://schema.org',
@@ -161,19 +217,24 @@ export function generateArticleJsonLd(
     headline,
     alternativeHeadline:
       article.title && article.title !== headline ? article.title : undefined,
-    description: article.seoDescription || article.excerpt,
+    description: cleanDescription,
     image: imageObjects,
     thumbnailUrl: images[0],
     url: articleUrl,
     datePublished: displayDate,
     dateModified: article.updatedAt || displayDate,
-    author: article.author
-      ? {
-          '@type': 'Person',
-          name: article.author.name,
-          url: `${siteConfig.url}/auteur/${article.author.slug}`,
-        }
-      : { '@type': 'NewsMediaOrganization', name: siteConfig.publisher },
+    author:
+      article.author && !isHouseDesk
+        ? {
+            '@type': 'Person',
+            name: article.author.name,
+            url: `${siteConfig.url}/auteur/${article.author.slug}`,
+          }
+        : {
+            '@type': 'NewsMediaOrganization',
+            name: siteConfig.publisher,
+            url: siteConfig.url,
+          },
     publisher,
     copyrightHolder: publisher,
     copyrightYear: Number.isFinite(publishedYear) ? publishedYear : undefined,
@@ -324,8 +385,8 @@ export function generateArticleMetadata(article: Article, urlCategory?: string) 
   const displayDate = getArticleDisplayDate(article);
   const seoMeta = normalizeArticleSeoMeta(article.seoMeta);
 
-  const title = article.seoTitle || article.title;
-  const description = article.seoDescription || article.excerpt;
+  const title = resolveCleanArticleTitle(article) || article.seoTitle || article.title;
+  const description = resolveCleanArticleDescription(article) || article.seoDescription || article.excerpt;
   const ogTitle = seoMeta.ogTitle || title;
   const ogDescription = seoMeta.ogDescription || description;
   const twitterTitle = seoMeta.twitterTitle || ogTitle;

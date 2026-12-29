@@ -201,3 +201,19 @@ export function ensureSourceLink(html: string, sourceUrl?: string | null, source
   })()).replace(/</g, '');
   return `${html.trim()}\n<p class="article-source">Source : <a href="${sourceUrl.replace(/"/g, '&quot;')}" rel="noopener noreferrer" target="_blank">${label}</a></p>`;
 }
+
+/** Tronque proprement à la limite d’un mot sans couper un mot ni laisser une préposition orpheline. */
+export function truncateAtWordBoundary(text: string, maxLength: number): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean || clean.length <= maxLength) return clean;
+
+  const sliced = clean.slice(0, maxLength + 1);
+  const lastSpace = sliced.lastIndexOf(' ');
+  const candidate =
+    lastSpace >= Math.floor(maxLength * 0.55) ? sliced.slice(0, lastSpace) : clean.slice(0, maxLength);
+
+  return candidate
+    .replace(/[\s:;,\-–—/]+$/g, '')
+    .replace(/\s+(?:de|du|des|d['’]|à|au|aux|en|et|ou|pour|par|sur|dans|avec|le|la|les|un|une|l['’])$/i, '')
+    .trim();
+}

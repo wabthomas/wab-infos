@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { buildSitemapIndexXml, SITEMAP_RESPONSE_HEADERS } from '@/lib/sitemap-data';
 
-export const revalidate = 300;
+export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {

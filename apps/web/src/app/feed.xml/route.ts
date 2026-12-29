@@ -4,6 +4,8 @@ import { getArticles } from '@/lib/strapi';
 import { getMockArticlesIfEnabled } from '@/lib/mock-data';
 import { getArticleDisplayDate, getStrapiMediaAbsoluteUrl } from '@/lib/utils';
 
+export const dynamic = 'force-dynamic';
+
 /** Logo canal RSS : 144×110 (plafond RSS 2.0 : 144×400). public/rss-image.png */
 const RSS_IMAGE = { path: '/rss-image.png', width: 144, height: 110 } as const;
 
@@ -28,12 +30,18 @@ export async function GET() {
       const encodedContent = article.content || `<p>${article.excerpt}</p>`;
 
       const displayDate = getArticleDisplayDate(article);
+      const feedTitle = (article.title || article.seoTitle || '').trim();
+      const rawDesc = (article.seoDescription || article.excerpt || '').trim();
+      const feedDescription =
+        rawDesc.length >= 155 && !/[.!?…»"')\]]$/.test(rawDesc) && article.excerpt?.trim()
+          ? article.excerpt.trim()
+          : rawDesc;
 
       return `    <item>
-      <title>${escapeXml(article.seoTitle || article.title)}</title>
+      <title>${escapeXml(feedTitle)}</title>
       <link>${escapeXml(url)}</link>
       <guid isPermaLink="true">${escapeXml(url)}</guid>
-      <description>${escapeXml(article.seoDescription || article.excerpt)}</description>
+      <description>${escapeXml(feedDescription)}</description>
       <pubDate>${new Date(displayDate).toUTCString()}</pubDate>
       ${article.author ? `<author>${escapeXml(article.author.email ?? article.author.name)}</author>` : ''}
       ${category ? `<category>${escapeXml(category)}</category>` : ''}
@@ -68,6 +76,8 @@ export async function GET() {
       <height>${RSS_IMAGE.height}</height>
     </image>
     <atom:link href="${siteConfig.url}/feed.xml" rel="self" type="application/rss+xml"/>
+    <atom:link rel="hub" href="https://pubsubhubbub.appspot.com/"/>
+    <atom:link rel="hub" href="https://pubsubhubbub.superfeedr.com/"/>
 ${items}
   </channel>
 </rss>`;
@@ -75,8 +85,8 @@ ${items}
   return new NextResponse(xml, {
     headers: {
       'Content-Type': 'application/rss+xml; charset=utf-8',
-      // 5 min : un article publié doit entrer dans le flux sans attendre 30 min.
-      'Cache-Control': 'public, max-age=300, s-maxage=300, stale-while-revalidate=600',
+      // 1 min : découverte quasi instantanée via WebSub + lecteurs RSS.
+      'Cache-Control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=180',
     },
   });
 }

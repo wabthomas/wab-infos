@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import { normalizeSiteSeoSettings } from '@wab-infos/shared';
 import { getArticlePath, siteConfig } from '@/config/site';
+import { resolveArticleOgImage } from '@/lib/og-image-url';
 import { getSiteSettings } from '@/lib/site-settings.server';
 import { SITEMAP_RESPONSE_HEADERS } from '@/lib/sitemap-data';
 import { getRecentArticlesForNewsSitemap } from '@/lib/strapi';
-import { getArticleDisplayDate, resolveArticleImageUrl } from '@/lib/utils';
+import { getArticleDisplayDate } from '@/lib/utils';
 
-export const revalidate = 60;
+export const dynamic = 'force-dynamic';
 
 function escapeXml(value: string): string {
   return value
@@ -26,14 +27,6 @@ function toIsoPublicationDate(raw: string): string {
  * Sitemap Google News (<news:news> + <image:image>) — fenêtre 48h conforme Google News.
  */
 export async function GET() {
-  const isBuild = process.env.NEXT_PHASE === 'phase-production-build';
-  if (isBuild) {
-    return new NextResponse(
-      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n</urlset>`,
-      { headers: SITEMAP_RESPONSE_HEADERS }
-    );
-  }
-
   let publicationName = siteConfig.googleNewsPublication;
   try {
     const seo = normalizeSiteSeoSettings((await getSiteSettings()).chrome.seo);
@@ -61,7 +54,8 @@ export async function GET() {
         .filter(Boolean)
         .slice(0, 10)
         .join(', ');
-      const imageUrl = resolveArticleImageUrl(article.featuredImage, 'hero');
+      const imageUrl = resolveArticleOgImage(article).url;
+      const newsTitle = (article.title || article.seoTitle || '').trim();
 
       return [
         '  <url>',
@@ -72,7 +66,7 @@ export async function GET() {
         '        <news:language>fr</news:language>',
         '      </news:publication>',
         `      <news:publication_date>${escapeXml(pubDate)}</news:publication_date>`,
-        `      <news:title>${escapeXml((article.seoTitle || article.title).trim())}</news:title>`,
+        `      <news:title>${escapeXml(newsTitle)}</news:title>`,
         ...(keywords ? [`      <news:keywords>${escapeXml(keywords)}</news:keywords>`] : []),
         '    </news:news>',
         ...(imageUrl && /^https?:\/\//i.test(imageUrl)
@@ -97,5 +91,10 @@ export async function GET() {
     '</urlset>',
   ].join('\n');
 
-  return new NextResponse(xml, { headers: SITEMAP_RESPONSE_HEADERS });
+  return new NextResponse(xml, {
+    headers: {
+      ...SITEMAP_RESPONSE_HEADERS,
+      'Cache-Control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=120',
+    },
+  });
 }

@@ -5,6 +5,7 @@ import { purgeCloudflareUrls, type CloudflarePurgeResult } from '@/lib/cache/clo
 import { articleGoogleIndexingUrl, notifyGoogleIndexing } from '@/lib/google-indexing';
 import { articleIndexNowUrls, notifyIndexNow } from '@/lib/indexnow';
 import { getSiteSettings } from '@/lib/site-settings.server';
+import { notifyWebSubHubs, type WebSubNotifyResult } from '@/lib/seo/websub';
 
 /**
  * Chaîne d’indexation déclenchée à la publication d’un article.
@@ -35,6 +36,7 @@ export interface PublishIndexingResult {
     errors: string[];
   };
   cloudflare: CloudflarePurgeResult;
+  websub?: WebSubNotifyResult;
 }
 
 function safeRevalidate(path: string): boolean {
@@ -112,7 +114,7 @@ export async function indexArticlePublication(input: {
   const indexNowEnabled = seo.indexNowEnabled !== false;
   const googleEnabled = seo.googleIndexingEnabled !== false;
 
-  const [indexNow, google, cloudflare] = await Promise.all([
+  const [indexNow, google, cloudflare, websub] = await Promise.all([
     indexNowEnabled
       ? notifyIndexNow(articleIndexNowUrls(category, slug))
       : Promise.resolve({ ok: false, status: undefined }),
@@ -127,10 +129,11 @@ export async function indexArticlePublication(input: {
           errors: [] as string[],
         }),
     purgeCloudflareUrls(urls),
+    notifyWebSubHubs([`${siteConfig.url}/feed.xml`]),
   ]);
 
   return {
-    ok: Boolean(indexNow.ok || google.ok || cloudflare.ok),
+    ok: Boolean(indexNow.ok || google.ok || cloudflare.ok || websub.ok),
     at: new Date().toISOString(),
     urls,
     revalidated,
@@ -150,6 +153,7 @@ export async function indexArticlePublication(input: {
       errors: google.errors ?? [],
     },
     cloudflare,
+    websub,
   };
 }
 
