@@ -42,7 +42,14 @@ import {
   updateAdminJob,
   updateAdminReportStatus,
 } from '../apps/redaction/src/lib/redaction/rh/emploi-db';
-import { stripAggregatorMentions } from '../apps/redaction/src/lib/redaction/rh/emploi-ai';
+import {
+  cleanRawOfferText,
+  formatCleanOfferHtml,
+  formatOcrFallbackHtml,
+  isPlaceholderOfferText,
+  stripAggregatorMentions,
+} from '../apps/redaction/src/lib/redaction/rh/emploi-ai';
+import { plainTextToHtml, sanitizeRichHtml } from '../apps/web/src/lib/emploi/rich-text';
 import { buildAdminRhNavStructure } from '../apps/redaction/src/lib/redaction/rh/rh-admin-nav';
 import { buildAdminAccountGroups } from '../apps/redaction/src/lib/redaction/rh/account-menu';
 import { rhScreenInfo } from '../apps/redaction/src/lib/redaction/rh/rh-screens';
@@ -494,4 +501,89 @@ test('parseurs sources officielles RDC (ONEM, Enabel/CICR, MediaCongo, RSS) & an
   assert.equal(isSafePublicImportUrl('http://127.0.0.1:4100/jobs'), false);
   assert.equal(isSafePublicImportUrl('http://169.254.169.254/latest/meta-data'), false);
   assert.equal(isSafePublicImportUrl('ftp://example.com/feed.xml'), false);
+});
+
+test('nettoyage anomalies description, détection texte factice et recollement de paragraphes', () => {
+  // 1. Détection de descriptions factices / listes vides
+  assert.equal(
+    isPlaceholderOfferText(
+      '<h3>Présentation</h3><p>UCP-TRANSFORME lance un appel.</p><h3>Missions principales</h3><p>Aucune description détaillée fournie.</p>',
+    ),
+    true,
+  );
+  assert.equal(
+    isPlaceholderOfferText('<h3>Missions principales</h3><ul></ul>'),
+    true,
+  );
+  assert.equal(
+    isPlaceholderOfferText(
+      '<h3>Missions principales</h3><p>Assurer le suivi et l’évaluation du programme sur le terrain à Kinshasa et dans les provinces.</p>',
+    ),
+    false,
+  );
+
+  // 2. Nettoyage OCR : suppression tampons/bruit, coquilles et recollement de paragraphes
+  const noisyOcr = [
+    '--- Page 1 ---',
+    'CE,',
+    '% = Pa a',
+    'mm pte',
+    'AVIS DE RECRUTEMENT',
+    'Agence de financementDépartement des opérations',
+    'Memisa Belgique est une ONG de coopération qui intervient\r\ndans le domaine de la santé et Pexternalisation des services',
+    'et met en ceuvre des programmes de soins à Rinshase.',
+    '- Assurer le suivi comptable et financier\r\navec rigueur dans les provinces.',
+    'VISE PAR nous LSADITBA Z',
+    'ps <<',
+    'Zl ll= ner',
+  ].join('\n');
+
+  const cleanedOcr = cleanRawOfferText(noisyOcr, { isOcr: true });
+  assert.equal(cleanedOcr.includes('--- Page 1 ---'), false);
+  assert.equal(cleanedOcr.includes('VISE PAR'), false);
+  assert.equal(cleanedOcr.includes('ps <<'), false);
+  assert.equal(cleanedOcr.includes('\r'), false);
+  assert.ok(cleanedOcr.includes("l'externalisation"));
+  assert.ok(cleanedOcr.includes('œuvre'));
+  assert.ok(cleanedOcr.includes('Kinshasa'));
+  assert.ok(cleanedOcr.includes('financement : Département'));
+
+  const htmlOcr = formatOcrFallbackHtml(noisyOcr);
+  assert.ok(htmlOcr.includes('<h3>AVIS DE RECRUTEMENT</h3>'));
+  assert.ok(
+    htmlOcr.includes(
+      '<p>Memisa Belgique est une ONG de coopération qui intervient dans le domaine de la santé et l&#39;externalisation',
+    ) ||
+      htmlOcr.includes(
+        "<p>Memisa Belgique est une ONG de coopération qui intervient dans le domaine de la santé et l'externalisation",
+      ),
+  );
+  assert.ok(htmlOcr.includes('<li>Assurer le suivi comptable et financier avec rigueur dans les provinces.</li>'));
+  assert.equal(htmlOcr.includes('<ul></ul>'), false);
+
+  // 3. Suppression CRLF / NBSP / répétition titre dans formatCleanOfferHtml & rich-text
+  const wrappedOnem =
+    'Contrôleur de Gestion\r\n\u00a0\r\nLe titulaire du poste mettra en œuvre et\r\nmaintiendra à jour les procédures légales.\r\n\r\nClassification : Maitrise\r\nDate limite : 15-01-2027';
+  const cleanHtml = formatCleanOfferHtml(wrappedOnem, { title: 'Contrôleur de Gestion' });
+  assert.equal(cleanHtml.includes('\r'), false);
+  assert.equal(cleanHtml.includes('\u00a0'), false);
+  assert.ok(
+    cleanHtml.includes(
+      '<p>Le titulaire du poste mettra en œuvre et maintiendra à jour les procédures légales.</p>',
+    ),
+  );
+  assert.ok(cleanHtml.includes('<p><strong>Classification :</strong> Maitrise</p>'));
+
+  const webHtml = plainTextToHtml(
+    'Première ligne coupée\r\nde la phrase.\r\n\r\n- Point un\r\nsuite du point.\r\n<ul></ul>',
+  );
+  assert.ok(webHtml.includes('<p>Première ligne coupée de la phrase.</p>'));
+  assert.ok(webHtml.includes('<li>Point un suite du point.</li>'));
+
+  const sanitized = sanitizeRichHtml(
+    '<h3>Missions</h3>\r\n<ul></ul><p>Texte\u00a0valide.</p><p></p>',
+  );
+  assert.equal(/<ul>\s*<\/ul>/.test(sanitized), false);
+  assert.equal(sanitized.includes('\r'), false);
+  assert.equal(sanitized.includes('\u00a0'), false);
 });

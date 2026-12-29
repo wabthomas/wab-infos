@@ -162,12 +162,17 @@ function stripTags(html: string): string {
     html
       .replace(/<script[\s\S]*?<\/script>/gi, ' ')
       .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<li[^>]*>/gi, '\n- ')
+      .replace(/<\/(?:td|th)>/gi, ' ')
       .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<\/(p|li|h[1-6]|div|tr)>/gi, '\n')
+      .replace(/<\/(?:p|li|h[1-6]|div|tr|section|article)>/gi, '\n')
       .replace(/<[^>]+>/g, ' '),
   )
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u00a0\u202f]/g, ' ')
     .replace(/[ \t]+\n/g, '\n')
-    .replace(/[ \t]+/g, ' ')
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/[ \t]{2,}/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
@@ -1072,7 +1077,8 @@ async function prepareEnrichedPayload(
     }
   }
 
-  const { structureJobOfferWithAi } = await import('./emploi-ai');
+  const { formatCleanOfferHtml, isPlaceholderOfferText, stripHtmlToPlain, structureJobOfferWithAi } =
+    await import('./emploi-ai');
   const structured = await structureJobOfferWithAi({
     rawTitle: item.title,
     rawEmployerName: item.employerName,
@@ -1115,9 +1121,12 @@ async function prepareEnrichedPayload(
     runner,
   ).catch(() => null);
 
-  const fallbackDesc =
+  const rawFallbackDesc =
     stripAggregatorText(item.description) ||
     `${cleanEmployerName} recrute : ${cleanTitle}${cleanCity ? ` (${cleanCity})` : ''}.`;
+  const fallbackHtml =
+    formatCleanOfferHtml(rawFallbackDesc, { title: cleanTitle }) ||
+    `<p>${cleanEmployerName} recrute : ${cleanTitle}.</p>`;
 
   const applyInstructions =
     structured?.applyInstructions ||
@@ -1128,17 +1137,28 @@ async function prepareEnrichedPayload(
         ? 'Consultez les visuels ou documents officiels joints ci-dessus pour connaître les pièces demandées et les modalités complètes.'
         : null);
 
+  const cleanSummarySource =
+    structured?.summary ||
+    stripHtmlToPlain(stripAggregatorText(item.summary || '')) ||
+    `${cleanEmployerName} — ${cleanTitle}`;
+  const cleanSummary = cleanSummarySource
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 260);
+
+  const finalDescription =
+    structured?.descriptionHtml && !isPlaceholderOfferText(structured.descriptionHtml)
+      ? structured.descriptionHtml
+      : fallbackHtml;
+
   return {
     title: cleanTitle,
     employerName: cleanEmployerName,
     employerWebsite,
     employerVerified: item.employerVerified ?? false,
     employerLogoUrl,
-    summary:
-      structured?.summary ||
-      stripAggregatorText(item.summary || '').slice(0, 260) ||
-      `${cleanEmployerName} — ${cleanTitle}`.slice(0, 260),
-    description: structured?.descriptionHtml || fallbackDesc,
+    summary: cleanSummary,
+    description: finalDescription,
     responsibilities: structured?.responsibilities ?? [],
     requirements: structured?.requirements ?? [],
     benefits: structured?.benefits ?? [],
@@ -1148,14 +1168,14 @@ async function prepareEnrichedPayload(
     experienceYearsMin: structured?.experienceYearsMin ?? null,
     experienceYearsMax: structured?.experienceYearsMax ?? null,
     contractType:
-      structured?.contractType ?? item.contractType ?? guessContractType(cleanTitle, fallbackDesc),
+      structured?.contractType ?? item.contractType ?? guessContractType(cleanTitle, rawFallbackDesc),
     workMode: structured?.workMode ?? item.workMode ?? 'ON_SITE',
     seniority: structured?.seniority ?? item.seniority ?? 'MID',
     city: cleanCity,
     country: item.country || 'RD Congo',
     categorySlug:
       structured?.categorySlug ||
-      guessCategorySlug(`${cleanTitle} ${fallbackDesc} ${cleanEmployerName}`),
+      guessCategorySlug(`${cleanTitle} ${rawFallbackDesc} ${cleanEmployerName}`),
     vacancyCount: item.vacancyCount ?? 1,
     expiresAt: item.expiresAt || structured?.expiresAt || null,
     applyChannels,
@@ -1523,19 +1543,31 @@ export async function enrichExistingJobsWithAi(
   if (runner) await ensureEmploiSchema(runner);
   else await ensureEmploiSchema();
 
+  const { isPlaceholderOfferText } = await import('./emploi-ai');
   const limit = Math.min(80, Math.max(1, options.limit ?? 40));
   const allJobs = await listAdminJobs({}, runner);
   const targets = allJobs
     .filter((job) => {
       if (options.jobId && job.id !== options.jobId) return false;
       if (options.onlyIncomplete) {
-        const descLen = (job.description || '').length;
+        const desc = job.description || '';
+        const descLen = desc.length;
         const hasAggregator = /mediacongo/i.test(
-          `${job.sourceName || ''} ${job.description || ''} ${job.attributionText || ''} ${job.applyUrl || ''}`,
+          `${job.sourceName || ''} ${desc} ${job.attributionText || ''} ${job.applyUrl || ''}`,
         );
         const missingLogo = !job.employer?.logo;
         const imageWithoutText = (job.images?.length ?? 0) > 0 && descLen < 900;
-        return descLen < 400 || hasAggregator || missingLogo || imageWithoutText;
+        const hasFormattingIssues =
+          /\r|<ul>\s*<\/ul>|[\u00a0]/.test(desc) ||
+          isPlaceholderOfferText(desc) ||
+          ((job.responsibilities?.length ?? 0) === 0 && (job.requirements?.length ?? 0) === 0);
+        return (
+          descLen < 400 ||
+          hasAggregator ||
+          missingLogo ||
+          imageWithoutText ||
+          hasFormattingIssues
+        );
       }
       return true;
     })
@@ -1611,13 +1643,23 @@ export async function enrichExistingJobsWithAi(
           expiredCount += 1;
           continue;
         }
+        const hasExistingImages = (job.images?.length ?? 0) > 0;
+        const hasImages = hasExistingImages || parsedDetail.imageUrls.length > 0;
+        const sourceText =
+          parsedDetail.text && parsedDetail.text.length >= 80
+            ? parsedDetail.text
+            : hasImages
+              ? ''
+              : isPlaceholderOfferText(job.description || '')
+                ? ''
+                : job.description || job.title;
         candidate = {
           title: job.title,
           employerName: parsedDetail.employerName || job.employer?.name || 'Entreprise RDC',
           employerVerified: false,
           city: parsedDetail.city || job.city || 'Kinshasa',
           summary: parsedDetail.text ? parsedDetail.text.slice(0, 220) : job.summary,
-          description: parsedDetail.text || job.description || job.title,
+          description: sourceText,
           deadlineHint: parsedDetail.deadlineText,
           expiresAt: parseFlexibleDate(parsedDetail.deadlineText) ?? job.expiresAt,
           sourceKind: 'MEDIACONGO',
@@ -1625,9 +1667,9 @@ export async function enrichExistingJobsWithAi(
           sourceUrl: job.sourceUrl,
           applyUrl: parsedDetail.applyUrl,
           applyEmail: parsedDetail.applyEmail,
-          imageUrls: parsedDetail.imageUrls,
+          imageUrls: hasExistingImages ? [] : parsedDetail.imageUrls,
           existingImages: job.images,
-          documentUrls: parsedDetail.documentUrls,
+          documentUrls: (job.attachments?.length ?? 0) > 0 ? [] : parsedDetail.documentUrls,
         };
       } else {
         candidate = {

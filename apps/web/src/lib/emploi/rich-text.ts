@@ -59,47 +59,75 @@ function applyInlineMarkdown(value: string) {
 }
 
 export function plainTextToHtml(text: string) {
-  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const normalized = text
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u00a0\u202f]/g, ' ')
+    .replace(/([A-Za-zÀ-ÿ]{2,})-\n([a-zà-ÿ]{2,})/g, '$1$2');
+  const lines = normalized.split('\n');
   const blocks: string[] = [];
   let list: { type: 'ul' | 'ol'; items: string[] } | null = null;
+  let paragraphLines: string[] = [];
+
+  const flushParagraph = () => {
+    if (!paragraphLines.length) return;
+    const joined = paragraphLines.join(' ').replace(/[ \t]{2,}/g, ' ').trim();
+    paragraphLines = [];
+    if (joined) {
+      blocks.push(`<p>${applyInlineMarkdown(joined)}</p>`);
+    }
+  };
 
   const flushList = () => {
     if (!list) return;
-    blocks.push(`<${list.type}>${list.items.map((item) => `<li>${item}</li>`).join('')}</${list.type}>`);
+    if (list.items.length) {
+      blocks.push(`<${list.type}>${list.items.map((item) => `<li>${item}</li>`).join('')}</${list.type}>`);
+    }
     list = null;
   };
 
   for (const raw of lines) {
     const line = raw.trimEnd();
     const trimmed = line.trim();
+    if (!trimmed) {
+      flushList();
+      flushParagraph();
+      continue;
+    }
+
     const heading = /^(#{1,3})\s+(.+)$/.exec(trimmed);
     const standaloneBold = /^\*\*(.+)\*\*$/.exec(trimmed);
-    const numbered = /^(\d+)[.)]\s+(.+)$/.exec(trimmed);
+    const isNumberedSection = /^\d+\.\s+[A-ZÀ-Ÿ].{2,75}$/.test(trimmed) && !/[.!?]$/.test(trimmed);
+    const numbered = !isNumberedSection ? /^(\d+)[.)]\s+(.+)$/.exec(trimmed) : null;
     const bullet = /^[-*•▪◦]\s+(.+)$/.exec(trimmed);
 
     if (heading) {
       flushList();
+      flushParagraph();
       const tag = heading[1].length === 1 ? 'h2' : 'h3';
       blocks.push(`<${tag}>${applyInlineMarkdown(heading[2])}</${tag}>`);
       continue;
     }
     if (standaloneBold) {
       flushList();
+      flushParagraph();
       blocks.push(`<h3>${escapeHtml(standaloneBold[1])}</h3>`);
       continue;
     }
     const sectionTitle =
-      trimmed.length >= 3 &&
-      trimmed.length <= 72 &&
-      (/[:：]\s*$/.test(trimmed) ||
-        (/^[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜŸŒÆ0-9][A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜŸŒÆ0-9\s'’-]{2,}$/.test(trimmed) &&
-          !/[.!?]$/.test(trimmed)));
+      isNumberedSection ||
+      (trimmed.length >= 3 &&
+        trimmed.length <= 72 &&
+        (/[:：]\s*$/.test(trimmed) ||
+          (/^[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜŸŒÆ0-9][A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜŸŒÆ0-9\s'’-]{2,}$/.test(trimmed) &&
+            !/[.!?]$/.test(trimmed))));
     if (sectionTitle) {
       flushList();
+      flushParagraph();
       blocks.push(`<h3>${escapeHtml(trimmed.replace(/[:：]\s*$/, '').trim())}</h3>`);
       continue;
     }
     if (numbered) {
+      flushParagraph();
       if (list?.type !== 'ol') {
         flushList();
         list = { type: 'ol', items: [] };
@@ -108,6 +136,7 @@ export function plainTextToHtml(text: string) {
       continue;
     }
     if (bullet) {
+      flushParagraph();
       if (list?.type !== 'ul') {
         flushList();
         list = { type: 'ul', items: [] };
@@ -115,12 +144,22 @@ export function plainTextToHtml(text: string) {
       list.items.push(applyInlineMarkdown(bullet[1]));
       continue;
     }
+    if (list && list.items.length > 0 && /^[a-zà-ÿ(]/.test(trimmed)) {
+      list.items[list.items.length - 1] = `${list.items[list.items.length - 1]} ${applyInlineMarkdown(trimmed)}`;
+      continue;
+    }
     flushList();
-    if (!trimmed) continue;
-    blocks.push(`<p>${applyInlineMarkdown(line)}</p>`);
+    if (paragraphLines.length > 0) {
+      const prevLine = paragraphLines[paragraphLines.length - 1];
+      if (/[.!?]$/.test(prevLine) && prevLine.length < 62 && /^[A-ZÀ-Ÿ]/.test(trimmed)) {
+        flushParagraph();
+      }
+    }
+    paragraphLines.push(trimmed);
   }
   flushList();
-  return blocks.join('') || `<p>${applyInlineMarkdown(text)}</p>`;
+  flushParagraph();
+  return blocks.join('') || `<p>${applyInlineMarkdown(normalized)}</p>`;
 }
 
 function isBoldStyle(el: HTMLElement) {
@@ -243,8 +282,12 @@ function sanitizeNode(node: Node, doc: Document): Node | null {
 
 export function sanitizeRichHtml(html: string) {
   const source = html
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u00a0\u202f]/g, ' ')
     .replace(/&amp;(nbsp|lt|gt|quot|#39|#\d+|#x[0-9a-f]+);/gi, '&$1;')
-    .replace(/&amp;amp;/gi, '&amp;');
+    .replace(/&amp;amp;/gi, '&amp;')
+    .replace(/<(?:ul|ol|p|h[1-6]|li)\b[^>]*>\s*<\/(?:ul|ol|p|h[1-6]|li)>/gi, '')
+    .replace(/<(?:ul|ol)\b[^>]*>\s*<\/(?:ul|ol)>/gi, '');
 
   if (typeof window === 'undefined' || typeof DOMParser === 'undefined') {
     const stripped = source
@@ -270,6 +313,13 @@ export function sanitizeRichHtml(html: string) {
   for (const child of Array.from(parsed.body.childNodes)) {
     const cleaned = sanitizeNode(child, parsed);
     if (!cleaned) continue;
+    if (
+      cleaned.nodeType === Node.ELEMENT_NODE &&
+      !cleaned.textContent?.trim() &&
+      (cleaned as HTMLElement).tagName !== 'BR'
+    ) {
+      continue;
+    }
     if (cleaned.nodeType === Node.ELEMENT_NODE && (cleaned as HTMLElement).tagName === 'LI') {
       pendingListItems.push(cleaned as HTMLElement);
       continue;
@@ -279,7 +329,9 @@ export function sanitizeRichHtml(html: string) {
   }
   flushList();
 
-  return output.innerHTML.trim();
+  return output.innerHTML
+    .replace(/<(?:ul|ol|p|h[1-6]|li)\b[^>]*>\s*<\/(?:ul|ol|p|h[1-6]|li)>/gi, '')
+    .trim();
 }
 
 export function valueToEditorHtml(value: string) {

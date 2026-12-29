@@ -71,6 +71,32 @@ const GENERIC_AGGREGATOR_EMPLOYERS = new Set([
   'inconnu',
 ]);
 
+const PLACEHOLDER_OFFER_RX =
+  /(?:aucune description d[ée]taill[ée]e|aucun crit[èe]re d[ée]taill[ée]|les missions d[ée]taill[ée]es sont disponibles sur la fiche|les crit[èe]res de s[ée]lection sont pr[ée]cis[ée]s dans l['’]avis complet|consultez la fiche officielle pour les modalit[ée]s compl[èe]tes)/i;
+
+export function stripHtmlToPlain(value: string): string {
+  if (!value) return '';
+  return value
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|li|h[1-6]|div|tr|section|article)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u00a0\u202f]/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+export function isPlaceholderOfferText(text: string): boolean {
+  if (!text) return false;
+  if (/<\s*(?:ul|ol)\b[^>]*>\s*<\/\s*(?:ul|ol)\s*>/i.test(text)) {
+    return true;
+  }
+  const plain = stripHtmlToPlain(text);
+  if (!plain) return true;
+  return plain.length < 650 && PLACEHOLDER_OFFER_RX.test(plain);
+}
+
 export function stripAggregatorMentions(text: string): string {
   if (!text) return '';
   return text
@@ -92,7 +118,12 @@ function sanitizeOfferHtml(html: string): string {
       .replace(/<style[\s\S]*?<\/style>/gi, '')
       .replace(/<iframe[\s\S]*?<\/iframe>/gi, '')
       .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, ''),
-  );
+  )
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u00a0\u202f]/g, ' ')
+    .replace(/<(?:ul|ol|p|h[1-6]|li)\b[^>]*>\s*<\/(?:ul|ol|p|h[1-6]|li)>/gi, '')
+    .replace(/<(?:ul|ol)\b[^>]*>\s*<\/(?:ul|ol)>/gi, '')
+    .trim();
   if (!cleaned) return '';
   return cleaned;
 }
@@ -165,11 +196,13 @@ Ta mission : transformer une annonce d'emploi brute (texte HTML ou affiche/image
 RÈGLES STRICTES :
 1. N'INVENTE JAMAIS aucun fait (ni salaire, ni e-mail, ni date limite, ni adresse absents de la source).
 2. INTERDICTION TOTALE de mentionner « MediaCongo », « Media Congo », « mediacongo.net » ou tout autre site agrégateur tiers dans la réponse. Supprime toute référence à ces intermédiaires.
-3. IDENTIFIE L'ORGANISATION PROPRIÉTAIRE RÉELLE qui recrute (ex. « Enabel », « ONEM RDC », « PNUD », « GIZ », « CICR », « FHI 360 », « SANRU ASBL », « Memisa Belgique », « Kamoa Copper SA », « Wave Mobile Money », etc.). Mets son nom propre et officiel dans "employerName".
-4. Garde TOUTE la substance utile de la source (contexte, objectif du poste, responsabilités, qualifications requises, pièces à fournir, lieu, date limite, modalités de candidature) dans un français soigné et lisible.
-5. "descriptionHtml" doit utiliser uniquement du HTML sémantique propre : <h3>, <p>, <ul>, <li>, <strong>. Découpe par sections logiques (Présentation, Missions principales, Profil recherché, Dossier & modalités de candidature). Ne mets ni <h1>, ni <script>, ni <img>.
-6. "summary" : 1 à 2 phrases précises (max 240 caractères) résumant le poste, l'organisation et la ville.
-7. Extraction des champs structurés :
+3. INTERDICTION ABSOLUE d'écrire des phrases creuses ou factices (« Aucune description détaillée fournie », « Aucun critère détaillé fourni », « Consultez la fiche officielle pour les modalités complètes ») ou des listes vides <ul></ul>. Si une section n'a pas d'information dans la source, omets-la ou exploite le contenu réel de la source/du scan OCR.
+4. IDENTIFIE L'ORGANISATION PROPRIÉTAIRE RÉELLE qui recrute (ex. « Enabel », « ONEM RDC », « PNUD », « GIZ », « CICR », « FHI 360 », « SANRU ASBL », « Memisa Belgique », « Kamoa Copper SA », « Wave Mobile Money », etc.). Mets son nom propre et officiel dans "employerName".
+5. Corrige les coquilles OCR évidentes (accents oubliés, mots coupés par un retour à la ligne, colonnes de tableaux collées, séparateurs « | ») et SUPPRIME totalement les tampons administratifs illisibles (cachet ONEM, « VISE PAR », signatures scannées gribouillées, numéros de page, en-têtes ou logos mal reconnus).
+6. Garde TOUTE la substance utile de la source (contexte, objectif du poste, responsabilités, qualifications requises, pièces à fournir, lieu, date limite, modalités de candidature) dans un français fluide et bien rédigé.
+7. "descriptionHtml" doit utiliser uniquement du HTML sémantique propre : <h3>, <p>, <ul>, <li>, <strong>. Recolle les phrases coupées en vrais paragraphes cohérents (<p>), découpe par sections logiques (Présentation, Missions principales, Profil recherché, Dossier & modalités de candidature). Ne mets ni <h1>, ni <script>, ni <img>, ni balise vide. Si le document dépasse 4 000 caractères, structure-le proprement sans jamais tronquer le JSON.
+8. "summary" : 1 à 2 phrases précises (max 240 caractères) résumant le poste, l'organisation et la ville.
+9. Extraction des champs structurés :
    - "responsibilities" : liste concise de 3 à 8 missions clés (chaînes de texte).
    - "requirements" : liste concise de 3 à 8 critères/diplômes/expériences requis.
    - "benefits" : avantages mentionnés sinon [].
@@ -185,7 +218,7 @@ RÈGLES STRICTES :
    - "applyEmail" : adresse e-mail officielle de recrutement si présente sinon null.
    - "applyUrl" : URL officielle de candidature de l'employeur (JAMAIS mediacongo.net) sinon null.
    - "applyInstructions" : résumé clair en 1-2 phrases des étapes pour postuler (e-mail, portail, pièces demandées, date limite) si présentes.
-8. Réponds UNIQUEMENT avec un objet JSON valide, sans texte ni balise markdown autour.`;
+10. Réponds UNIQUEMENT avec un objet JSON valide, sans texte ni balise markdown autour.`;
 }
 
 async function callGeminiVisionForJob(
@@ -248,32 +281,175 @@ function escapeHtmlText(value: string): string {
     .replace(/>/g, '&gt;');
 }
 
-export function formatOcrFallbackHtml(ocrText: string): string {
-  const cleaned = stripAggregatorMentions(ocrText)
-    .replace(/^\s*---\s*Page\s+\d+\s*---\s*$/gim, '')
-    .replace(/\r\n/g, '\n')
+const OCR_STAMP_LINE_RX =
+  /(?:VISE\s+PAR|DIRECTEUR\s+PROW|DIRECTION\s+PROVINCIALE\s+DE\s+KINSHASA|SOUS\s+LE\s+N[°º]|SIGNATURE\s*[;:]|LSADITBA|Pay\s+Netwt|it['’]s\s+ALL\s+about|LOMEM|CD\/KNG\/R|2-B\.03505|mmorises|kandunasosencaier|mar[ée]ger\s+Egret|A0\s+DS|\bwiv\s+sanruorg\b)/i;
+
+const PAGE_MARKER_RX = /^\s*(?:---\s*Page\s+\d+\s*---|Page\s+\d+(?:\s*(?:sur|of|\/)\s*\d+)?)\s*$/i;
+
+function isNoisyOcrLine(line: string, isOcr: boolean): boolean {
+  const trimmed = line.trim();
+  if (!trimmed) return false;
+  if (PAGE_MARKER_RX.test(trimmed)) return true;
+  if (OCR_STAMP_LINE_RX.test(trimmed)) return true;
+
+  const nonSpace = trimmed.replace(/\s+/g, '');
+  if (!nonSpace) return true;
+  const alnumCount = (nonSpace.match(/[A-Za-zÀ-ÿ0-9]/g) ?? []).length;
+  if (alnumCount === 0) return true;
+  const alnumRatio = alnumCount / nonSpace.length;
+  if (trimmed.length < 45 && alnumRatio < 0.45) return true;
+
+  if (!isOcr) return false;
+
+  if (trimmed.length <= 2 && !/^\d+$/.test(trimmed)) return true;
+  if (/^[\[(|]{1,2}[A-Za-zÀ-ÿ]{1,4}[\])|]{0,2}$/.test(trimmed) && trimmed.length <= 5) {
+    return true;
+  }
+
+  // Lignes courtes type tampon/signature déformée ("CE,", "mm pte", "% = Pa a", "ps <<", "Zl ll= ner", "ee ve", "Sl oie")
+  if (trimmed.length <= 26) {
+    const tokens = trimmed.split(/\s+/);
+    const hasEmailOrUrl = /@|https?:\/\/|www\./i.test(trimmed);
+    const hasCleanWord = tokens.some((t) =>
+      /^[A-Za-zÀ-ÿ'’.-]{4,}$/.test(t) && /[aeiouyàâäéèêëîïôöùûüÿ]/i.test(t),
+    );
+    const noisyTokens = tokens.filter(
+      (t) =>
+        /[^A-Za-zÀ-ÿ0-9'’.,:;!?()/%°+-]/.test(t) ||
+        (/^[A-Za-z]{1,2}$/.test(t) && !/^(?:à|au|de|du|en|et|la|le|un|ou|si|il|on|ce|se|ne|ni|par|des|les|une|sur|aux)$/i.test(t)),
+    );
+    if (!hasEmailOrUrl && !hasCleanWord && noisyTokens.length >= Math.max(1, tokens.length - 1)) {
+      return true;
+    }
+    if (!hasEmailOrUrl && noisyTokens.length >= 2 && alnumRatio < 0.72) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function cleanRawOfferText(
+  raw: string,
+  options: { isOcr?: boolean } = {},
+): string {
+  const isOcr = Boolean(options.isOcr);
+  let text = stripAggregatorMentions(raw || '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u00a0\u202f]/g, ' ')
+    .replace(/[\u200b-\u200d\ufeff]/g, '')
+    .replace(/^\s*---\s*Page\s+\d+\s*---\s*$/gim, '');
+
+  // Recolle les mots coupés par un tiret en fin de ligne
+  text = text.replace(/([A-Za-zÀ-ÿ]{2,})-\n([a-zà-ÿ]{2,})/g, '$1$2');
+
+  // Corrections OCR et tableaux collés courants
+  text = text
+    .replace(/\bceuvre\b/gi, 'œuvre')
+    .replace(/\bPexternalisation\b/g, "l'externalisation")
+    .replace(/\bLieu\s*d['’]affectation\b/gi, "Lieu d'affectation")
+    .replace(/\bRinshas[ae]\b/gi, 'Kinshasa')
+    .replace(/\bNgaliems\b/gi, 'Ngaliema')
+    .replace(/\bwiv\s+sanruorg\b/gi, 'www.sanru.org')
+    .replace(
+      /([a-zà-ÿ]{3,})(Département|Service|Direction|Division|Projet|Programme|Poste|Domaine|Organisme)\b/g,
+      '$1 : $2',
+    )
+    .replace(/\s+\|\s+/g, ' : ');
+
+  const lines = text.split('\n');
+  const kept: string[] = [];
+  for (const rawLine of lines) {
+    const line = rawLine.replace(/[ \t]{2,}/g, ' ').trim();
+    if (!line) {
+      if (kept.length > 0 && kept[kept.length - 1] !== '') {
+        kept.push('');
+      }
+      continue;
+    }
+    if (isNoisyOcrLine(line, isOcr)) continue;
+    kept.push(line);
+  }
+
+  return kept
+    .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+}
+
+function normalizeForHeadingCompare(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+export function formatCleanOfferHtml(
+  rawText: string,
+  options: { isOcr?: boolean; title?: string } = {},
+): string {
+  const cleaned = cleanRawOfferText(rawText, { isOcr: options.isOcr });
   if (!cleaned) return '';
 
-  const lines = cleaned.split('\n').map((l) => l.trim()).filter(Boolean);
+  const rawLines = cleaned.split('\n');
+  // Évite une redite immédiate du titre exact dans les 2 premières lignes
+  const titleNorm = options.title ? normalizeForHeadingCompare(options.title) : '';
+  let startIndex = 0;
+  if (titleNorm && rawLines.length > 2) {
+    const firstNorm = normalizeForHeadingCompare(rawLines[0] || '');
+    if (firstNorm && firstNorm === titleNorm) {
+      startIndex = 1;
+      if (rawLines[startIndex] === '') startIndex += 1;
+    }
+  }
+
+  const lines = rawLines.slice(startIndex);
   const blocks: string[] = [];
+  let paragraphLines: string[] = [];
   let bullets: string[] = [];
+
+  const flushParagraph = () => {
+    if (!paragraphLines.length) return;
+    const joined = paragraphLines
+      .join(' ')
+      .replace(/[ \t]{2,}/g, ' ')
+      .trim();
+    paragraphLines = [];
+    if (joined) {
+      blocks.push(`<p>${escapeHtmlText(joined)}</p>`);
+    }
+  };
 
   const flushBullets = () => {
     if (!bullets.length) return;
-    blocks.push(`<ul>${bullets.map((b) => `<li>${escapeHtmlText(b)}</li>`).join('')}</ul>`);
+    const items = bullets
+      .map((b) => b.replace(/[ \t]{2,}/g, ' ').trim())
+      .filter(Boolean);
     bullets = [];
+    if (items.length) {
+      blocks.push(`<ul>${items.map((b) => `<li>${escapeHtmlText(b)}</li>`).join('')}</ul>`);
+    }
   };
 
-  for (const line of lines) {
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      flushBullets();
+      flushParagraph();
+      continue;
+    }
+
+    const isNumberedSection =
+      /^(?:\d+|[IVXLCDM]+)\.\s+[^\n]{3,80}$/.test(line) && !/[.!?]$/.test(line);
     const bulletMatch = /^(?:[-•▪◦*]|\d+[.)])\s+(.+)$/.exec(line);
-    if (bulletMatch && !/^\d+\.\s+[A-ZÀ-Ÿ].{2,60}$/.test(line)) {
+    if (bulletMatch && !isNumberedSection) {
+      flushParagraph();
       bullets.push(bulletMatch[1].trim());
       continue;
     }
 
-    const isNumberedSection = /^\d+\.\s+[^\n]{3,80}$/.test(line);
     const isColonHeading =
       line.length >= 4 &&
       line.length <= 75 &&
@@ -282,22 +458,104 @@ export function formatOcrFallbackHtml(ocrText: string): string {
     const isCapsHeading =
       line.length >= 4 &&
       line.length <= 75 &&
-      /^[A-ZÀ-Ÿ0-9\s'’(),/-]+$/.test(line) &&
-      /[A-ZÀ-Ÿ]/.test(line);
+      /^[A-ZÀ-Ÿ0-9\s'’(),/&–-]+$/.test(line) &&
+      /[A-ZÀ-Ÿ]{2,}/.test(line);
 
     if (isNumberedSection || isColonHeading || isCapsHeading) {
       flushBullets();
+      flushParagraph();
       const heading = line.replace(/[:：]\s*$/, '').trim();
-      blocks.push(`<h3>${escapeHtmlText(heading)}</h3>`);
+      if (heading) {
+        blocks.push(`<h3>${escapeHtmlText(heading)}</h3>`);
+      }
       continue;
     }
 
-    flushBullets();
-    blocks.push(`<p>${escapeHtmlText(line)}</p>`);
+    // Ligne clé : valeur courte (< 160 caractères, étiquette <= 5 mots)
+    const kvMatch = /^([A-ZÀ-Ÿ][^:\n]{1,42})\s*[:：]\s+(.{1,160})$/.exec(line);
+    if (kvMatch && kvMatch[1].trim().split(/\s+/).length <= 5) {
+      flushBullets();
+      flushParagraph();
+      blocks.push(
+        `<p><strong>${escapeHtmlText(kvMatch[1].trim())} :</strong> ${escapeHtmlText(kvMatch[2].trim())}</p>`,
+      );
+      continue;
+    }
+
+    // Si on est dans une liste à puces sans ligne vide et que la puce précédente était inachevée
+    if (bullets.length > 0) {
+      const prevBullet = bullets[bullets.length - 1];
+      if (!/[.!?]$/.test(prevBullet) || /^[a-zà-ÿ(]/.test(line)) {
+        bullets[bullets.length - 1] = `${prevBullet} ${line}`.trim();
+        continue;
+      }
+      flushBullets();
+    }
+
+    if (paragraphLines.length > 0) {
+      const prevLine = paragraphLines[paragraphLines.length - 1];
+      if (/[.!?]$/.test(prevLine) && prevLine.length < 62 && /^[A-ZÀ-Ÿ]/.test(line)) {
+        flushParagraph();
+      }
+    }
+
+    paragraphLines.push(line);
   }
 
   flushBullets();
+  flushParagraph();
   return blocks.join('\n');
+}
+
+export function formatOcrFallbackHtml(ocrText: string): string {
+  return formatCleanOfferHtml(ocrText, { isOcr: true });
+}
+
+async function callGroqFallbackModel(
+  systemPrompt: string,
+  userPrompt: string,
+): Promise<RawAiOfferJson | null> {
+  const { loadAiRuntime } = await import('../../ai/stored-settings');
+  const { parseJsonObject } = await import('../../ai/complete-json');
+  const runtime = await loadAiRuntime();
+  if (!runtime.enabled) return null;
+  const groq = runtime.providers.find((p) => p.name === 'groq' && p.apiKey);
+  if (!groq) return null;
+
+  for (const fallbackModel of ['openai/gpt-oss-20b']) {
+    if (groq.model === fallbackModel) continue;
+    try {
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${groq.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: fallbackModel,
+          temperature: 0.2,
+          max_tokens: 4500,
+          reasoning_effort: 'low',
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+          ],
+        }),
+        signal: AbortSignal.timeout(runtime.timeoutMs || 60_000),
+      });
+      if (!res.ok) continue;
+      const json = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const content = json.choices?.[0]?.message?.content?.trim();
+      if (!content) continue;
+      return parseJsonObject<RawAiOfferJson>(content);
+    } catch {
+      // essayer le repli suivant
+    }
+  }
+  return null;
 }
 
 async function callOpenRouterFreeFallback(
@@ -320,7 +578,7 @@ async function callOpenRouterFreeFallback(
     body: JSON.stringify({
       model: 'openrouter/free',
       temperature: 0.2,
-      max_tokens: 3200,
+      max_tokens: 4500,
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
@@ -394,31 +652,34 @@ export async function structureJobOfferWithAi(input: {
   fallbackCategorySlug?: string;
 }): Promise<EmploiAiStructuredOffer | null> {
   const cleanedRawText = stripAggregatorMentions(input.rawText || '').slice(0, 14_000);
+  const rawPlain = stripHtmlToPlain(cleanedRawText);
+  const placeholderRaw = isPlaceholderOfferText(cleanedRawText);
   const hasImages = Boolean(input.inlineImages && input.inlineImages.length > 0);
-  if (cleanedRawText.length < 30 && !hasImages) {
+  if (rawPlain.length < 30 && !hasImages) {
     return null;
   }
 
   let ocrText = '';
   let usedOcr = false;
-  if (cleanedRawText.length < 400 && hasImages && input.inlineImages) {
+  if (hasImages && input.inlineImages && (rawPlain.length < 900 || placeholderRaw)) {
     try {
       const { ocrOfferImages } = await import('./emploi-ocr');
       const scanned = await ocrOfferImages(input.inlineImages, { maxPages: 6 });
-      ocrText = stripAggregatorMentions(scanned);
+      ocrText = cleanRawOfferText(scanned, { isOcr: true });
       usedOcr = ocrText.length >= 40;
     } catch {
       ocrText = '';
     }
   }
 
+  const usableRawText = placeholderRaw && usedOcr ? '' : cleanRawOfferText(rawPlain);
   const effectiveRawText = [
-    cleanedRawText.length >= 30 ? cleanedRawText : '',
+    usableRawText.length >= 30 ? usableRawText : '',
     ocrText,
   ]
     .filter(Boolean)
     .join('\n\n')
-    .slice(0, 14_000)
+    .slice(0, 12_500)
     .trim();
 
   const systemPrompt = buildAiSystemPrompt();
@@ -431,7 +692,7 @@ export async function structureJobOfferWithAi(input: {
       ? `Lien de candidature officiel connu : ${input.knownApplyUrl}`
       : '',
     usedOcr
-      ? "Note : Ce texte provient d'un scan OCR d'affiches d'offre : corrige les éventuelles coquilles OCR évidentes sans jamais inventer de faits, et rédige une Description du poste complète, fluide et structurée en HTML."
+      ? "Note : Ce texte provient d'un scan OCR d'affiches d'offre : corrige les éventuelles coquilles OCR évidentes, supprime les tampons/signatures illisibles sans jamais inventer de faits, et rédige une Description du poste complète, fluide et structurée en HTML."
       : '',
     '',
     effectiveRawText
@@ -450,11 +711,13 @@ export async function structureJobOfferWithAi(input: {
         system: systemPrompt,
         user: userPrompt,
         temperature: 0.2,
-        maxTokens: 3200,
+        maxTokens: 4500,
       });
       rawJson = result.data;
     } catch {
-      rawJson = await callOpenRouterFreeFallback(systemPrompt, userPrompt).catch(() => null);
+      rawJson =
+        (await callGroqFallbackModel(systemPrompt, userPrompt).catch(() => null)) ||
+        (await callOpenRouterFreeFallback(systemPrompt, userPrompt).catch(() => null));
     }
   }
 
@@ -480,8 +743,18 @@ export async function structureJobOfferWithAi(input: {
       ? candidateEmployer
       : fallbackEmployer;
 
-  const descriptionHtml = sanitizeOfferHtml(rawJson.descriptionHtml || '');
-  if (!descriptionHtml && cleanedRawText.length < 40) return null;
+  let descriptionHtml = sanitizeOfferHtml(rawJson.descriptionHtml || '');
+  const descPlainLen = stripHtmlToPlain(descriptionHtml).length;
+  if (
+    !descriptionHtml ||
+    isPlaceholderOfferText(descriptionHtml) ||
+    (effectiveRawText.length >= 300 && descPlainLen < 120)
+  ) {
+    descriptionHtml = effectiveRawText
+      ? formatCleanOfferHtml(effectiveRawText, { isOcr: usedOcr, title })
+      : '';
+  }
+  if (!descriptionHtml && effectiveRawText.length < 40) return null;
 
   const contractRaw = String(rawJson.contractType || '').toUpperCase() as EmploiContractType;
   const contractType: EmploiContractType = EMPLOI_CONTRACT_TYPES.includes(contractRaw)
