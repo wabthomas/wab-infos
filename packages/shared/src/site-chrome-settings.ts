@@ -122,8 +122,9 @@ export function normalizeReaderDailyPushSettings(raw: unknown): ReaderDailyPushS
 
 export const DEFAULT_UTILITY_LINKS: SiteNavLink[] = [
   { id: 'tv', label: 'Wab-infos TV', href: '/tv', visible: true, sortOrder: 0 },
-  { id: 'newsletter', label: 'Newsletter', href: '/#newsletter', visible: true, sortOrder: 1 },
-  { id: 'contact', label: 'Contact', href: '/contact', visible: true, sortOrder: 2 },
+  { id: 'emploi', label: 'Emploi', href: '/emploi', visible: true, sortOrder: 1 },
+  { id: 'newsletter', label: 'Newsletter', href: '/#newsletter', visible: true, sortOrder: 2 },
+  { id: 'contact', label: 'Contact', href: '/contact', visible: true, sortOrder: 3 },
 ];
 
 export const DEFAULT_SERVICE_LINKS: SiteNavLink[] = [
@@ -136,12 +137,20 @@ export const DEFAULT_SERVICE_LINKS: SiteNavLink[] = [
     sortOrder: 0,
   },
   {
+    id: 'emploi',
+    label: 'Emploi & Carrières',
+    href: '/emploi',
+    description: "Offres d'emploi en RDC",
+    visible: true,
+    sortOrder: 1,
+  },
+  {
     id: 'search',
     label: 'Recherche avancée',
     href: '/recherche',
     description: 'Tous les articles',
     visible: true,
-    sortOrder: 1,
+    sortOrder: 2,
   },
   {
     id: 'rss',
@@ -149,7 +158,7 @@ export const DEFAULT_SERVICE_LINKS: SiteNavLink[] = [
     href: '/feed.xml',
     description: "Suivre l'actualité",
     visible: true,
-    sortOrder: 2,
+    sortOrder: 3,
   },
 ];
 

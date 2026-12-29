@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ExternalLink, Mail, Radio, Rss, Tv } from 'lucide-react';
+import { Briefcase, ExternalLink, Mail, Radio, Rss, Tv } from 'lucide-react';
 import { siteConfig } from '@/config/site';
 import { getVisibleNavLinks } from '@wab-infos/shared';
 import { SiteLogo } from '@/components/brand/site-logo';
@@ -143,6 +143,22 @@ export function Footer() {
                   <span>
                     <span className="block text-sm font-semibold text-white">Wab-infos TV</span>
                     <span className="mt-0.5 block text-xs text-white/55">Direct, replays &amp; podcasts</span>
+                  </span>
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/emploi"
+                  className="flex items-start gap-3 rounded-lg border border-white/10 bg-white/[0.03] p-3 transition-colors hover:border-primary/40 hover:bg-primary/10"
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[#1d3557]">
+                    <Briefcase className="h-4 w-4 text-white" />
+                  </span>
+                  <span>
+                    <span className="block text-sm font-semibold text-white">Wab-infos Emploi</span>
+                    <span className="mt-0.5 block text-xs text-white/55">
+                      Offres d&apos;emploi &amp; carrières en RDC
+                    </span>
                   </span>
                 </Link>
               </li>

@@ -90,6 +90,8 @@ function staticAndCategoryEntries(): MetadataRoute.Sitemap {
   // Pas de lastmod = now() : Google ignore les lastmod non fiables pour tout le domaine.
   const staticPages: MetadataRoute.Sitemap = [
     { url: siteConfig.url, changeFrequency: 'always', priority: 1 },
+    { url: `${siteConfig.url}/emploi`, changeFrequency: 'hourly', priority: 0.9 },
+    { url: `${siteConfig.url}/emploi/salaires`, changeFrequency: 'weekly', priority: 0.6 },
     { url: `${siteConfig.url}/tv`, changeFrequency: 'hourly', priority: 0.8 },
     { url: `${siteConfig.url}/a-propos`, changeFrequency: 'monthly', priority: 0.5 },
     { url: `${siteConfig.url}/contact`, changeFrequency: 'monthly', priority: 0.5 },
@@ -194,10 +196,11 @@ export async function buildSitemapIndexXml(): Promise<string> {
   const chunkCount = await getArticleSitemapChunkCount();
   const urls = [
     `${siteConfig.url}/sitemaps/static.xml`,
-    // Déclarés dans l’index : News et vidéos sont ainsi découverts même si
+    // Déclarés dans l’index : News, Emploi et vidéos sont ainsi découverts même si
     // Search Console n’a pas encore été reconfiguré.
     `${siteConfig.url}/sitemap-news.xml`,
     `${siteConfig.url}/sitemap-videos.xml`,
+    `${siteConfig.url}/emploi/sitemap.xml`,
     ...Array.from({ length: chunkCount }, (_, i) => `${siteConfig.url}/sitemaps/articles/${i}`),
   ];
   return toSitemapIndexXml(urls);

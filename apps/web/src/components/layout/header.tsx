@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, HeartHandshake, Menu, Tv, UserRound, X } from 'lucide-react';
+import { Briefcase, ChevronRight, HeartHandshake, Menu, Tv, UserRound, X } from 'lucide-react';
 import { siteConfig } from '@/config/site';
 import { getVisibleNavLinks, isNativeCapacitorFromUserAgent, normalizeSiteSupportSettings } from '@wab-infos/shared';
 import { SiteLogo } from '@/components/brand/site-logo';
@@ -268,6 +268,19 @@ export function Header({ menuOpen: menuOpenProp, onMenuOpenChange }: HeaderProps
                 {cat.name}
               </Link>
             ))}
+            <Link
+              href="/emploi"
+              data-rubric-active={isActive('emploi') ? 'true' : undefined}
+              className={cn(
+                'inline-flex shrink-0 items-center gap-1 border-b-2 px-3.5 py-3 text-[11px] font-bold uppercase tracking-[0.08em] transition-colors',
+                isActive('emploi')
+                  ? 'border-primary text-primary'
+                  : 'border-transparent text-primary/90 hover:text-primary'
+              )}
+            >
+              <Briefcase className="h-3.5 w-3.5" aria-hidden />
+              Emploi
+            </Link>
           </div>
         </nav>
       </div>
@@ -300,6 +313,18 @@ export function Header({ menuOpen: menuOpenProp, onMenuOpenChange }: HeaderProps
                 {cat.name}
               </Link>
             ))}
+            <Link
+              href="/emploi"
+              className={cn(
+                'inline-flex shrink-0 items-center gap-1.5 border-b-2 px-4 py-3.5 text-sm font-semibold transition-colors',
+                isActive('emploi')
+                  ? 'border-primary text-primary'
+                  : 'border-transparent text-primary hover:border-primary/40 hover:text-primary'
+              )}
+            >
+              <Briefcase className="h-4 w-4" aria-hidden />
+              Emploi
+            </Link>
           </div>
         </div>
       </nav>
@@ -450,6 +475,24 @@ export function Header({ menuOpen: menuOpenProp, onMenuOpenChange }: HeaderProps
                           <span className="text-[11px] leading-snug text-muted-foreground">
                             Connexion & préférences
                           </span>
+                        </Link>
+                        <Link
+                          href="/emploi"
+                          onClick={() => setMenuOpen(false)}
+                          className="col-span-2 flex items-center justify-between gap-3 rounded-2xl border border-[#1d3557]/25 bg-[#1d3557]/10 px-3.5 py-3 transition-colors hover:bg-[#1d3557]/15 dark:border-sky-400/25 dark:bg-sky-500/10"
+                        >
+                          <span className="flex items-center gap-3">
+                            <Briefcase className="h-5 w-5 text-[#1d3557] dark:text-sky-300" aria-hidden />
+                            <span>
+                              <span className="block text-sm font-bold text-foreground">
+                                Offres d&apos;emploi
+                              </span>
+                              <span className="block text-[11px] leading-snug text-muted-foreground">
+                                Recrutement &amp; carrières en RDC
+                              </span>
+                            </span>
+                          </span>
+                          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                         </Link>
                       </div>
                       {serviceLinks.length > 0 ? (
