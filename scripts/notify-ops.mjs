@@ -183,14 +183,15 @@ async function sendAdminPush({ title, body }) {
     return { ok: false, skipped: true, reason: 'no_admin_push_tokens' };
   }
 
-  const admin = resolveModule('firebase-admin');
+  const { cert, getApps, initializeApp } = resolveModule('firebase-admin/app');
+  const { getMessaging } = resolveModule('firebase-admin/messaging');
   const app =
-    admin.apps && admin.apps.length > 0
-      ? admin.apps[0]
-      : admin.initializeApp({
-          credential: admin.credential.cert(sa),
+    getApps().length > 0
+      ? getApps()[0]
+      : initializeApp({
+          credential: cert(sa),
         });
-  const messaging = app.messaging();
+  const messaging = getMessaging(app);
 
   let sent = 0;
   let failed = 0;
