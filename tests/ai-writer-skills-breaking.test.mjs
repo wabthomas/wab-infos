@@ -75,8 +75,35 @@ test('process-imports library, API route, and AiDeskPanel support breakingOnly &
 
   assert.match(routeSrc, /breakingOnly\?: boolean/);
   assert.match(routeSrc, /autoDetectBreaking\?: boolean/);
-  assert.match(routeSrc, /processImportedDraftsWithAi\(limit, \{\s*breakingOnly,\s*autoDetectBreaking,?\s*\}\)/);
+  assert.match(routeSrc, /purgeOnly\?: boolean/);
+  assert.match(
+    routeSrc,
+    /processImportedDraftsWithAi\(limit, \{\s*breakingOnly,\s*autoDetectBreaking,\s*purgeOnly,?\s*\}\)/
+  );
 
   assert.match(panelSrc, /Reformuler & publier Breaking News/);
+  assert.match(panelSrc, /Purger anciens brouillons/);
   assert.match(panelSrc, /breakingOnly:\s*true,\s*limit:\s*1,\s*autoDetectBreaking:\s*true/);
+});
+
+test('stale drafts are filtered out, blocked from reformulation/auto-publish, and purged automatically', () => {
+  const strapiAiSrc = read('apps/redaction/src/lib/ai/strapi-ai.ts');
+  const reformulateSrc = read('apps/redaction/src/lib/ai/reformulate-import.ts');
+  const processSrc = read('apps/redaction/src/lib/ai/process-imports.ts');
+  const ingestSrc = read('apps/web/src/lib/news-ingest/run.ts');
+
+  assert.match(strapiAiSrc, /export function getAiDraftMaxAgeHours/);
+  assert.match(strapiAiSrc, /export function isFreshDraft/);
+  assert.match(strapiAiSrc, /createdAt:\s*\{\s*\$gte:\s*cutoffIso\s*\}/);
+  assert.match(strapiAiSrc, /export async function purgeStaleDraftsForAi/);
+  assert.match(strapiAiSrc, /!publishedIds\.has\(row\.documentId\)/);
+
+  assert.match(reformulateSrc, /!options\?\.force && !isFreshDraft\(article, maxAgeHours\)/);
+  assert.match(reformulateSrc, /Brouillon trop ancien/);
+
+  assert.match(processSrc, /purgeStaleDraftsForAi/);
+  assert.match(processSrc, /purgeOnly/);
+
+  assert.match(ingestSrc, /NEWS_INGEST_MAX_AGE_HOURS/);
+  assert.match(ingestSrc, /isTooOld\(item\.publishedAt, maxAgeHours\)/);
 });

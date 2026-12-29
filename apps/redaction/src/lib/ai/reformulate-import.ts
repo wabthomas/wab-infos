@@ -17,6 +17,8 @@ import {
 import { consumeAiQuota } from '@/lib/ai/quotas';
 import {
   getAiArticle,
+  getAiDraftMaxAgeHours,
+  isFreshDraft,
   listCategoriesForAi,
   publishAiArticle,
   resolveRedactionHouseAuthor,
@@ -235,6 +237,12 @@ export async function reformulateImportedArticle(
   }
   if (article.aiProcessedAt && !options?.force) {
     throw new Error('Article déjà traité par l’IA');
+  }
+  const maxAgeHours = getAiDraftMaxAgeHours();
+  if (!options?.force && !isFreshDraft(article, maxAgeHours)) {
+    throw new Error(
+      `Brouillon trop ancien (> ${maxAgeHours}h) — publication automatique bloquée`
+    );
   }
 
   // Consommer le quota juste avant le travail IA (atomique) — pas de peek avant les await.

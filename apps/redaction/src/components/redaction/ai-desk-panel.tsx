@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ExternalLink, Loader2, Save, Sparkles, Wand2, Zap } from 'lucide-react';
+import { ExternalLink, Loader2, Save, Sparkles, Trash2, Wand2, Zap } from 'lucide-react';
 import type { AiProviderAdminView, AiSettingsAdminView } from '@/lib/ai/types';
 import { readApiJsonResponse } from '@/lib/redaction/api-response';
 import { useToast } from '@/components/ui/toast';
@@ -24,7 +24,7 @@ export function AiDeskPanel({ embedded = false }: { embedded?: boolean }) {
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [busy, setBusy] = useState<'process' | 'process-breaking' | 'test' | 'research' | null>(
+  const [busy, setBusy] = useState<'process' | 'process-breaking' | 'purge' | 'test' | 'research' | null>(
     null
   );
   const [topic, setTopic] = useState('');
@@ -131,10 +131,14 @@ export function AiDeskPanel({ embedded = false }: { embedded?: boolean }) {
         error?: string;
         skipped?: string;
         breakingQueueEmpty?: boolean;
+        purgedDrafts?: number;
         processed?: Array<{ title: string; published: boolean; seoScore: number }>;
         errors?: Array<{ error: string }>;
       }>(res);
       if (!res.ok) throw new Error(data.error || 'Traitement impossible');
+      const purgeNote = data.purgedDrafts
+        ? `${data.purgedDrafts} ancien(s) brouillon(s) supprimé(s)`
+        : undefined;
       if (data.skipped) {
         toast.info(
           data.skipped === 'no_provider'
@@ -144,19 +148,57 @@ export function AiDeskPanel({ embedded = false }: { embedded?: boolean }) {
               : 'Assistant IA désactivé'
         );
       } else if (data.breakingQueueEmpty) {
-        toast.info('Aucune Breaking News ni brouillon éligible en attente');
+        toast.info('Aucune Breaking News ni brouillon éligible en attente', purgeNote);
       } else {
         const published = data.processed?.filter((row) => row.published).length ?? 0;
         const held = (data.processed?.length ?? 0) - published;
+        const details = [
+          purgeNote,
+          data.errors?.length ? `${data.errors.length} erreur(s)` : undefined,
+        ]
+          .filter(Boolean)
+          .join(' · ');
+        toast.success(`${published} publié(s), ${held} brouillon(s)`, details || undefined);
+      }
+      await load();
+      router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Traitement impossible');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function runPurge() {
+    setBusy('purge');
+    try {
+      const res = await fetch('/api/redaction/ai/process-imports', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ purgeOnly: true, limit: 100 }),
+      });
+      const data = await readApiJsonResponse<{
+        error?: string;
+        skipped?: string;
+        purgedDrafts?: number;
+        errors?: Array<{ error: string }>;
+      }>(res);
+      if (!res.ok) throw new Error(data.error || 'Purge impossible');
+      if (data.skipped === 'busy') {
+        toast.info('Un traitement est déjà en cours');
+      } else {
+        const deleted = data.purgedDrafts ?? 0;
         toast.success(
-          `${published} publié(s), ${held} brouillon(s)`,
+          deleted > 0
+            ? `${deleted} ancien(s) brouillon(s) supprimé(s)`
+            : 'Aucun ancien brouillon (> 24h) à supprimer',
           data.errors?.length ? `${data.errors.length} erreur(s)` : undefined
         );
       }
       await load();
       router.refresh();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Traitement impossible');
+      toast.error(error instanceof Error ? error.message : 'Purge impossible');
     } finally {
       setBusy(null);
     }
@@ -526,6 +568,19 @@ export function AiDeskPanel({ embedded = false }: { embedded?: boolean }) {
             <Wand2 className="h-4 w-4" />
           )}
           Traiter la file d’imports
+        </button>
+        <button
+          type="button"
+          disabled={busy !== null}
+          onClick={() => void runPurge()}
+          className="inline-flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3.5 py-2 text-sm font-semibold text-destructive hover:bg-destructive/15 disabled:opacity-50"
+        >
+          {busy === 'purge' ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Trash2 className="h-4 w-4" />
+          )}
+          Purger anciens brouillons (&gt; 24h)
         </button>
         <button
           type="button"

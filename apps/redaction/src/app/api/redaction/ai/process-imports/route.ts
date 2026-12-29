@@ -24,17 +24,20 @@ export async function POST(request: Request) {
     let limit: number | undefined;
     let breakingOnly: boolean | undefined;
     let autoDetectBreaking: boolean | undefined;
+    let purgeOnly: boolean | undefined;
     try {
       const body = (await request.json()) as {
         limit?: number;
         breakingOnly?: boolean;
         autoDetectBreaking?: boolean;
+        purgeOnly?: boolean;
       };
       if (typeof body.limit === 'number') limit = body.limit;
       if (typeof body.breakingOnly === 'boolean') breakingOnly = body.breakingOnly;
       if (typeof body.autoDetectBreaking === 'boolean') {
         autoDetectBreaking = body.autoDetectBreaking;
       }
+      if (typeof body.purgeOnly === 'boolean') purgeOnly = body.purgeOnly;
     } catch {
       // body optional
     }
@@ -42,6 +45,7 @@ export async function POST(request: Request) {
     const result = await processImportedDraftsWithAi(limit, {
       breakingOnly,
       autoDetectBreaking,
+      purgeOnly,
     });
     return NextResponse.json(result);
   } catch (error) {

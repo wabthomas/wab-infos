@@ -1,12 +1,13 @@
 import { getRedactionAiConfig } from '@/lib/ai/config';
 import { reformulateImportedArticle, type ReformulateResult } from '@/lib/ai/reformulate-import';
-import { listDraftsForAi } from '@/lib/ai/strapi-ai';
+import { listDraftsForAi, purgeStaleDraftsForAi } from '@/lib/ai/strapi-ai';
 import { loadAiRuntime } from '@/lib/ai/stored-settings';
 
 export interface ProcessImportsResult {
   ok: boolean;
   skipped?: string;
   breakingQueueEmpty?: boolean;
+  purgedDrafts?: number;
   processed: ReformulateResult[];
   errors: Array<{ documentId: string; error: string }>;
 }
@@ -15,8 +16,27 @@ let running = false;
 
 export async function processImportedDraftsWithAi(
   limit?: number,
-  options?: { breakingOnly?: boolean; autoDetectBreaking?: boolean }
+  options?: { breakingOnly?: boolean; autoDetectBreaking?: boolean; purgeOnly?: boolean }
 ): Promise<ProcessImportsResult> {
+  if (running) {
+    return { ok: true, skipped: 'busy', processed: [], errors: [] };
+  }
+
+  if (options?.purgeOnly) {
+    running = true;
+    try {
+      const purge = await purgeStaleDraftsForAi({ limit: limit ?? 50 });
+      return {
+        ok: true,
+        purgedDrafts: purge.deleted,
+        processed: [],
+        errors: purge.errors,
+      };
+    } finally {
+      running = false;
+    }
+  }
+
   const config = await getRedactionAiConfig();
   if (!config.enabled) {
     return { ok: true, skipped: 'disabled', processed: [], errors: [] };
@@ -25,12 +45,22 @@ export async function processImportedDraftsWithAi(
   if (runtime.chain.length === 0) {
     return { ok: true, skipped: 'no_provider', processed: [], errors: [] };
   }
-  if (running) {
-    return { ok: true, skipped: 'busy', processed: [], errors: [] };
-  }
 
   running = true;
   try {
+    const errors: Array<{ documentId: string; error: string }> = [];
+    const purge = await purgeStaleDraftsForAi({ limit: 25 }).catch((error) => ({
+      deleted: 0,
+      documentIds: [] as string[],
+      errors: [
+        {
+          documentId: 'purge',
+          error: error instanceof Error ? error.message : 'erreur purge',
+        },
+      ],
+    }));
+    errors.push(...purge.errors);
+
     const max = Math.min(Math.max(limit ?? config.maxPerRun, 1), 10);
     let drafts = await listDraftsForAi(max, { breakingOnly: options?.breakingOnly });
     let breakingQueueEmpty = false;
@@ -45,7 +75,6 @@ export async function processImportedDraftsWithAi(
     }
 
     const processed: ReformulateResult[] = [];
-    const errors: Array<{ documentId: string; error: string }> = [];
 
     for (const draft of drafts) {
       try {
@@ -64,6 +93,7 @@ export async function processImportedDraftsWithAi(
     return {
       ok: true,
       ...(breakingQueueEmpty ? { breakingQueueEmpty: true } : {}),
+      purgedDrafts: purge.deleted,
       processed,
       errors,
     };

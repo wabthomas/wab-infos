@@ -23,6 +23,18 @@ function maxPerRun(): number {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 3;
 }
 
+function maxIngestAgeHours(): number {
+  const n = Number(process.env.NEWS_INGEST_MAX_AGE_HOURS || 24);
+  return Number.isFinite(n) && n >= 1 ? Math.min(Math.floor(n), 168) : 24;
+}
+
+function isTooOld(publishedAt?: string, maxHours = maxIngestAgeHours()): boolean {
+  if (!publishedAt?.trim()) return false;
+  const ts = Date.parse(publishedAt.trim());
+  if (!Number.isFinite(ts)) return false;
+  return Date.now() - ts > maxHours * 3_600_000;
+}
+
 async function ingestOneSource(
   source: NewsSourceConfig,
   dailyCap: number,
@@ -69,8 +81,13 @@ async function ingestOneSource(
     return result;
   }
 
+  const maxAgeHours = maxIngestAgeHours();
   for (const item of items) {
     if (result.created >= importBudget) break;
+    if (isTooOld(item.publishedAt, maxAgeHours)) {
+      result.skipped += 1;
+      continue;
+    }
     try {
       const exists = await findArticleBySourceUrl(item.url);
       if (exists) {
@@ -78,6 +95,10 @@ async function ingestOneSource(
         continue;
       }
       const parsed = await parseSourceArticle(source, item);
+      if (isTooOld(parsed.publishedAt, maxAgeHours)) {
+        result.skipped += 1;
+        continue;
+      }
       await createImportedDraft(parsed);
       result.created += 1;
     } catch (err) {

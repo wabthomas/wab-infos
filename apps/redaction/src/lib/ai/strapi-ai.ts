@@ -21,6 +21,8 @@ export interface AiArticleRow {
   sourceName?: string;
   sourceUrl?: string;
   publishedAt?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
   category?: { documentId: string; name: string; slug: string } | null;
   author?: { documentId: string; name: string; slug: string } | null;
   featuredImage?: {
@@ -82,6 +84,8 @@ function mapRow(entity: Record<string, unknown>): AiArticleRow {
     sourceName: entity.sourceName as string | undefined,
     sourceUrl: entity.sourceUrl as string | undefined,
     publishedAt: (entity.publishedAt as string | null | undefined) ?? null,
+    createdAt: (entity.createdAt as string | null | undefined) ?? null,
+    updatedAt: (entity.updatedAt as string | null | undefined) ?? null,
     category: category?.documentId
       ? {
           documentId: category.documentId as string,
@@ -161,8 +165,29 @@ const ARTICLE_FIELDS = [
   'sourceName',
   'sourceUrl',
   'publishedAt',
+  'createdAt',
   'updatedAt',
 ];
+
+export const DEFAULT_AI_DRAFT_MAX_AGE_HOURS = 24;
+
+export function getAiDraftMaxAgeHours(): number {
+  const raw = Number(process.env.AI_DRAFT_MAX_AGE_HOURS || DEFAULT_AI_DRAFT_MAX_AGE_HOURS);
+  if (!Number.isFinite(raw) || raw < 1) return DEFAULT_AI_DRAFT_MAX_AGE_HOURS;
+  return Math.min(Math.floor(raw), 168);
+}
+
+export function isFreshDraft(
+  row: Pick<AiArticleRow, 'createdAt' | 'updatedAt'>,
+  maxAgeHours = getAiDraftMaxAgeHours(),
+  nowMs = Date.now()
+): boolean {
+  const raw = row.createdAt || row.updatedAt;
+  if (!raw) return false;
+  const ts = Date.parse(raw);
+  if (!Number.isFinite(ts)) return false;
+  return nowMs - ts <= maxAgeHours * 3_600_000;
+}
 
 function stripHtmlForCheck(html: string): string {
   return html
@@ -210,20 +235,24 @@ async function filterUnpublishedDrafts(rows: AiArticleRow[]): Promise<AiArticleR
 
 export async function listDraftsForAi(
   limit: number,
-  options?: { breakingOnly?: boolean }
+  options?: { breakingOnly?: boolean; maxAgeHours?: number }
 ): Promise<AiArticleRow[]> {
   const max = Math.min(Math.max(limit, 1), 20);
   const breakingOnly = Boolean(options?.breakingOnly);
+  const maxAgeHours = options?.maxAgeHours ?? getAiDraftMaxAgeHours();
+  const cutoffIso = new Date(Date.now() - maxAgeHours * 3_600_000).toISOString();
   const filters: Record<string, unknown> = breakingOnly
     ? {
         isBreaking: { $eq: true },
         status: { $eq: 'draft' },
         aiProcessedAt: { $null: true },
+        createdAt: { $gte: cutoffIso },
       }
     : {
         $or: [{ isBreaking: { $eq: true } }, { isImported: { $eq: true } }],
         status: { $eq: 'draft' },
         aiProcessedAt: { $null: true },
+        createdAt: { $gte: cutoffIso },
       };
 
   const response = await aiStrapiFetch<{ data: Array<Record<string, unknown>> }>('/articles', {
@@ -241,7 +270,105 @@ export async function listDraftsForAi(
 
   const mapped = (response.data ?? []).map(mapRow);
   const unpublished = await filterUnpublishedDrafts(mapped);
-  return unpublished.filter(isProcessableDraft).slice(0, max);
+  return unpublished
+    .filter((row) => isProcessableDraft(row) && isFreshDraft(row, maxAgeHours))
+    .slice(0, max);
+}
+
+export async function deleteAiArticleDraft(documentId: string): Promise<void> {
+  await aiStrapiFetch(`/articles/${documentId}`, undefined, { method: 'DELETE' });
+}
+
+/**
+ * Supprime les anciens brouillons non publiés (jamais de suppression si une version publiée existe).
+ */
+export async function purgeStaleDraftsForAi(options?: {
+  maxAgeHours?: number;
+  limit?: number;
+}): Promise<{
+  deleted: number;
+  documentIds: string[];
+  errors: Array<{ documentId: string; error: string }>;
+}> {
+  const maxAgeHours = options?.maxAgeHours ?? getAiDraftMaxAgeHours();
+  const max = Math.min(Math.max(options?.limit ?? 25, 1), 100);
+  const cutoffIso = new Date(Date.now() - maxAgeHours * 3_600_000).toISOString();
+
+  const response = await aiStrapiFetch<{
+    data?: Array<{
+      documentId?: string;
+      title?: string;
+      status?: string;
+      createdAt?: string | null;
+      updatedAt?: string | null;
+      scheduledAt?: string | null;
+    }>;
+  }>('/articles', {
+    filters: {
+      status: { $eq: 'draft' },
+      createdAt: { $lt: cutoffIso },
+      scheduledAt: { $null: true },
+    },
+    fields: ['documentId', 'title', 'status', 'createdAt', 'updatedAt', 'scheduledAt'],
+    sort: ['createdAt:asc'],
+    pagination: { pageSize: max },
+    status: 'draft',
+  });
+
+  const candidates = (response.data ?? []).filter(
+    (row): row is {
+      documentId: string;
+      title?: string;
+      status?: string;
+      createdAt?: string | null;
+      updatedAt?: string | null;
+      scheduledAt?: string | null;
+    } => Boolean(row.documentId)
+  );
+  if (!candidates.length) {
+    return { deleted: 0, documentIds: [], errors: [] };
+  }
+
+  const docIds = [...new Set(candidates.map((row) => row.documentId))];
+  const publishedResponse = await aiStrapiFetch<{ data?: Array<{ documentId?: string }> }>(
+    '/articles',
+    {
+      filters: { documentId: { $in: docIds } },
+      fields: ['documentId'],
+      pagination: { pageSize: Math.max(docIds.length, 25) },
+      status: 'published',
+    }
+  );
+  const publishedIds = new Set(
+    (publishedResponse.data ?? [])
+      .map((item) => item.documentId)
+      .filter((id): id is string => Boolean(id))
+  );
+
+  const staleRows = candidates.filter(
+    (row) =>
+      !publishedIds.has(row.documentId) &&
+      row.status === 'draft' &&
+      !row.scheduledAt &&
+      !isFreshDraft(row, maxAgeHours)
+  );
+
+  const documentIds: string[] = [];
+  const errors: Array<{ documentId: string; error: string }> = [];
+
+  for (const row of staleRows) {
+    try {
+      await deleteAiArticleDraft(row.documentId);
+      documentIds.push(row.documentId);
+    } catch (error) {
+      errors.push({
+        documentId: row.documentId,
+        error: error instanceof Error ? error.message : 'suppression impossible',
+      });
+    }
+  }
+
+  return { deleted: documentIds.length, documentIds, errors };
 }
 
 export async function listImportedDraftsForAi(limit: number): Promise<AiArticleRow[]> {
