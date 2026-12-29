@@ -42,6 +42,18 @@ import {
 import { buildAdminRhNavStructure } from '../apps/redaction/src/lib/redaction/rh/rh-admin-nav';
 import { buildAdminAccountGroups } from '../apps/redaction/src/lib/redaction/rh/account-menu';
 import { rhScreenInfo } from '../apps/redaction/src/lib/redaction/rh/rh-screens';
+import {
+  isSafePublicImportUrl,
+  OFFICIAL_EMPLOI_SOURCES,
+  parseFlexibleDate,
+  parseMediaCongoDetailHtml,
+  parseMediaCongoListingHtml,
+  parseOnemDetailHtml,
+  parseOnemListingHtml,
+  parseRssFeedXml,
+  parseSuccessFactorsDetailHtml,
+  parseSuccessFactorsListingHtml,
+} from '../apps/redaction/src/lib/redaction/rh/emploi-ingest';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -292,6 +304,7 @@ test('navigation RH, écrans et pages App Router Emploi sont en place dans apps/
     'apps/redaction/src/app/api/redaction/rh/emploi/applications/[id]/cv/route.ts',
     'apps/redaction/src/app/api/redaction/rh/emploi/alerts/route.ts',
     'apps/redaction/src/app/api/redaction/rh/emploi/reports/route.ts',
+    'apps/redaction/src/app/api/redaction/rh/emploi/import-sources/route.ts',
     'apps/redaction/src/app/api/redaction/rh/emploi/import-reliefweb/route.ts',
     'apps/redaction/src/app/(editor)/rh/emploi/page.tsx',
     'apps/redaction/src/app/(editor)/rh/emploi/candidatures/page.tsx',
@@ -305,4 +318,89 @@ test('navigation RH, écrans et pages App Router Emploi sont en place dans apps/
   const configWeb = await readFile(path.join(ROOT, 'apps/web/src/lib/emploi/config.ts'), 'utf8');
   assert.doesNotMatch(configWeb, /wab-?market/i);
   assert.match(configWeb, /\/api\/redaction\/public\/emploi/);
+});
+
+test('parseurs sources officielles RDC (ONEM, Enabel/CICR, MediaCongo, RSS) & anti-SSRF', () => {
+  assert.deepEqual(
+    OFFICIAL_EMPLOI_SOURCES.map((s) => s.id),
+    ['onem', 'enabel', 'icrc', 'mediacongo'],
+  );
+
+  // 1. ONEM listing + detail
+  const onemListHtml = `
+    <div class="blog-item bg-light rounded">
+      <h4 class="text-primary mb-2"> KAMOA COPPER SA</h4>
+      <p><span class="text-dark fw-bold">Date limite</span><br><span>30 January 2027</span></p>
+      <p><span class="text-dark fw-bold">N° Offre</span><br>0021021RH1SIJ2025</p>
+      <form action="/demandeurs-demploi/offres-demploi/details-offre-demploi" method="POST">
+        <input type="hidden" name="offreid" value="2657" />
+        <button type="submit" class="h4">Agent-Senior II, Rapports</button>
+      </form>
+    </div>
+  `;
+  const onemCards = parseOnemListingHtml(onemListHtml);
+  assert.equal(onemCards.length, 1);
+  assert.equal(onemCards[0].offreId, '2657');
+  assert.equal(onemCards[0].employerName, 'KAMOA COPPER SA');
+  assert.equal(onemCards[0].offerNumber, '0021021RH1SIJ2025');
+  assert.equal(parseFlexibleDate(onemCards[0].deadlineText), '2027-01-30T23:59:59.000Z');
+
+  const onemDetailHtml = `
+    <div>
+      <p>Employeur :</p><p>KAMOA COPPER SA</p>
+      <p>Classification :</p><p>Travailleur Qualifié (TQ)</p>
+      <p>Localisation :</p><p>Dilala</p>
+      <p>Nombre de postes :</p><p>3</p>
+      <p>Date limite :</p><p>30-01-2027</p>
+      <h4>Détails de la Mission</h4>
+      <p>Veiller au respect des obligations règlementaires en RDC.</p>
+      <p>Inscrivez-vous pour plus de détails sur l’offre</p>
+    </div>
+  `;
+  const onemDet = parseOnemDetailHtml(onemDetailHtml);
+  assert.equal(onemDet.city, 'Dilala');
+  assert.equal(onemDet.vacancyCount, 3);
+  assert.ok(onemDet.missionText?.includes('obligations règlementaires'));
+  assert.equal(onemDet.missionText?.includes('Inscrivez-vous'), false);
+
+  // 2. SuccessFactors (Enabel / CICR)
+  const sfHtml = `
+    <a href="/job/Kisangani-Stagiaire-digitalisation/1468201833/">Stagiaire digitalisation</a>
+    <a href="/job/Kisangani-Stagiaire-digitalisation/1468201833/">Stagiaire digitalisation</a>
+  `;
+  const sfItems = parseSuccessFactorsListingHtml(sfHtml, 'https://jobs.enabel.be');
+  assert.equal(sfItems.length, 1);
+  assert.equal(sfItems[0].city, 'Kisangani');
+  const sfDet = parseSuccessFactorsDetailHtml(
+    `<span class="jobdescription">${'A'.repeat(90)} description officielle Enabel.</span>`,
+  );
+  assert.ok(sfDet?.includes('description officielle Enabel'));
+
+  // 3. MediaCongo
+  const mcHtml = `
+    <table>
+      <tr><td></td><td><a href="emploi-societe-45500_fhi360_consultant.html">Consultant AMR OEM45500</a></td><td>FHI360</td><td>Kinshasa</td><td>25.12.2026</td><td></td></tr>
+    </table>
+  `;
+  const mcItems = parseMediaCongoListingHtml(mcHtml);
+  assert.equal(mcItems.length, 1);
+  assert.equal(mcItems[0].title, 'Consultant AMR');
+  assert.equal(mcItems[0].employerName, 'FHI360');
+  assert.equal(mcItems[0].city, 'Kinshasa');
+  assert.equal(
+    parseMediaCongoDetailHtml('<div class="article_ttext"><p>Description complète du poste basé à Kinshasa avec dossier de candidature.</p></div>')?.includes('Description complète'),
+    true,
+  );
+
+  // 4. RSS + anti-SSRF
+  const rssItems = parseRssFeedXml(`
+    <rss><channel><item><title>Chargé de projet ONU</title><link>https://drcongo.un.org/fr/jobs/1</link><description>Poste à Goma.</description></item></channel></rss>
+  `);
+  assert.equal(rssItems.length, 1);
+  assert.equal(rssItems[0].title, 'Chargé de projet ONU');
+
+  assert.equal(isSafePublicImportUrl('https://www.onem.cd/feed.xml'), true);
+  assert.equal(isSafePublicImportUrl('http://127.0.0.1:4100/jobs'), false);
+  assert.equal(isSafePublicImportUrl('http://169.254.169.254/latest/meta-data'), false);
+  assert.equal(isSafePublicImportUrl('ftp://example.com/feed.xml'), false);
 });

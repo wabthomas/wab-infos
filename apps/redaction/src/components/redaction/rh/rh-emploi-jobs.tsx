@@ -5,14 +5,17 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   Briefcase,
   Building2,
+  CheckCircle2,
   ClipboardList,
   DownloadCloud,
   ExternalLink,
   Eye,
+  Globe,
   Loader2,
   MapPin,
   Pencil,
   Plus,
+  Rss,
   Search,
   Sparkles,
   Trash2,
@@ -120,6 +123,21 @@ export function RhEmploiJobs({ canManage = true }: { canManage?: boolean }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [sourcesModalOpen, setSourcesModalOpen] = useState(false);
+  const [officialSources, setOfficialSources] = useState<
+    Array<{ id: string; name: string; badge: string; url: string; description: string }>
+  >([]);
+  const [importingSourceId, setImportingSourceId] = useState<string | null>(null);
+  const [importReport, setImportReport] = useState<Array<{
+    sourceId: string;
+    sourceName: string;
+    imported: number;
+    skipped: number;
+    fetched: number;
+    error?: string;
+  }> | null>(null);
+  const [rssUrl, setRssUrl] = useState('');
+  const [rssName, setRssName] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<EmploiAdminJobRow | null>(null);
   const [form, setForm] = useState<JobFormState>(emptyForm());
@@ -312,26 +330,56 @@ export function RhEmploiJobs({ canManage = true }: { canManage?: boolean }) {
     }
   }
 
-  async function runReliefWebImport() {
+  async function openSourcesModal() {
+    setSourcesModalOpen(true);
+    setImportReport(null);
+    if (officialSources.length === 0) {
+      try {
+        const res = await fetchRedaction('/api/redaction/rh/emploi/import-sources', {
+          cache: 'no-store',
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setOfficialSources(data.sources ?? []);
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  async function runOfficialImport(source: string) {
     setImporting(true);
+    setImportingSourceId(source);
     setError('');
     setMessage('');
+    setImportReport(null);
     try {
-      const res = await fetchRedaction('/api/redaction/rh/emploi/import-reliefweb', {
+      const payload =
+        source === 'rss'
+          ? { source: 'rss', rssUrl: rssUrl.trim(), sourceName: rssName.trim(), limit: 15 }
+          : { source, limit: 12 };
+      const res = await fetchRedaction('/api/redaction/rh/emploi/import-sources', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ limit: 15 }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Import ReliefWeb impossible.');
+      if (!res.ok) throw new Error(data.error || 'Import impossible.');
+      setImportReport(data.results ?? []);
       await load();
       setMessage(
-        `Import terminé : ${data.imported} offre(s) ajoutée(s), ${data.skipped} déjà présente(s).`,
+        `Import terminé : ${data.totalImported ?? 0} offre(s) ajoutée(s), ${data.totalSkipped ?? 0} déjà présente(s).`,
       );
+      if (source === 'rss') {
+        setRssUrl('');
+        setRssName('');
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Import ReliefWeb impossible.');
+      setError(err instanceof Error ? err.message : 'Import impossible.');
     } finally {
       setImporting(false);
+      setImportingSourceId(null);
     }
   }
 
@@ -392,7 +440,7 @@ export function RhEmploiJobs({ canManage = true }: { canManage?: boolean }) {
               Gestion des offres d&apos;emploi
             </h2>
             <p className="text-xs text-muted-foreground">
-              Publiez directement sur wab-infos.com/emploi ou importez les offres humanitaires RDC.
+              Publiez directement sur wab-infos.com/emploi ou importez depuis ONEM RDC, Enabel, CICR, MediaCongo ou flux RSS.
             </p>
           </div>
 
@@ -401,7 +449,7 @@ export function RhEmploiJobs({ canManage = true }: { canManage?: boolean }) {
               <button
                 type="button"
                 disabled={importing}
-                onClick={() => void runReliefWebImport()}
+                onClick={() => void openSourcesModal()}
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted disabled:opacity-60"
               >
                 {importing ? (
@@ -409,7 +457,7 @@ export function RhEmploiJobs({ canManage = true }: { canManage?: boolean }) {
                 ) : (
                   <DownloadCloud className="h-3.5 w-3.5 text-primary" />
                 )}
-                Importer RDC (ReliefWeb)
+                Sources officielles (ONEM…)
               </button>
               <button
                 type="button"
@@ -458,7 +506,7 @@ export function RhEmploiJobs({ canManage = true }: { canManage?: boolean }) {
             <Briefcase className="mx-auto h-8 w-8 text-muted-foreground" />
             <p className="mt-2 text-sm font-semibold">Aucune offre d&apos;emploi</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Créez votre première offre ou importez les offres ouvertes en RDC via ReliefWeb.
+              Créez votre première offre ou importez les offres officielles en RDC (ONEM, Enabel, CICR, MediaCongo).
             </p>
           </div>
         ) : (
@@ -485,6 +533,11 @@ export function RhEmploiJobs({ canManage = true }: { canManage?: boolean }) {
                     <span className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-semibold">
                       {job.contractType}
                     </span>
+                    {job.sourceName ? (
+                      <span className="rounded-md bg-sky-500/10 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                        {job.sourceName}
+                      </span>
+                    ) : null}
                   </div>
                   <p className="mt-1 truncate text-sm font-bold text-foreground">{job.title}</p>
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
@@ -919,6 +972,154 @@ export function RhEmploiJobs({ canManage = true }: { canManage?: boolean }) {
             </button>
           </div>
         </form>
+      </RhFormModal>
+
+      <RhFormModal
+        open={sourcesModalOpen}
+        busy={importing}
+        onClose={() => setSourcesModalOpen(false)}
+        width="max-w-2xl"
+      >
+        <div className="flex max-h-full min-h-0 flex-col">
+          <div className="flex items-center justify-between border-b border-border px-5 py-4">
+            <div>
+              <h3 className="font-display flex items-center gap-2 text-base font-bold">
+                <Globe className="h-4 w-4 text-primary" />
+                Sources officielles d&apos;offres d&apos;emploi RDC
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Les offres importées sont dédupliquées automatiquement et renvoient vers la source officielle pour postuler.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={importing}
+              onClick={() => setSourcesModalOpen(false)}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full hover:bg-muted"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 p-3.5">
+              <div>
+                <p className="text-sm font-bold text-foreground">Synchronisation complète RDC</p>
+                <p className="text-xs text-muted-foreground">
+                  Importe en une fois depuis ONEM RDC, Enabel RDC, CICR RDC et MediaCongo.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={importing}
+                onClick={() => void runOfficialImport('all')}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-60"
+              >
+                {importing && importingSourceId === 'all' ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <DownloadCloud className="h-3.5 w-3.5" />
+                )}
+                Tout importer
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              {officialSources.map((src) => (
+                <div
+                  key={src.id}
+                  className="flex flex-col gap-2.5 rounded-xl border border-border bg-background/70 p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-bold text-foreground">{src.name}</p>
+                      <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-foreground/80">
+                        {src.badge}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">{src.description}</p>
+                    <a
+                      href={src.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-primary underline"
+                    >
+                      {src.url} <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={importing}
+                    onClick={() => void runOfficialImport(src.id)}
+                    className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3.5 text-xs font-semibold hover:bg-muted disabled:opacity-60"
+                  >
+                    {importing && importingSourceId === src.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <DownloadCloud className="h-3.5 w-3.5 text-primary" />
+                    )}
+                    Importer
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="space-y-2.5 rounded-xl border border-border bg-muted/30 p-3.5">
+              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-foreground">
+                <Rss className="h-3.5 w-3.5 text-primary" /> Autre portail officiel (Flux RSS / Atom)
+              </p>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <input
+                  type="text"
+                  value={rssName}
+                  onChange={(e) => setRssName(e.target.value)}
+                  placeholder="Nom (ex. ONU RDC, PNUD…)"
+                  className={inputClass}
+                />
+                <input
+                  type="url"
+                  value={rssUrl}
+                  onChange={(e) => setRssUrl(e.target.value)}
+                  placeholder="https://.../feed.xml"
+                  className={`${inputClass} sm:col-span-2`}
+                />
+              </div>
+              <button
+                type="button"
+                disabled={importing || !rssUrl.trim()}
+                onClick={() => void runOfficialImport('rss')}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-background px-4 text-xs font-semibold hover:bg-muted disabled:opacity-50"
+              >
+                {importing && importingSourceId === 'rss' ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Rss className="h-3.5 w-3.5 text-primary" />
+                )}
+                Importer ce flux RSS/Atom
+              </button>
+            </div>
+
+            {importReport ? (
+              <div className="space-y-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs">
+                <p className="flex items-center gap-1.5 font-bold text-emerald-800 dark:text-emerald-200">
+                  <CheckCircle2 className="h-4 w-4" /> Résultat de la synchronisation
+                </p>
+                {importReport.map((r) => (
+                  <p key={r.sourceId} className="text-foreground/90">
+                    <strong>{r.sourceName}</strong> :{' '}
+                    {r.error ? (
+                      <span className="text-rose-700 dark:text-rose-300">Erreur ({r.error})</span>
+                    ) : (
+                      <span>
+                        {r.imported} importée(s), {r.skipped} déjà présente(s) (sur {r.fetched} trouvée(s))
+                      </span>
+                    )}
+                  </p>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </div>
       </RhFormModal>
 
       {error || message ? (
