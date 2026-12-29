@@ -1,10 +1,22 @@
-import { getVideoPagePath } from '@/config/site';
-import { siteConfig } from '@/config/site';
+import { getVideoPagePath, siteConfig } from '@/config/site';
 import { isRecentPublication } from '@/lib/article-publish';
-import { buildYoutubeFacebookMessage, buildYoutubeXMessage } from '@/lib/social/build-post';
+import {
+  buildYoutubeClipFacebookComment,
+  buildYoutubeClipFacebookDescription,
+  buildYoutubeFacebookMessage,
+  buildYoutubeXMessage,
+} from '@/lib/social/build-post';
 import { isFacebookConfigured, isXConfigured, socialConfig } from '@/lib/social/config';
-import { postToFacebook } from '@/lib/social/facebook';
+import {
+  commentOnFacebookObject,
+  postToFacebook,
+  postVideoToFacebook,
+} from '@/lib/social/facebook';
 import { postToX } from '@/lib/social/x';
+import {
+  createYoutubeVerticalClip,
+  isYoutubeClipperAvailable,
+} from '@/lib/social/youtube-clipper';
 import {
   claimYoutubeSocialSend,
   releaseYoutubeSocialClaim,
@@ -16,7 +28,17 @@ export interface YoutubeVideoSocialEntry {
   title: string;
   skipped?: boolean;
   reason?: string;
-  facebook?: { ok: boolean; postId?: string; error?: string; skipped?: boolean; reason?: string };
+  facebook?: {
+    ok: boolean;
+    mode?: 'video_clip' | 'link';
+    videoId?: string;
+    postId?: string;
+    commentId?: string;
+    clipFallbackReason?: string;
+    error?: string;
+    skipped?: boolean;
+    reason?: string;
+  };
   x?: { ok: boolean; tweetId?: string; error?: string; skipped?: boolean; reason?: string };
 }
 
@@ -27,7 +49,25 @@ export interface PublishYoutubeVideosSocialResult {
   processed?: YoutubeVideoSocialEntry[];
 }
 
+let inFlightYoutubeSocial = false;
+
 export async function publishNewYoutubeVideoSocials(options?: {
+  targetVideoId?: string;
+  force?: boolean;
+}): Promise<PublishYoutubeVideosSocialResult> {
+  if (inFlightYoutubeSocial) {
+    return { ok: true, skipped: true, reason: 'already_in_flight' };
+  }
+
+  inFlightYoutubeSocial = true;
+  try {
+    return await publishNewYoutubeVideoSocialsInner(options);
+  } finally {
+    inFlightYoutubeSocial = false;
+  }
+}
+
+async function publishNewYoutubeVideoSocialsInner(options?: {
   targetVideoId?: string;
   force?: boolean;
 }): Promise<PublishYoutubeVideosSocialResult> {
@@ -48,6 +88,8 @@ export async function publishNewYoutubeVideoSocials(options?: {
   const targetId = options?.targetVideoId?.trim();
   const recent = await getChannelRecentVideosFresh(channelId, targetId ? 15 : 6);
   const processed: YoutubeVideoSocialEntry[] = [];
+  const clipperReady = isFacebookConfigured() ? await isYoutubeClipperAvailable() : false;
+  let encodedInRun = 0;
 
   for (const video of recent) {
     if (targetId && video.videoId !== targetId) continue;
@@ -63,6 +105,11 @@ export async function publishNewYoutubeVideoSocials(options?: {
       continue;
     }
 
+    // En mode cron automatique, traiter au max 1 vidéo à la fois pour préserver le CPU serveur.
+    if (!targetId && encodedInRun >= 1) {
+      break;
+    }
+
     const videoUrl = `${socialConfig.siteUrl}${getVideoPagePath(video.videoId)}`;
     const entry: YoutubeVideoSocialEntry = {
       youtubeId: video.videoId,
@@ -74,13 +121,65 @@ export async function publishNewYoutubeVideoSocials(options?: {
       if (!force && !claimId) {
         entry.facebook = { ok: true, skipped: true, reason: 'already_posted' };
       } else {
-        const fbMessage = buildYoutubeFacebookMessage(displayTitle, video.description);
-        const fb = await postToFacebook(fbMessage, videoUrl);
-        if (fb.ok) {
-          entry.facebook = { ok: true, postId: fb.postId };
-        } else {
-          if (claimId) await releaseYoutubeSocialClaim(claimId);
-          entry.facebook = { ok: false, error: fb.error };
+        encodedInRun += 1;
+        let clipFallbackReason: string | undefined;
+
+        if (clipperReady && socialConfig.youtubeClip.enabled) {
+          const clip = await createYoutubeVerticalClip(video.videoId);
+          if (clip.ok) {
+            try {
+              const upload = await postVideoToFacebook({
+                filePath: clip.filePath,
+                title: displayTitle,
+                description: buildYoutubeClipFacebookDescription(
+                  displayTitle,
+                  videoUrl,
+                  video.description
+                ),
+              });
+              if (upload.ok) {
+                const targetObj = upload.postId || upload.videoId;
+                const comment = targetObj
+                  ? await commentOnFacebookObject(
+                      targetObj,
+                      buildYoutubeClipFacebookComment(videoUrl)
+                    )
+                  : { ok: false };
+                entry.facebook = {
+                  ok: true,
+                  mode: 'video_clip',
+                  videoId: upload.videoId,
+                  postId: upload.postId,
+                  ...(comment.commentId ? { commentId: comment.commentId } : {}),
+                };
+              } else {
+                clipFallbackReason = upload.error || 'facebook_video_upload_failed';
+              }
+            } finally {
+              await clip.cleanup();
+            }
+          } else {
+            clipFallbackReason = clip.error;
+          }
+        }
+
+        if (!entry.facebook) {
+          const fbMessage = buildYoutubeFacebookMessage(displayTitle, video.description);
+          const fb = await postToFacebook(fbMessage, videoUrl);
+          if (fb.ok) {
+            entry.facebook = {
+              ok: true,
+              mode: 'link',
+              postId: fb.postId,
+              ...(clipFallbackReason ? { clipFallbackReason } : {}),
+            };
+          } else {
+            if (claimId) await releaseYoutubeSocialClaim(claimId);
+            entry.facebook = {
+              ok: false,
+              error: clipFallbackReason ? `${clipFallbackReason}; ${fb.error}` : fb.error,
+            };
+          }
         }
       }
     } else {

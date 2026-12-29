@@ -15,6 +15,18 @@ export const socialConfig = {
     accessTokenSecret: process.env.X_ACCESS_TOKEN_SECRET || '',
     bearerToken: process.env.X_BEARER_TOKEN || '', // lecture seule (stats abonnés), pas pour tweeter
   },
+  youtubeClip: {
+    enabled: process.env.YOUTUBE_FB_CLIP_ENABLED !== 'false',
+    startSec: Math.max(0, Number(process.env.YOUTUBE_FB_CLIP_START_SEC || 15) || 15),
+    durationSec: Math.min(
+      600,
+      Math.max(15, Number(process.env.YOUTUBE_FB_CLIP_DURATION_SEC || 180) || 180)
+    ),
+    ytDlpPath: process.env.YT_DLP_PATH || '',
+    ffmpegPath: process.env.FFMPEG_PATH || '',
+    cookiesPath: process.env.YOUTUBE_COOKIES_PATH || '',
+    tmpDir: process.env.YOUTUBE_CLIP_TMPDIR || '',
+  },
 };
 
 export function isFacebookConfigured(): boolean {

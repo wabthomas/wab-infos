@@ -60,6 +60,23 @@ export function buildYoutubeFacebookMessage(title: string, description?: string)
   return cleanDesc ? `${heading}\n\n${cleanDesc}` : heading;
 }
 
+/** Légende Facebook pour un extrait vidéo natif (Reels/Vidéos) avec renvoi vers l’intégralité. */
+export function buildYoutubeClipFacebookDescription(
+  title: string,
+  videoUrl: string,
+  description?: string
+): string {
+  const heading = `📺 Wab-infos TV — ${title.trim()}`;
+  const cleanDesc = cleanYoutubeDescriptionForSocial(description);
+  const cta = `👉 Regardez la vidéo en intégralité sur Wab-infos TV : ${videoUrl}`;
+  return cleanDesc ? `${heading}\n\n${cleanDesc}\n\n${cta}` : `${heading}\n\n${cta}`;
+}
+
+/** Premier commentaire Facebook automatique avec lien vers la vidéo complète. */
+export function buildYoutubeClipFacebookComment(videoUrl: string): string {
+  return `👉 Regardez la vidéo en intégralité ici : ${videoUrl}`;
+}
+
 /** Tweet ≤ 280 caractères pour une nouvelle vidéo YouTube Wab-infos TV. */
 export function buildYoutubeXMessage(
   title: string,

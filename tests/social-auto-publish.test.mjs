@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 import {
   buildFacebookMessage,
   buildXMessage,
+  buildYoutubeClipFacebookComment,
+  buildYoutubeClipFacebookDescription,
   buildYoutubeFacebookMessage,
   buildYoutubeXMessage,
 } from '../apps/web/src/lib/social/build-post.ts';
@@ -76,4 +78,42 @@ test('Facebook, X, config, déduplication YouTube et endpoints API conformes', a
   assert.match(pubVideoRoute, /publishNewYoutubeVideoSocials/);
   assert.match(healthRoute, /verifyFacebookCredentials/);
   assert.match(healthRoute, /verifyXCredentials/);
+  assert.match(healthRoute, /isYoutubeClipperAvailable/);
+});
+
+test('clipper YouTube 9:16 (3 min, saut intro 15 s) + upload Facebook /videos + 1er commentaire', async () => {
+  const clipDesc = buildYoutubeClipFacebookDescription(
+    'Direct Kinshasa : le gouvernement présente les mesures économiques',
+    'https://wab-infos.com/tv/v/ynmBabDhz-E',
+    'Analyse des mesures annoncées.\n#WabinfosTV',
+  );
+  assert.match(clipDesc, /📺 Wab-infos TV — Direct Kinshasa/);
+  assert.match(clipDesc, /Analyse des mesures/);
+  assert.match(clipDesc, /Regardez la vidéo en intégralité sur Wab-infos TV : https:\/\/wab-infos\.com\/tv\/v\/ynmBabDhz-E/);
+
+  const clipComment = buildYoutubeClipFacebookComment('https://wab-infos.com/tv/v/ynmBabDhz-E');
+  assert.match(clipComment, /https:\/\/wab-infos\.com\/tv\/v\/ynmBabDhz-E/);
+
+  const [config, fb, clipper, ytPub] = await Promise.all([
+    read('apps/web/src/lib/social/config.ts'),
+    read('apps/web/src/lib/social/facebook.ts'),
+    read('apps/web/src/lib/social/youtube-clipper.ts'),
+    read('apps/web/src/lib/social/publish-youtube-videos.ts'),
+  ]);
+
+  assert.match(config, /YOUTUBE_FB_CLIP_START_SEC \|\| 15/);
+  assert.match(config, /YOUTUBE_FB_CLIP_DURATION_SEC \|\| 180/);
+  assert.match(fb, /postVideoToFacebook/);
+  assert.match(fb, /graph-video\.facebook\.com\/v21\.0\/\$\{pageId\}\/videos/);
+  assert.match(fb, /commentOnFacebookObject/);
+  assert.match(fb, /\/comments/);
+  assert.match(clipper, /createYoutubeVerticalClip/);
+  assert.match(clipper, /scale=720:1280/);
+  assert.match(clipper, /boxblur=10:2/);
+  assert.match(clipper, /--download-sections/);
+  assert.match(clipper, /cleanup/);
+  assert.match(ytPub, /inFlightYoutubeSocial/);
+  assert.match(ytPub, /postVideoToFacebook/);
+  assert.match(ytPub, /commentOnFacebookObject/);
+  assert.match(ytPub, /clipFallbackReason/);
 });

@@ -3,6 +3,7 @@ import { hasValidInternalSecret } from '@/lib/security/rate-limit';
 import { socialConfig } from '@/lib/social/config';
 import { verifyFacebookCredentials } from '@/lib/social/facebook';
 import { verifyXCredentials } from '@/lib/social/x';
+import { isYoutubeClipperAvailable } from '@/lib/social/youtube-clipper';
 
 export async function GET(request: NextRequest) {
   const socialSecret = request.headers.get('x-social-secret');
@@ -15,9 +16,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const [facebook, x] = await Promise.all([
+  const [facebook, x, clipperAvailable] = await Promise.all([
     verifyFacebookCredentials(),
     verifyXCredentials(),
+    isYoutubeClipperAvailable(),
   ]);
 
   return NextResponse.json(
@@ -27,6 +29,12 @@ export async function GET(request: NextRequest) {
       sendOnPublish: socialConfig.sendOnPublish,
       sendOnYoutube: socialConfig.sendOnYoutube,
       siteUrl: socialConfig.siteUrl,
+      youtubeClip: {
+        enabled: socialConfig.youtubeClip.enabled,
+        available: clipperAvailable,
+        startSec: socialConfig.youtubeClip.startSec,
+        durationSec: socialConfig.youtubeClip.durationSec,
+      },
       facebook,
       x,
       checkedAt: new Date().toISOString(),

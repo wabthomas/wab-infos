@@ -1,8 +1,23 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { socialConfig } from '@/lib/social/config';
 
 export interface FacebookPostResult {
   ok: boolean;
   postId?: string;
+  error?: string;
+}
+
+export interface FacebookVideoUploadResult {
+  ok: boolean;
+  videoId?: string;
+  postId?: string;
+  error?: string;
+}
+
+export interface FacebookCommentResult {
+  ok: boolean;
+  commentId?: string;
   error?: string;
 }
 
@@ -98,6 +113,97 @@ export async function verifyFacebookCredentials(): Promise<FacebookCredentialsCh
       configured: true,
       pageId,
       error: err instanceof Error ? err.message : 'facebook_request_failed',
+    };
+  }
+}
+
+/** Publie une vidéo MP4 native (Reels/Vidéos) sur la page Facebook via Graph Video API. */
+export async function postVideoToFacebook(options: {
+  filePath: string;
+  title: string;
+  description: string;
+}): Promise<FacebookVideoUploadResult> {
+  const { pageId, accessToken } = socialConfig.facebook;
+  if (!pageId || !accessToken) {
+    return { ok: false, error: 'facebook_not_configured' };
+  }
+
+  try {
+    const buffer = await readFile(options.filePath);
+    const form = new FormData();
+    form.set(
+      'source',
+      new Blob([buffer], { type: 'video/mp4' }),
+      path.basename(options.filePath) || 'clip.mp4'
+    );
+    form.set('title', options.title.trim().slice(0, 255));
+    form.set('description', options.description.trim());
+    form.set('access_token', accessToken);
+
+    const res = await fetch(`https://graph-video.facebook.com/v21.0/${pageId}/videos`, {
+      method: 'POST',
+      body: form,
+      signal: AbortSignal.timeout(180_000),
+    });
+
+    const data = (await res.json().catch(() => ({}))) as {
+      id?: string;
+      post_id?: string;
+      error?: FacebookGraphError;
+    };
+
+    if (!res.ok || !data.id) {
+      return { ok: false, error: formatFacebookError(data.error, res.status) };
+    }
+
+    return {
+      ok: true,
+      videoId: data.id,
+      postId: data.post_id ?? `${pageId}_${data.id}`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'facebook_video_upload_failed',
+    };
+  }
+}
+
+/** Ajoute un commentaire sur une publication ou vidéo Facebook (ex. lien vers l’intégralité). */
+export async function commentOnFacebookObject(
+  objectId: string,
+  message: string
+): Promise<FacebookCommentResult> {
+  const { accessToken } = socialConfig.facebook;
+  if (!accessToken || !objectId.trim()) {
+    return { ok: false, error: 'facebook_not_configured' };
+  }
+
+  try {
+    const body = new URLSearchParams({
+      message: message.trim(),
+      access_token: accessToken,
+    });
+    const res = await fetch(
+      `https://graph.facebook.com/v21.0/${encodeURIComponent(objectId.trim())}/comments`,
+      {
+        method: 'POST',
+        body,
+        signal: AbortSignal.timeout(12_000),
+      }
+    );
+    const data = (await res.json().catch(() => ({}))) as {
+      id?: string;
+      error?: FacebookGraphError;
+    };
+    if (!res.ok) {
+      return { ok: false, error: formatFacebookError(data.error, res.status) };
+    }
+    return { ok: true, commentId: data.id };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'facebook_comment_failed',
     };
   }
 }
