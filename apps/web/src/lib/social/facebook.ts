@@ -159,7 +159,7 @@ export async function postVideoToFacebook(options: {
     return {
       ok: true,
       videoId: data.id,
-      postId: data.post_id ?? `${pageId}_${data.id}`,
+      postId: data.post_id,
     };
   } catch (err) {
     return {
@@ -206,4 +206,48 @@ export async function commentOnFacebookObject(
       error: err instanceof Error ? err.message : 'facebook_comment_failed',
     };
   }
+}
+
+/** Attend que Meta termine le traitement du Reel/vidéo avant de poster le 1er commentaire. */
+export async function waitForFacebookVideoReady(
+  videoId: string,
+  maxWaitMs = 90_000
+): Promise<boolean> {
+  const { accessToken } = socialConfig.facebook;
+  if (!accessToken || !videoId.trim()) return false;
+
+  const deadline = Date.now() + maxWaitMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(
+        `https://graph.facebook.com/v21.0/${encodeURIComponent(videoId.trim())}?fields=status&access_token=${encodeURIComponent(accessToken)}`,
+        { cache: 'no-store', signal: AbortSignal.timeout(8_000) }
+      );
+      if (res.ok) {
+        const data = (await res.json().catch(() => ({}))) as {
+          status?: {
+            video_status?: string;
+            publishing_phase?: { status?: string };
+          };
+        };
+        if (
+          data.status?.video_status === 'ready' ||
+          data.status?.publishing_phase?.status === 'complete'
+        ) {
+          return true;
+        }
+        if (data.status?.video_status === 'error') {
+          return false;
+        }
+      }
+    } catch {
+      // retry until deadline
+    }
+
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(5_000, remaining)));
+  }
+
+  return false;
 }

@@ -105,6 +105,8 @@ test('clipper YouTube 9:16 (3 min, saut intro 15 s) + upload Facebook /videos + 
   assert.match(config, /YOUTUBE_FB_CLIP_DURATION_SEC \|\| 180/);
   assert.match(fb, /postVideoToFacebook/);
   assert.match(fb, /graph-video\.facebook\.com\/v21\.0\/\$\{pageId\}\/videos/);
+  assert.match(fb, /waitForFacebookVideoReady/);
+  assert.doesNotMatch(fb, /post_id \?\? `\$\{pageId\}_\$\{data\.id\}`/);
   assert.match(fb, /commentOnFacebookObject/);
   assert.match(fb, /\/comments/);
   assert.match(clipper, /createYoutubeVerticalClip/);
@@ -114,6 +116,7 @@ test('clipper YouTube 9:16 (3 min, saut intro 15 s) + upload Facebook /videos + 
   assert.match(clipper, /cleanup/);
   assert.match(ytPub, /inFlightYoutubeSocial/);
   assert.match(ytPub, /postVideoToFacebook/);
-  assert.match(ytPub, /commentOnFacebookObject/);
+  assert.match(ytPub, /waitForFacebookVideoReady\(upload\.videoId/);
+  assert.match(ytPub, /commentOnFacebookObject\(upload\.videoId/);
   assert.match(ytPub, /clipFallbackReason/);
 });

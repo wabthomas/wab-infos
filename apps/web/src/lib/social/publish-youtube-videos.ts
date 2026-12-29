@@ -11,6 +11,8 @@ import {
   commentOnFacebookObject,
   postToFacebook,
   postVideoToFacebook,
+  waitForFacebookVideoReady,
+  type FacebookCommentResult,
 } from '@/lib/social/facebook';
 import { postToX } from '@/lib/social/x';
 import {
@@ -138,13 +140,21 @@ async function publishNewYoutubeVideoSocialsInner(options?: {
                 ),
               });
               if (upload.ok) {
-                const targetObj = upload.postId || upload.videoId;
-                const comment = targetObj
-                  ? await commentOnFacebookObject(
-                      targetObj,
-                      buildYoutubeClipFacebookComment(videoUrl)
-                    )
-                  : { ok: false };
+                const commentMessage = buildYoutubeClipFacebookComment(videoUrl);
+                let comment: FacebookCommentResult = { ok: false };
+                if (upload.videoId) {
+                  await waitForFacebookVideoReady(upload.videoId, 90_000);
+                  comment = await commentOnFacebookObject(upload.videoId, commentMessage);
+                  if (!comment.ok) {
+                    await new Promise((resolve) => setTimeout(resolve, 5_000));
+                    comment = await commentOnFacebookObject(
+                      upload.postId || upload.videoId,
+                      commentMessage
+                    );
+                  }
+                } else if (upload.postId) {
+                  comment = await commentOnFacebookObject(upload.postId, commentMessage);
+                }
                 entry.facebook = {
                   ok: true,
                   mode: 'video_clip',
