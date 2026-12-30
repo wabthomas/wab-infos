@@ -429,10 +429,6 @@ export async function saveKotaniPaySettings(
         [input.activePayoutProvider, input.activePayinProvider, actorEmail],
       );
 
-      await client.query(
-        `INSERT INTO redaction_rh.audit_log (actor_email, action) VALUES ($1, 'kotanipay_settings_update')`,
-        [actorEmail],
-      );
       await client.query('COMMIT');
       return parseRowToView(res.rows[0], input.activePayoutProvider, input.activePayinProvider);
     } catch (err) {
