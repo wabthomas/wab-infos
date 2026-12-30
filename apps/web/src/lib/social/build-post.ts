@@ -87,3 +87,28 @@ export function buildYoutubeXMessage(
   const body = `${prefix}${title.trim()}`;
   return buildXMessage(body, videoUrl, maxLength);
 }
+
+/** Légende WhatsApp Chaîne pour un article (titre en gras + chapeau + lien). */
+export function buildWhatsAppArticleMessage(
+  title: string,
+  excerpt: string,
+  articleUrl: string
+): string {
+  const excerptShort = truncateAtWordBoundary(excerpt, 320);
+  const parts = [`*${title.trim()}*`];
+  if (excerptShort) parts.push(excerptShort);
+  parts.push(`👉 Lire la suite : ${articleUrl}`);
+  return parts.join('\n\n');
+}
+
+/** Légende WhatsApp Chaîne pour une nouvelle vidéo YouTube Wab-infos TV. */
+export function buildWhatsAppYoutubeMessage(
+  title: string,
+  videoUrl: string,
+  description?: string
+): string {
+  const heading = `📺 *Wab-infos TV — ${title.trim()}*`;
+  const cleanDesc = truncateAtWordBoundary(cleanYoutubeDescriptionForSocial(description), 260);
+  const cta = `👉 Regarder la vidéo : ${videoUrl}`;
+  return cleanDesc ? `${heading}\n\n${cleanDesc}\n\n${cta}` : `${heading}\n\n${cta}`;
+}

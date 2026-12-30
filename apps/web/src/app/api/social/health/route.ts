@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { hasValidInternalSecret } from '@/lib/security/rate-limit';
 import { socialConfig } from '@/lib/social/config';
 import { verifyFacebookCredentials } from '@/lib/social/facebook';
+import { verifyWhatsAppCredentials } from '@/lib/social/whatsapp';
 import { verifyXCredentials } from '@/lib/social/x';
 import { isYoutubeClipperAvailable } from '@/lib/social/youtube-clipper';
 
@@ -16,15 +17,16 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const [facebook, x, clipperAvailable] = await Promise.all([
+  const [facebook, x, whatsapp, clipperAvailable] = await Promise.all([
     verifyFacebookCredentials(),
     verifyXCredentials(),
+    verifyWhatsAppCredentials(),
     isYoutubeClipperAvailable(),
   ]);
 
   return NextResponse.json(
     {
-      ok: facebook.ok || x.ok,
+      ok: facebook.ok || x.ok || whatsapp.ok,
       enabled: socialConfig.enabled,
       sendOnPublish: socialConfig.sendOnPublish,
       sendOnYoutube: socialConfig.sendOnYoutube,
@@ -37,6 +39,7 @@ export async function GET(request: NextRequest) {
       },
       facebook,
       x,
+      whatsapp,
       checkedAt: new Date().toISOString(),
     },
     { headers: { 'Cache-Control': 'no-store' } }

@@ -1,12 +1,18 @@
 import { getVideoPagePath, siteConfig } from '@/config/site';
 import { isRecentPublication } from '@/lib/article-publish';
 import {
+  buildWhatsAppYoutubeMessage,
   buildYoutubeClipFacebookComment,
   buildYoutubeClipFacebookDescription,
   buildYoutubeFacebookMessage,
   buildYoutubeXMessage,
 } from '@/lib/social/build-post';
-import { isFacebookConfigured, isXConfigured, socialConfig } from '@/lib/social/config';
+import {
+  isFacebookConfigured,
+  isWhatsAppConfigured,
+  isXConfigured,
+  socialConfig,
+} from '@/lib/social/config';
 import {
   commentOnFacebookObject,
   postToFacebook,
@@ -14,6 +20,7 @@ import {
   waitForFacebookVideoReady,
   type FacebookCommentResult,
 } from '@/lib/social/facebook';
+import { postToWhatsAppChannel } from '@/lib/social/whatsapp';
 import { postToX } from '@/lib/social/x';
 import {
   createYoutubeVerticalClip,
@@ -42,6 +49,14 @@ export interface YoutubeVideoSocialEntry {
     reason?: string;
   };
   x?: { ok: boolean; tweetId?: string; error?: string; skipped?: boolean; reason?: string };
+  whatsapp?: {
+    ok: boolean;
+    messageId?: string;
+    mode?: 'image' | 'text';
+    error?: string;
+    skipped?: boolean;
+    reason?: string;
+  };
 }
 
 export interface PublishYoutubeVideosSocialResult {
@@ -78,7 +93,7 @@ async function publishNewYoutubeVideoSocialsInner(options?: {
     return { ok: true, skipped: true, reason: 'social_disabled' };
   }
 
-  if (!isFacebookConfigured() && !isXConfigured()) {
+  if (!isFacebookConfigured() && !isXConfigured() && !isWhatsAppConfigured()) {
     return { ok: false, skipped: true, reason: 'social_not_configured' };
   }
 
@@ -214,11 +229,41 @@ async function publishNewYoutubeVideoSocialsInner(options?: {
       entry.x = { ok: true, skipped: true, reason: 'x_not_configured' };
     }
 
+    if (isWhatsAppConfigured()) {
+      const claimId = force
+        ? null
+        : await claimYoutubeSocialSend('whatsapp', video.videoId, displayTitle);
+      if (!force && !claimId) {
+        entry.whatsapp = { ok: true, skipped: true, reason: 'already_posted' };
+      } else {
+        const waCaption = buildWhatsAppYoutubeMessage(
+          displayTitle,
+          videoUrl,
+          video.description
+        );
+        const wa = await postToWhatsAppChannel({
+          caption: waCaption,
+          imageUrl: `https://i.ytimg.com/vi/${video.videoId}/hqdefault.jpg`,
+        });
+        if (wa.ok) {
+          entry.whatsapp = { ok: true, messageId: wa.messageId, mode: wa.mode };
+        } else {
+          if (claimId) await releaseYoutubeSocialClaim(claimId);
+          entry.whatsapp = { ok: false, error: wa.error };
+        }
+      }
+    } else {
+      entry.whatsapp = { ok: true, skipped: true, reason: 'whatsapp_not_configured' };
+    }
+
     processed.push(entry);
   }
 
   const anyFailed = processed.some(
-    (row) => (row.facebook && !row.facebook.ok) || (row.x && !row.x.ok)
+    (row) =>
+      (row.facebook && !row.facebook.ok) ||
+      (row.x && !row.x.ok) ||
+      (row.whatsapp && !row.whatsapp.ok)
   );
   return { ok: !anyFailed, processed };
 }

@@ -15,6 +15,11 @@ export const socialConfig = {
     accessTokenSecret: process.env.X_ACCESS_TOKEN_SECRET || '',
     bearerToken: process.env.X_BEARER_TOKEN || '', // lecture seule (stats abonnés), pas pour tweeter
   },
+  whatsapp: {
+    apiUrl: (process.env.WHAPI_API_URL || 'https://gate.whapi.cloud').replace(/\/$/, ''),
+    apiToken: (process.env.WHAPI_API_TOKEN || process.env.WHAPI_TOKEN || '').trim(),
+    channelJid: (process.env.WHATSAPP_CHANNEL_JID || '').trim(),
+  },
   youtubeClip: {
     enabled: process.env.YOUTUBE_FB_CLIP_ENABLED !== 'false',
     startSec: Math.max(0, Number(process.env.YOUTUBE_FB_CLIP_START_SEC || 15) || 15),
@@ -36,4 +41,8 @@ export function isFacebookConfigured(): boolean {
 export function isXConfigured(): boolean {
   const { apiKey, apiSecret, accessToken, accessTokenSecret } = socialConfig.x;
   return Boolean(apiKey && apiSecret && accessToken && accessTokenSecret);
+}
+
+export function isWhatsAppConfigured(): boolean {
+  return Boolean(socialConfig.whatsapp.apiToken && socialConfig.whatsapp.channelJid);
 }

@@ -1,12 +1,27 @@
+import { resolveArticleOgImage } from '@/lib/og-image-url';
 import {
   getArticleForSocial,
   markFacebookPosted,
   markXPosted,
 } from '@/lib/social/article-data';
-import { buildFacebookMessage, buildXMessage } from '@/lib/social/build-post';
-import { isFacebookConfigured, isXConfigured, socialConfig } from '@/lib/social/config';
+import {
+  buildFacebookMessage,
+  buildWhatsAppArticleMessage,
+  buildXMessage,
+} from '@/lib/social/build-post';
+import {
+  isFacebookConfigured,
+  isWhatsAppConfigured,
+  isXConfigured,
+  socialConfig,
+} from '@/lib/social/config';
 import { postToFacebook } from '@/lib/social/facebook';
+import { postToWhatsAppChannel } from '@/lib/social/whatsapp';
 import { postToX } from '@/lib/social/x';
+import {
+  claimArticleWhatsAppSend,
+  releaseYoutubeSocialClaim,
+} from '@/lib/social/youtube-social-log';
 
 export interface PublishArticleSocialResult {
   ok: boolean;
@@ -14,6 +29,14 @@ export interface PublishArticleSocialResult {
   reason?: string;
   facebook?: { ok: boolean; postId?: string; error?: string; skipped?: boolean; reason?: string };
   x?: { ok: boolean; tweetId?: string; error?: string; skipped?: boolean; reason?: string };
+  whatsapp?: {
+    ok: boolean;
+    messageId?: string;
+    mode?: 'image' | 'text';
+    error?: string;
+    skipped?: boolean;
+    reason?: string;
+  };
 }
 
 export interface PublishArticleSocialOptions {
@@ -79,7 +102,7 @@ async function publishArticleToSocialInner(
     return { ok: true, skipped: true, reason: 'social_disabled' };
   }
 
-  if (!isFacebookConfigured() && !isXConfigured()) {
+  if (!isFacebookConfigured() && !isXConfigured() && !isWhatsAppConfigured()) {
     return { ok: false, skipped: true, reason: 'social_not_configured' };
   }
 
@@ -131,6 +154,40 @@ async function publishArticleToSocialInner(
     result.x = { ok: true, skipped: true, reason: 'already_posted' };
   } else {
     result.x = { ok: true, skipped: true, reason: 'x_not_configured' };
+  }
+
+  if (isWhatsAppConfigured()) {
+    const claimId = force
+      ? null
+      : await claimArticleWhatsAppSend(article.documentId, article.title);
+    if (!force && !claimId) {
+      result.whatsapp = { ok: true, skipped: true, reason: 'already_posted' };
+    } else {
+      const ogImage = resolveArticleOgImage({
+        title: article.title,
+        featuredImage: article.featuredImage,
+        content: article.content ?? '',
+      });
+      const caption = buildWhatsAppArticleMessage(
+        article.title,
+        article.excerpt,
+        article.articleUrl
+      );
+      const wa = await postToWhatsAppChannel({
+        caption,
+        imageUrl: ogImage.url,
+      });
+
+      if (wa.ok) {
+        result.whatsapp = { ok: true, messageId: wa.messageId, mode: wa.mode };
+      } else {
+        if (claimId) await releaseYoutubeSocialClaim(claimId);
+        result.whatsapp = { ok: false, error: wa.error };
+        result.ok = false;
+      }
+    }
+  } else {
+    result.whatsapp = { ok: true, skipped: true, reason: 'whatsapp_not_configured' };
   }
 
   return result;

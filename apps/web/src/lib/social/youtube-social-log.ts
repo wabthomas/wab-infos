@@ -5,20 +5,15 @@ interface YoutubeLogRow {
   youtubeId: string;
 }
 
-export type SocialPlatform = 'facebook' | 'x';
+export type SocialPlatform = 'facebook' | 'x' | 'whatsapp';
 
 function logKey(platform: SocialPlatform, youtubeId: string): string {
-  return `${platform === 'facebook' ? 'fb' : 'x'}:${youtubeId}`;
+  const prefix = platform === 'facebook' ? 'fb' : platform === 'x' ? 'x' : 'wa';
+  return `${prefix}:${youtubeId}`;
 }
 
-/** Réserve la publication sociale d’une vidéo YouTube (déduplication fb: / x:). */
-export async function claimYoutubeSocialSend(
-  platform: SocialPlatform,
-  youtubeId: string,
-  title: string
-): Promise<string | null> {
-  const key = logKey(platform, youtubeId);
-
+/** Réserve atomiquement une clé de log social dans Strapi (anti-doublon). */
+export async function claimSocialLogKey(key: string, title: string): Promise<string | null> {
   try {
     const existing = await strapiAdminFetch<{ data: YoutubeLogRow[] }>('/youtube-push-logs', {
       filters: { youtubeId: { $eq: key } },
@@ -41,9 +36,26 @@ export async function claimYoutubeSocialSend(
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
     if (message.includes('400') || /unique/i.test(message)) return null;
-    console.error(`[social/youtube:${platform}] claim failed`, youtubeId, error);
+    console.error('[social/log] claim failed', key, error);
     return null;
   }
+}
+
+/** Réserve la publication sociale d’une vidéo YouTube (déduplication fb: / x: / wa:). */
+export async function claimYoutubeSocialSend(
+  platform: SocialPlatform,
+  youtubeId: string,
+  title: string
+): Promise<string | null> {
+  return claimSocialLogKey(logKey(platform, youtubeId), title);
+}
+
+/** Réserve la publication Chaîne WhatsApp d’un article (déduplication wa-art:). */
+export async function claimArticleWhatsAppSend(
+  documentId: string,
+  title: string
+): Promise<string | null> {
+  return claimSocialLogKey(`wa-art:${documentId}`, title);
 }
 
 export async function releaseYoutubeSocialClaim(documentId: string): Promise<void> {
