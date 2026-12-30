@@ -82,7 +82,7 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: '/api/(.*)',
+        source: '/api/((?!redaction/public/emploi/).*)',
         headers: [{ key: 'Cache-Control', value: 'private, no-store' }],
       },
       {

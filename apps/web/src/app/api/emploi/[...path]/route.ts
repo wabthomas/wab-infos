@@ -72,7 +72,7 @@ async function proxyEmploiRequest(
   if (!isAllowedEmploiProxyPath(request.method, segments)) {
     return NextResponse.json(
       { message: 'Ressource emploi introuvable.' },
-      { status: 404 }
+      { status: 404, headers: { 'Cache-Control': 'private, no-store' } }
     );
   }
 
@@ -117,7 +117,7 @@ async function proxyEmploiRequest(
     if (Number.isFinite(declaredLength) && declaredLength > MAX_UPLOAD_BYTES) {
       return NextResponse.json(
         { message: 'Fichier ou requête trop volumineux (7 Mo maximum).' },
-        { status: 413 }
+        { status: 413, headers: { 'Cache-Control': 'private, no-store' } }
       );
     }
 
@@ -126,7 +126,7 @@ async function proxyEmploiRequest(
       if (buffer.byteLength > MAX_UPLOAD_BYTES) {
         return NextResponse.json(
           { message: 'Fichier ou requête trop volumineux (7 Mo maximum).' },
-          { status: 413 }
+          { status: 413, headers: { 'Cache-Control': 'private, no-store' } }
         );
       }
       headers.set('Content-Type', contentType);

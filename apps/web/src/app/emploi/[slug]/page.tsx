@@ -12,6 +12,10 @@ import type { JobAvailability, JobCard, JobDetailPayload } from '@/lib/emploi/ty
 
 export const revalidate = 300;
 
+export async function generateStaticParams() {
+  return [];
+}
+
 export default async function EmploiDetailPage({
   params,
 }: {
