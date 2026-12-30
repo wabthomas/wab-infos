@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { siteConfig } from '@/config/site';
 import { purgeCloudflareUrls } from '@/lib/cache/cloudflare';
 import { hasValidInternalSecret } from '@/lib/security/rate-limit';
@@ -44,7 +44,34 @@ export async function POST(request: NextRequest) {
 
     let indexing: PublishIndexingResult | null = null;
 
-    if (type === 'article' && slug && category) {
+    if (type === 'site-settings') {
+      revalidateTag('site-settings', { expire: 0 });
+      revalidatePath('/emploi', 'layout');
+      revalidatePath('/emploi');
+      revalidatePath('/emploi/salaires');
+      revalidatePath('/');
+      const cloudflare = await purgeCloudflareUrls([
+        `${siteConfig.url}/emploi`,
+        `${siteConfig.url}/emploi/salaires`,
+      ]);
+      indexing = {
+        ok: cloudflare.ok,
+        at: new Date().toISOString(),
+        urls: [`${siteConfig.url}/emploi`, `${siteConfig.url}/emploi/salaires`],
+        revalidated: ['/emploi', '/emploi/salaires', '/'],
+        indexNow: { enabled: false, ok: false, status: null, submitted: 0 },
+        google: {
+          enabled: false,
+          configured: false,
+          ok: false,
+          submitted: 0,
+          succeeded: 0,
+          failed: 0,
+          errors: [],
+        },
+        cloudflare,
+      };
+    } else if (type === 'article' && slug && category) {
       indexing = await indexArticlePublication({ slug, category, previousCategory });
     } else if (type === 'video' && slug) {
       indexing = await indexVideoPublication({ videoId: slug });

@@ -1,11 +1,14 @@
 'use client';
 
+import { useRef, useState } from 'react';
 import {
   DEFAULT_SITE_SEO,
   normalizeSiteSeoSettings,
   type SiteSeoSettings,
 } from '@wab-infos/shared';
-import { Loader2 } from 'lucide-react';
+import { Image as ImageIcon, Loader2, RotateCcw, Upload } from 'lucide-react';
+import { readApiJsonResponse } from '@/lib/redaction/api-response';
+import { fetchRedaction } from '@/lib/redaction/public-path';
 import { SeoCompetitionPanel } from '@/components/redaction/seo-competition-panel';
 
 function ToggleRow({
@@ -55,6 +58,50 @@ export function SiteSeoSettingsEditor({
   const value = normalizeSiteSeoSettings(seo);
   const patch = (partial: Partial<SiteSeoSettings>) =>
     onChange(normalizeSiteSeoSettings({ ...value, ...partial }));
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadingEmploiOg, setUploadingEmploiOg] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  const normalizedSiteUrl = siteUrl.replace(/\/+$/, '');
+  const customEmploiOg = value.emploiOgImageUrl.trim();
+  const previewEmploiOg = customEmploiOg
+    ? customEmploiOg.startsWith('/')
+      ? `${normalizedSiteUrl}${customEmploiOg}`
+      : customEmploiOg
+    : `${normalizedSiteUrl}/og/emploi`;
+
+  async function handleEmploiOgUpload(file: File | undefined) {
+    if (!file) return;
+    setUploadingEmploiOg(true);
+    setUploadError(null);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetchRedaction('/api/redaction/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      const payload = await readApiJsonResponse<{
+        error?: string;
+        media?: { url?: string };
+      }>(res);
+      const uploadedUrl = payload?.media?.url?.trim();
+      if ((res.ok || res.status === 409) && uploadedUrl) {
+        const finalUrl = uploadedUrl.startsWith('/')
+          ? `${normalizedSiteUrl}${uploadedUrl}`
+          : uploadedUrl;
+        patch({ emploiOgImageUrl: finalUrl });
+      } else {
+        throw new Error(payload?.error || `HTTP ${res.status}`);
+      }
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Téléversement impossible');
+    } finally {
+      setUploadingEmploiOg(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  }
 
   return (
     <div className="space-y-5">
@@ -140,6 +187,93 @@ export function SiteSeoSettingsEditor({
             className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm outline-none focus:border-primary"
           />
         </label>
+
+        <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                <ImageIcon className="h-4 w-4 text-primary" />
+                Image OG de la page Emploi (/emploi)
+              </span>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Image affichée lors du partage de {normalizedSiteUrl}/emploi (recommandé : 1200 × 630 px,
+                JPG/PNG/WebP).
+              </p>
+            </div>
+            <span
+              className={
+                customEmploiOg
+                  ? 'rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300'
+                  : 'rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground'
+              }
+            >
+              {customEmploiOg ? 'Image personnalisée' : 'Image générée par défaut (/og/emploi)'}
+            </span>
+          </div>
+
+          <div className="overflow-hidden rounded-xl border border-border bg-muted/30">
+            <img
+              src={previewEmploiOg}
+              alt="Aperçu OpenGraph page Emploi"
+              className="aspect-[1200/630] w-full object-cover"
+            />
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            className="hidden"
+            onChange={(e) => void handleEmploiOgUpload(e.target.files?.[0])}
+          />
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={uploadingEmploiOg}
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
+            >
+              {uploadingEmploiOg ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Upload className="h-3.5 w-3.5" />
+              )}
+              {uploadingEmploiOg ? 'Téléversement…' : 'Téléverser une image'}
+            </button>
+
+            {customEmploiOg ? (
+              <button
+                type="button"
+                onClick={() => patch({ emploiOgImageUrl: '' })}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground transition hover:bg-muted"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Revenir à l’image par défaut
+              </button>
+            ) : null}
+          </div>
+
+          {uploadError ? (
+            <p className="text-xs font-medium text-destructive">{uploadError}</p>
+          ) : null}
+
+          <label className="block space-y-1">
+            <span className="text-xs font-medium text-muted-foreground">
+              URL directe (ou laisser vide pour utiliser /og/emploi)
+            </span>
+            <input
+              value={value.emploiOgImageUrl}
+              onChange={(e) => patch({ emploiOgImageUrl: e.target.value })}
+              placeholder={`${normalizedSiteUrl}/og/emploi`}
+              className="h-10 w-full rounded-xl border border-border bg-background px-3 text-xs outline-none focus:border-primary"
+            />
+          </label>
+          <p className="text-[11px] text-muted-foreground">
+            Cliquez sur <strong>Enregistrer</strong> en haut/bas de la page pour appliquer
+            immédiatement la modification sur {normalizedSiteUrl}/emploi.
+          </p>
+        </div>
       </section>
 
       <section className="space-y-3">

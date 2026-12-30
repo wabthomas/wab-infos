@@ -9,6 +9,7 @@ export interface SiteSeoSettings {
   twitterHandle: string;
   facebookPageUrl: string;
   defaultOgImageUrl: string;
+  emploiOgImageUrl: string;
   /** Active IndexNow à la publication / via le wizard. */
   indexNowEnabled: boolean;
   /** Active Google Indexing API (service account) à la publication / wizard. */
@@ -26,6 +27,7 @@ export const DEFAULT_SITE_SEO: SiteSeoSettings = {
   twitterHandle: '@wabinfos',
   facebookPageUrl: 'https://facebook.com/wabinfos',
   defaultOgImageUrl: '',
+  emploiOgImageUrl: '',
   indexNowEnabled: true,
   googleIndexingEnabled: true,
   noindexSite: false,
@@ -59,6 +61,7 @@ export function normalizeSiteSeoSettings(raw: unknown): SiteSeoSettings {
     twitterHandle: asString(row.twitterHandle, DEFAULT_SITE_SEO.twitterHandle).slice(0, 40),
     facebookPageUrl: asString(row.facebookPageUrl, DEFAULT_SITE_SEO.facebookPageUrl).slice(0, 200),
     defaultOgImageUrl: asString(row.defaultOgImageUrl, '').slice(0, 500),
+    emploiOgImageUrl: asString(row.emploiOgImageUrl, '').slice(0, 500),
     indexNowEnabled: asBool(row.indexNowEnabled, true),
     googleIndexingEnabled: asBool(row.googleIndexingEnabled, true),
     noindexSite: asBool(row.noindexSite, false),

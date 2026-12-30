@@ -1,5 +1,6 @@
 import { requireEditorialUser } from '@/lib/redaction/editorial-access';
 import { NextResponse } from 'next/server';
+import { fetchSiteInternal } from '@/lib/redaction/site-internal-fetch';
 import { RedactionAuthError, requireRedactionUser } from '@/lib/redaction/strapi-editor';
 import {
   getEditorSiteSettings,
@@ -29,6 +30,20 @@ export async function PUT(request: Request) {
     const body = (await request.json()) as { settings?: unknown };
     const settings = normalizeSiteSettings(body.settings);
     const saved = await updateEditorSiteSettings(user, settings);
+
+    const secret = process.env.REVALIDATION_SECRET?.trim();
+    if (secret) {
+      await fetchSiteInternal('/api/revalidate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-revalidation-secret': secret,
+        },
+        body: JSON.stringify({ type: 'site-settings', path: '/emploi' }),
+        timeoutMs: 8_000,
+      }).catch(() => null);
+    }
+
     return NextResponse.json({ settings: saved });
   } catch (err) {
     if (err instanceof RedactionAuthError) {
