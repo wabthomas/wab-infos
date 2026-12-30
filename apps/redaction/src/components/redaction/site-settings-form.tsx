@@ -18,6 +18,7 @@ import {
   Plus,
   Save,
   Search,
+  Send,
   Smartphone,
   Sparkles,
   Trash2,
@@ -59,6 +60,7 @@ import {
   TypographyEditor,
   typographySummary,
 } from '@/components/redaction/typography-editor';
+import { SocialPublishPanel } from '@/components/redaction/social-publish-panel';
 import { cn } from '@/lib/utils';
 
 const PLATFORMS: { id: SocialFollowPlatform; label: string }[] = [
@@ -87,6 +89,7 @@ type SheetKey =
   | 'seo'
   | 'homepage-sections'
   | 'social-links'
+  | 'social-publish'
   | 'social-edit'
   | 'ai'
   | null;
@@ -1181,49 +1184,52 @@ function DesktopSettingsPanel({
       ) : null}
 
       {section === 'social' ? (
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-          <div>
-            <p className="mb-3 text-sm text-muted-foreground">
-              Gérez les liens du panneau « Nous suivre ». Laissez les abonnés vides pour la récupération
-              automatique.
-            </p>
-            <SocialLinksPanel
-              socialLinks={settings.socialLinks}
-              availablePlatforms={availablePlatforms}
-              onEdit={setEditingSocialIndex}
-              onToggleVisible={(index) => {
-                const link = settings.socialLinks[index];
-                if (link) updateSocialLink(index, { visible: !link.visible });
-              }}
-              onRemove={removeSocialLink}
-              onAdd={addSocialLink}
-            />
-          </div>
-
-          {editingSocialLink && socialDraft ? (
-            <div className="h-fit rounded-2xl border border-border bg-card p-5 shadow-sm">
-              <p className="text-sm font-bold text-foreground">Modifier {editingSocialLink.label}</p>
-              <div className="mt-4">
-                <SocialLinkEditorForm
-                  draft={socialDraft}
-                  setDraft={setSocialDraft}
-                  onCancel={() => setEditingSocialIndex(null)}
-                  onSave={() => {
-                    if (editingSocialIndex == null) return;
-                    updateSocialLink(editingSocialIndex, socialDraft);
-                    setEditingSocialIndex(null);
-                  }}
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="hidden h-fit rounded-2xl border border-dashed border-border bg-muted/30 p-5 xl:block">
-              <p className="text-sm font-semibold text-foreground">Édition d’un lien</p>
-              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                Sélectionnez un réseau dans la liste pour modifier son URL, son libellé et sa visibilité.
+        <div className="space-y-6">
+          <SocialPublishPanel />
+          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+            <div>
+              <p className="mb-3 text-sm text-muted-foreground">
+                Gérez les liens du panneau « Nous suivre ». Laissez les abonnés vides pour la récupération
+                automatique.
               </p>
+              <SocialLinksPanel
+                socialLinks={settings.socialLinks}
+                availablePlatforms={availablePlatforms}
+                onEdit={setEditingSocialIndex}
+                onToggleVisible={(index) => {
+                  const link = settings.socialLinks[index];
+                  if (link) updateSocialLink(index, { visible: !link.visible });
+                }}
+                onRemove={removeSocialLink}
+                onAdd={addSocialLink}
+              />
             </div>
-          )}
+
+            {editingSocialLink && socialDraft ? (
+              <div className="h-fit rounded-2xl border border-border bg-card p-5 shadow-sm">
+                <p className="text-sm font-bold text-foreground">Modifier {editingSocialLink.label}</p>
+                <div className="mt-4">
+                  <SocialLinkEditorForm
+                    draft={socialDraft}
+                    setDraft={setSocialDraft}
+                    onCancel={() => setEditingSocialIndex(null)}
+                    onSave={() => {
+                      if (editingSocialIndex == null) return;
+                      updateSocialLink(editingSocialIndex, socialDraft);
+                      setEditingSocialIndex(null);
+                    }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="hidden h-fit rounded-2xl border border-dashed border-border bg-muted/30 p-5 xl:block">
+                <p className="text-sm font-semibold text-foreground">Édition d’un lien</p>
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                  Sélectionnez un réseau dans la liste pour modifier son URL, son libellé et sa visibilité.
+                </p>
+              </div>
+            )}
+          </div>
         </div>
       ) : null}
 
@@ -1686,8 +1692,24 @@ export function SiteSettingsForm({ authorName }: { authorName?: string }) {
         <section className="space-y-3">
           <div className="flex items-center gap-2">
             <Users className="h-5 w-5 text-primary" />
-            <h3 className="text-base font-bold">Nous suivre</h3>
+            <h3 className="text-base font-bold">Réseaux sociaux</h3>
           </div>
+          <button
+            type="button"
+            onClick={() => setSheet('social-publish')}
+            className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-4 text-left shadow-sm transition active:scale-[0.99] active:border-primary/30 active:bg-primary/5"
+          >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+              <Send className="h-5 w-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold text-foreground">Publication automatique</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">
+                Facebook, WhatsApp, X — relancer une vidéo YouTube ou un article
+              </span>
+            </span>
+            <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
+          </button>
           <button
             type="button"
             onClick={() => setSheet('social-links')}
@@ -2171,6 +2193,17 @@ export function SiteSettingsForm({ authorName }: { authorName?: string }) {
           sections={settings.homepageSections}
           onChange={applyHomepageSections}
         />
+      </BottomSheet>
+
+      <BottomSheet
+        open={sheet === 'social-publish'}
+        onClose={() => setSheet(null)}
+        title="Publication automatique"
+        description="Relancez la publication Facebook, WhatsApp ou X d’une vidéo YouTube ou d’un article."
+      >
+        <div className="pb-4">
+          <SocialPublishPanel />
+        </div>
       </BottomSheet>
 
       <BottomSheet
