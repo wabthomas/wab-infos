@@ -50,14 +50,48 @@ export class AiProviderError extends Error {
   }
 }
 
-/** Fournisseurs en pause après un 429 (quota / débit) — évite de les rappeler à chaque requête. */
+/** Modèles de repli gratuits sur un même fournisseur quand le modèle principal est saturé (429/404). */
+const SAME_PROVIDER_FALLBACK_MODELS: Partial<Record<AiResolvedProvider['name'], readonly string[]>> = {
+  groq: ['openai/gpt-oss-20b'],
+  openrouter: ['openrouter/free'],
+};
+
+/** Fournisseurs/modèles en pause après un 429/402 — clé name:model pour ne pas bloquer le modèle de repli. */
 const providerCooldowns = new Map<string, number>();
 
-function isCoolingDown(name: string): boolean {
-  const until = providerCooldowns.get(name);
+function cooldownKey(provider: Pick<AiResolvedProvider, 'name' | 'model'>): string {
+  return `${provider.name}:${provider.model}`;
+}
+
+function expandProviderCandidates(chain: AiResolvedProvider[]): AiResolvedProvider[] {
+  const seen = new Set<string>();
+  const primary: AiResolvedProvider[] = [];
+  const fallbacks: AiResolvedProvider[] = [];
+
+  for (const provider of chain) {
+    const key = cooldownKey(provider);
+    if (!seen.has(key)) {
+      seen.add(key);
+      primary.push(provider);
+    }
+    const extraModels = SAME_PROVIDER_FALLBACK_MODELS[provider.name] ?? [];
+    for (const model of extraModels) {
+      const fbKey = `${provider.name}:${model}`;
+      if (seen.has(fbKey)) continue;
+      seen.add(fbKey);
+      fallbacks.push({ ...provider, model });
+    }
+  }
+
+  return [...primary, ...fallbacks];
+}
+
+function isCoolingDown(provider: Pick<AiResolvedProvider, 'name' | 'model'>): boolean {
+  const key = cooldownKey(provider);
+  const until = providerCooldowns.get(key);
   if (!until) return false;
   if (until <= Date.now()) {
-    providerCooldowns.delete(name);
+    providerCooldowns.delete(key);
     return false;
   }
   return true;
@@ -77,7 +111,11 @@ function parseRetryAfter(response: Response, body: string): number | null {
   return null;
 }
 
-async function throwProviderError(label: string, response: Response): Promise<never> {
+async function throwProviderError(
+  provider: Pick<AiResolvedProvider, 'name' | 'model'>,
+  response: Response
+): Promise<never> {
+  const label = provider.name;
   const body = await response.text();
   const retryAfterMs = parseRetryAfter(response, body);
   let message = `${label} ${response.status}: ${body.slice(0, 300)}`;
@@ -94,9 +132,9 @@ async function throwProviderError(label: string, response: Response): Promise<ne
   }
   const error = new AiProviderError(message, response.status, retryAfterMs);
   if (response.status === 429) {
-    providerCooldowns.set(label, Date.now() + cooldownFor(error, body));
+    providerCooldowns.set(cooldownKey(provider), Date.now() + cooldownFor(error, body));
   } else if (response.status === 402) {
-    providerCooldowns.set(label, Date.now() + 30 * 60_000);
+    providerCooldowns.set(cooldownKey(provider), Date.now() + 30 * 60_000);
   }
   throw error;
 }
@@ -184,7 +222,7 @@ async function callGemini(
     options.timeoutMs
   );
   if (!response.ok) {
-    await throwProviderError(provider.name, response);
+    await throwProviderError(provider, response);
   }
   const data = (await response.json()) as {
     candidates?: Array<{
@@ -224,7 +262,7 @@ async function callOpenAiCompatible(
     options.timeoutMs
   );
   if (!response.ok) {
-    await throwProviderError(provider.name, response);
+    await throwProviderError(provider, response);
   }
   const data = (await response.json()) as {
     choices?: Array<{ message?: { content?: string }; finish_reason?: string }>;
@@ -274,7 +312,7 @@ async function callProvider(
       retryAfter <= SHORT_RETRY_MAX_MS
     ) {
       await new Promise((resolve) => setTimeout(resolve, retryAfter + 250));
-      providerCooldowns.delete(provider.name);
+      providerCooldowns.delete(cooldownKey(provider));
       return callProviderOnce(provider, messages, options);
     }
     throw error;
@@ -310,8 +348,9 @@ export async function completeMessagesJson<T>(options: {
 
   const startedAt = Date.now();
   const errors: string[] = [];
-  const available = chain.filter((provider) => !isCoolingDown(provider.name));
-  const ordered = available.length > 0 ? available : chain;
+  const expanded = expandProviderCandidates(chain);
+  const available = expanded.filter((provider) => !isCoolingDown(provider));
+  const ordered = available.length > 0 ? available : expanded;
   for (const provider of ordered) {
     try {
       const raw = await callProvider(provider, options.messages, callOptions);
