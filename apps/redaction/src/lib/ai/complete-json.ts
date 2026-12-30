@@ -50,10 +50,22 @@ export class AiProviderError extends Error {
   }
 }
 
-/** Modèles de repli gratuits sur un même fournisseur quand le modèle principal est saturé (429/404). */
+/** Modèles de repli gratuits sur un même fournisseur quand le modèle principal est saturé (429/404/503). */
 const SAME_PROVIDER_FALLBACK_MODELS: Partial<Record<AiResolvedProvider['name'], readonly string[]>> = {
-  groq: ['openai/gpt-oss-20b'],
-  openrouter: ['openrouter/free'],
+  groq: ['qwen/qwen3.8-27b', 'openai/gpt-oss-20b'],
+  gemini: [
+    'gemini-3-flash-preview',
+    'gemini-flash-lite-latest',
+    'gemma-4-26b-a4b-it',
+    'gemma-4-31b-it',
+  ],
+  openrouter: [
+    'openrouter/free',
+    'nvidia/nemotron-3.5-super-vl:free',
+    'nvidia/nemotron-3-ultra-550b-a55b:free',
+    'nvidia/nemotron-3.5-lightning:free',
+    'recursive/flint-v1.1:free',
+  ],
 };
 
 /** Fournisseurs/modèles en pause après un 429/402 — clé name:model pour ne pas bloquer le modèle de repli. */
@@ -135,6 +147,10 @@ async function throwProviderError(
     providerCooldowns.set(cooldownKey(provider), Date.now() + cooldownFor(error, body));
   } else if (response.status === 402) {
     providerCooldowns.set(cooldownKey(provider), Date.now() + 30 * 60_000);
+  } else if (response.status === 503) {
+    providerCooldowns.set(cooldownKey(provider), Date.now() + 3 * 60_000);
+  } else if (response.status === 404) {
+    providerCooldowns.set(cooldownKey(provider), Date.now() + 6 * 60 * 60_000);
   }
   throw error;
 }
