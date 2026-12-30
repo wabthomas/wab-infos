@@ -225,11 +225,46 @@ export function JobsSearchView({
   const urlQuery = searchParams.get('q')?.trim() || undefined;
   const urlCity = searchParams.get('city')?.trim() || undefined;
   const urlCompany = searchParams.get('company')?.trim() || undefined;
+  const urlCategory = searchParams.get('category')?.trim() || undefined;
+  const urlContractType = searchParams.get('contractType')?.trim() || undefined;
+  const urlWorkMode = searchParams.get('workMode')?.trim() || undefined;
+  const urlSortRaw = searchParams.get('sort')?.trim() || undefined;
+  const urlSort =
+    urlSortRaw === 'recent' || urlSortRaw === 'salary' || urlSortRaw === 'relevance'
+      ? urlSortRaw
+      : undefined;
+  const hasUrlFilters = Boolean(
+    urlQuery ||
+      urlCity ||
+      urlCompany ||
+      urlCategory ||
+      urlContractType ||
+      urlWorkMode ||
+      (urlSort && urlSort !== 'recent')
+  );
 
-  const [baseFilters, setBaseFilters] = useState<JobSearchFilters>({
+  const [baseFilters, setBaseFilters] = useState<JobSearchFilters>(() => ({
     ...DEFAULT_FILTERS,
     ...initialFilters,
-  });
+    ...(urlCategory ? { category: urlCategory } : {}),
+    ...(urlContractType ? { contractType: urlContractType } : {}),
+    ...(urlWorkMode ? { workMode: urlWorkMode as JobSearchFilters['workMode'] } : {}),
+    ...(urlSort ? { sort: urlSort } : {}),
+  }));
+
+  const urlKey = `${urlCategory ?? ''}|${urlContractType ?? ''}|${urlWorkMode ?? ''}|${urlSort ?? ''}`;
+  const prevUrlKey = useRef(urlKey);
+  useEffect(() => {
+    if (prevUrlKey.current === urlKey) return;
+    prevUrlKey.current = urlKey;
+    setBaseFilters((previous) => ({
+      ...previous,
+      category: urlCategory ?? previous.category,
+      contractType: urlContractType ?? previous.contractType,
+      workMode: (urlWorkMode as JobSearchFilters['workMode']) ?? previous.workMode,
+      sort: urlSort ?? previous.sort,
+    }));
+  }, [urlKey, urlCategory, urlContractType, urlWorkMode, urlSort]);
 
   const filters = useMemo<JobSearchFilters>(
     () => ({
@@ -244,7 +279,7 @@ export function JobsSearchView({
   const [items, setItems] = useState<JobCard[]>(initialData?.items ?? []);
   const [cursor, setCursor] = useState<string | null>(initialData?.nextCursor ?? null);
   const [categories, setCategories] = useState<JobCategoryInfo[]>(initialCategories);
-  const [loading, setLoading] = useState(initialData === null);
+  const [loading, setLoading] = useState(initialData === null || hasUrlFilters);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -272,10 +307,10 @@ export function JobsSearchView({
   useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
-      if (initialData !== null) return;
+      if (initialData !== null && !hasUrlFilters) return;
     }
     void runSearch(filters);
-  }, [filters, initialData, runSearch]);
+  }, [filters, initialData, hasUrlFilters, runSearch]);
 
   useEffect(() => {
     if (initialCategories.length > 0) return;
@@ -306,16 +341,25 @@ export function JobsSearchView({
   const setFilter = <K extends keyof JobSearchFilters>(key: K, value: JobSearchFilters[K]) =>
     setBaseFilters((previous) => ({ ...previous, [key]: value }));
 
-  const clearUrlSearch = (keys: Array<'q' | 'city' | 'company'>) => {
+  const clearUrlSearch = (
+    keys: Array<'q' | 'city' | 'company' | 'category' | 'contractType' | 'workMode' | 'sort'>
+  ) => {
     const params = new URLSearchParams(searchParams.toString());
-    keys.forEach((key) => params.delete(key));
+    let changed = false;
+    keys.forEach((key) => {
+      if (params.has(key)) {
+        params.delete(key);
+        changed = true;
+      }
+    });
+    if (!changed) return;
     const search = params.toString();
     router.replace(search ? `/emploi?${search}` : '/emploi', { scroll: false });
   };
 
   const reset = () => {
     setBaseFilters(DEFAULT_FILTERS);
-    if (urlQuery || urlCity || urlCompany) clearUrlSearch(['q', 'city', 'company']);
+    clearUrlSearch(['q', 'city', 'company', 'category', 'contractType', 'workMode', 'sort']);
   };
 
   const loadMore = async () => {
@@ -354,12 +398,19 @@ export function JobsSearchView({
   ].filter(Boolean) as Array<{ key: keyof JobSearchFilters; label: string }>;
 
   const removeFilter = (key: keyof JobSearchFilters) => {
-    if (key === 'q' || key === 'city' || key === 'company') {
+    if (
+      key === 'q' ||
+      key === 'city' ||
+      key === 'company' ||
+      key === 'category' ||
+      key === 'contractType' ||
+      key === 'workMode'
+    ) {
       clearUrlSearch([key]);
-      if (key === 'company') setFilter('company', undefined);
-      return;
     }
-    setBaseFilters((previous) => ({ ...previous, [key]: undefined }));
+    if (key !== 'q' && key !== 'city') {
+      setBaseFilters((previous) => ({ ...previous, [key]: undefined }));
+    }
   };
 
   return (

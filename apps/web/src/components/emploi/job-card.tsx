@@ -80,8 +80,11 @@ export function CompanyLogo({
         <img
           src={logo}
           alt={name}
+          width={size === 'lg' ? 64 : 48}
+          height={size === 'lg' ? 64 : 48}
           className="h-full w-full object-contain p-1.5"
           loading="lazy"
+          decoding="async"
         />
       ) : (
         initials || <Building2 className={size === 'lg' ? 'h-6 w-6' : 'h-5 w-5'} aria-hidden />

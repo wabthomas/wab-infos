@@ -14,10 +14,13 @@ export async function generateMetadata({
   const siteUrl = siteConfig.url.replace(/\/+$/, '');
   const canonical = `${siteUrl}/emploi/${encodeURIComponent(slug)}`;
 
-  const availability = await fetchEmploiServer<JobAvailability>(
-    `/jobs-seo/availability/${encodeURIComponent(slug)}`,
-    300
-  );
+  const [availability, job] = await Promise.all([
+    fetchEmploiServer<JobAvailability>(
+      `/jobs-seo/availability/${encodeURIComponent(slug)}`,
+      300
+    ),
+    fetchEmploiServer<JobDetailPayload>(`/jobs/${encodeURIComponent(slug)}`, 300),
+  ]);
 
   if (availability && availability.state !== 'live') {
     return {
@@ -28,11 +31,6 @@ export async function generateMetadata({
       alternates: { canonical },
     };
   }
-
-  const job = await fetchEmploiServer<JobDetailPayload>(
-    `/jobs/${encodeURIComponent(slug)}`,
-    300
-  );
 
   const company = job?.employer?.name ?? job?.shop?.name ?? 'Entreprise';
   const place = [job?.city, job?.country].filter(Boolean).join(', ');

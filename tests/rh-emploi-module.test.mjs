@@ -25,6 +25,7 @@ import {
   getPublicPlacePage,
   getPublicSitemapIndex,
   getPublicSitemapSection,
+  getSimilarPublicJobs,
   listAdminAlerts,
   listAdminApplications,
   listAdminEmployers,
@@ -138,6 +139,11 @@ test('emploi-db (PGlite) : cycle complet RH Emploi + portail public autonome', a
     const afterPub = await searchPublicJobs({ q: 'Fullstack', city: 'Kinshasa' }, pg);
     assert.equal(afterPub.items.length, 1);
     assert.equal(afterPub.items[0].slug, published.slug);
+    assert.equal(afterPub.items[0].employer?.name, 'Congo Digital Lab');
+    assert.equal(afterPub.items[0].category?.slug, 'informatique-tech');
+    assert.equal(afterPub.items[0].summary, 'Piloter nos plateformes web à Kinshasa.');
+    const similar = await getSimilarPublicJobs(published.slug, pg);
+    assert.ok(Array.isArray(similar));
 
     const detail = await getPublicJobBySlug(published.slug, pg);
     assert.ok(detail);
@@ -586,4 +592,18 @@ test('nettoyage anomalies description, détection texte factice et recollement d
   assert.equal(/<ul>\s*<\/ul>/.test(sanitized), false);
   assert.equal(sanitized.includes('\r'), false);
   assert.equal(sanitized.includes('\u00a0'), false);
+});
+
+test('optimisations ISR & squelettes de chargement sur le portail public /emploi', async () => {
+  const [emploiPage, salairesPage] = await Promise.all([
+    readFile(path.join(ROOT, 'apps/web/src/app/emploi/page.tsx'), 'utf8'),
+    readFile(path.join(ROOT, 'apps/web/src/app/emploi/salaires/page.tsx'), 'utf8'),
+  ]);
+  assert.doesNotMatch(emploiPage, /force-dynamic/);
+  assert.match(emploiPage, /export const revalidate = 60/);
+  assert.doesNotMatch(salairesPage, /force-dynamic/);
+  assert.match(salairesPage, /export const revalidate = 300/);
+
+  assert.ok(existsSync(path.join(ROOT, 'apps/web/src/app/emploi/loading.tsx')));
+  assert.ok(existsSync(path.join(ROOT, 'apps/web/src/app/emploi/[slug]/loading.tsx')));
 });

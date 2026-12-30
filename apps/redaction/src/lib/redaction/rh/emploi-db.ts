@@ -42,6 +42,55 @@ const defaultRunner: QueryRunner = {
   query: (text, params) => db().query(text, params),
 };
 
+const PUBLIC_CACHE_TTL_MS = 60_000;
+const PUBLIC_CACHE_MAX_ENTRIES = 200;
+const MEDIA_CACHE_TTL_MS = 600_000;
+const MEDIA_CACHE_MAX_ENTRIES = 100;
+const MEDIA_CACHE_MAX_BYTES = 650_000;
+
+interface CacheEntry<T> {
+  value: T;
+  expiresAt: number;
+}
+
+const emploiPublicCache = new Map<string, CacheEntry<unknown>>();
+const emploiMediaCache = new Map<
+  string,
+  CacheEntry<{
+    id: string;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+    bytes: Buffer;
+  }>
+>();
+
+function getCachedPublic<T>(key: string): T | undefined {
+  const entry = emploiPublicCache.get(key);
+  if (!entry) return undefined;
+  if (entry.expiresAt <= Date.now()) {
+    emploiPublicCache.delete(key);
+    return undefined;
+  }
+  emploiPublicCache.delete(key);
+  emploiPublicCache.set(key, entry);
+  return entry.value as T;
+}
+
+function setCachedPublic<T>(key: string, value: T, ttlMs = PUBLIC_CACHE_TTL_MS): void {
+  if (emploiPublicCache.has(key)) {
+    emploiPublicCache.delete(key);
+  } else if (emploiPublicCache.size >= PUBLIC_CACHE_MAX_ENTRIES) {
+    const oldest = emploiPublicCache.keys().next().value;
+    if (oldest !== undefined) emploiPublicCache.delete(oldest);
+  }
+  emploiPublicCache.set(key, { value, expiresAt: Date.now() + ttlMs });
+}
+
+export function invalidateEmploiPublicCache(): void {
+  emploiPublicCache.clear();
+}
+
 let schemaReadyPromise: Promise<void> | null = null;
 
 async function runSchemaMigrations(runner: QueryRunner): Promise<void> {
@@ -378,6 +427,46 @@ function rowToAdminJob(row: Record<string, unknown>): EmploiAdminJobRow {
   };
 }
 
+const JOB_CARD_COLUMNS = `
+  j.id,
+  j.slug,
+  j.title,
+  j.summary,
+  j.status,
+  j.contract_type,
+  j.work_mode,
+  j.seniority,
+  j.city,
+  j.district,
+  j.country,
+  j.country_code,
+  j.salary_min,
+  j.salary_max,
+  j.salary_currency,
+  j.salary_period,
+  j.salary_disclosed,
+  j.salary_negotiable,
+  j.is_remote,
+  j.is_promoted,
+  j.published_at,
+  j.expires_at,
+  j.applies,
+  j.views,
+  j.skills,
+  c.slug AS cat_slug,
+  c.name AS cat_name,
+  e.id AS emp_id,
+  e.slug AS emp_slug,
+  e.name AS emp_name,
+  e.logo AS emp_logo,
+  e.is_verified AS emp_is_verified,
+  e.city AS emp_city,
+  e.country AS emp_country,
+  e.industry AS emp_industry,
+  e.size_range AS emp_size_range,
+  e.website AS emp_website
+`;
+
 const JOB_SELECT_COLUMNS = `
   j.*,
   c.slug AS cat_slug,
@@ -433,6 +522,13 @@ export async function searchPublicJobs(
   filters: SearchJobsParams = {},
   runner: QueryRunner = defaultRunner,
 ): Promise<{ items: EmploiJobPublicCard[]; nextCursor: string | null; fullText: boolean }> {
+  const useCache = runner === defaultRunner;
+  const cacheKey = useCache ? `search:${JSON.stringify(filters)}` : '';
+  if (useCache) {
+    const cached = getCachedPublic<{ items: EmploiJobPublicCard[]; nextCursor: string | null; fullText: boolean }>(cacheKey);
+    if (cached) return cached;
+  }
+
   await ensureEmploiSchema(runner);
 
   const conditions: string[] = [
@@ -499,7 +595,7 @@ export async function searchPublicJobs(
   const offsetParam = `$${params.length}`;
 
   const result = await runner.query(
-    `SELECT ${JOB_SELECT_COLUMNS}
+    `SELECT ${JOB_CARD_COLUMNS}
      FROM redaction_rh.emploi_jobs j
      LEFT JOIN redaction_rh.emploi_categories c ON c.slug = j.category_slug
      LEFT JOIN redaction_rh.emploi_employers e ON e.id = j.employer_id
@@ -511,17 +607,25 @@ export async function searchPublicJobs(
 
   const hasMore = result.rows.length > limit;
   const items = result.rows.slice(0, limit).map(rowToJobCard);
-
-  return {
+  const payload = {
     items,
     nextCursor: hasMore ? encodeCursor(offset + limit) : null,
     fullText: true,
   };
+  if (useCache) setCachedPublic(cacheKey, payload);
+  return payload;
 }
 
 export async function listPublicCategories(
   runner: QueryRunner = defaultRunner,
 ): Promise<EmploiCategory[]> {
+  const useCache = runner === defaultRunner;
+  const cacheKey = 'categories';
+  if (useCache) {
+    const cached = getCachedPublic<EmploiCategory[]>(cacheKey);
+    if (cached) return cached;
+  }
+
   await ensureEmploiSchema(runner);
   const result = await runner.query(
     `SELECT c.slug, c.name, c.icon, COUNT(j.id)::int AS jobs_count
@@ -533,18 +637,27 @@ export async function listPublicCategories(
      GROUP BY c.slug, c.name, c.icon, c.sort_order
      ORDER BY c.sort_order ASC, c.name ASC`,
   );
-  return result.rows.map((row) => ({
+  const categories = result.rows.map((row) => ({
     slug: String(row.slug),
     name: String(row.name),
     icon: row.icon ? String(row.icon) : null,
     jobsCount: Number(row.jobs_count ?? 0),
   }));
+  if (useCache) setCachedPublic(cacheKey, categories, 120_000);
+  return categories;
 }
 
 export async function getPublicJobBySlug(
   slug: string,
   runner: QueryRunner = defaultRunner,
 ): Promise<EmploiJobPublicDetail | null> {
+  const useCache = runner === defaultRunner;
+  const cacheKey = `job:${slug}`;
+  if (useCache) {
+    const cached = getCachedPublic<EmploiJobPublicDetail | null>(cacheKey);
+    if (cached !== undefined) return cached;
+  }
+
   await ensureEmploiSchema(runner);
   const result = await runner.query(
     `SELECT ${JOB_SELECT_COLUMNS}
@@ -569,6 +682,7 @@ export async function getPublicJobBySlug(
     detail.attributionText = null;
     detail.attributionUrl = null;
   }
+  if (useCache) setCachedPublic(cacheKey, detail);
   return detail;
 }
 
@@ -576,6 +690,13 @@ export async function getSimilarPublicJobs(
   slug: string,
   runner: QueryRunner = defaultRunner,
 ): Promise<EmploiJobPublicCard[]> {
+  const useCache = runner === defaultRunner;
+  const cacheKey = `similar:${slug}`;
+  if (useCache) {
+    const cached = getCachedPublic<EmploiJobPublicCard[]>(cacheKey);
+    if (cached) return cached;
+  }
+
   await ensureEmploiSchema(runner);
   const current = await runner.query(
     `SELECT id, category_slug, city FROM redaction_rh.emploi_jobs WHERE slug = $1 LIMIT 1`,
@@ -585,7 +706,7 @@ export async function getSimilarPublicJobs(
   if (!row) return [];
 
   const result = await runner.query(
-    `SELECT ${JOB_SELECT_COLUMNS}
+    `SELECT ${JOB_CARD_COLUMNS}
      FROM redaction_rh.emploi_jobs j
      LEFT JOIN redaction_rh.emploi_categories c ON c.slug = j.category_slug
      LEFT JOIN redaction_rh.emploi_employers e ON e.id = j.employer_id
@@ -600,7 +721,9 @@ export async function getSimilarPublicJobs(
      LIMIT 4`,
     [row.id, row.category_slug ?? null, row.city ?? null],
   );
-  return result.rows.map(rowToJobCard);
+  const items = result.rows.map(rowToJobCard);
+  if (useCache) setCachedPublic(cacheKey, items);
+  return items;
 }
 
 export async function recordPublicJobView(
@@ -1028,6 +1151,13 @@ export async function getObservedSalaryIndex(
   params: { countryCode?: string; category?: string } = {},
   runner: QueryRunner = defaultRunner,
 ) {
+  const useCache = runner === defaultRunner;
+  const cacheKey = useCache ? `salary:${JSON.stringify(params)}` : '';
+  if (useCache) {
+    const cached = getCachedPublic<Record<string, unknown>>(cacheKey);
+    if (cached) return cached;
+  }
+
   await ensureEmploiSchema(runner);
   const conditions = [
     `j.status = 'APPROVED'`,
@@ -1112,11 +1242,13 @@ export async function getObservedSalaryIndex(
       };
     });
 
-  return {
+  const payload = {
     computedAt: new Date().toISOString(),
     postingsAnalyzed: res.rows.length,
     buckets,
   };
+  if (useCache) setCachedPublic(cacheKey, payload, 120_000);
+  return payload;
 }
 
 export async function estimatePublicSalary(
@@ -1205,6 +1337,13 @@ export async function getPublicJobAvailability(
   slug: string,
   runner: QueryRunner = defaultRunner,
 ) {
+  const useCache = runner === defaultRunner;
+  const cacheKey = `avail:${slug}`;
+  if (useCache) {
+    const cached = getCachedPublic<Record<string, unknown>>(cacheKey);
+    if (cached) return cached;
+  }
+
   await ensureEmploiSchema(runner);
   const res = await runner.query(
     `SELECT id, slug, status, city, category_slug, expires_at
@@ -1218,10 +1357,14 @@ export async function getPublicJobAvailability(
   const expiresAt = row.expires_at ? new Date(String(row.expires_at)) : null;
   const expired = Boolean(expiresAt && expiresAt.getTime() <= Date.now());
   if (row.status === 'APPROVED' && !expired) {
-    return { state: 'live' as const, reason: null, slug };
+    const out = { state: 'live' as const, reason: null, slug };
+    if (useCache) setCachedPublic(cacheKey, out);
+    return out;
   }
   if (row.status === 'DRAFT' || row.status === 'PENDING') {
-    return { state: 'pending' as const, reason: null, slug };
+    const out = { state: 'pending' as const, reason: null, slug };
+    if (useCache) setCachedPublic(cacheKey, out);
+    return out;
   }
 
   const similarRes = await runner.query(
@@ -1234,7 +1377,7 @@ export async function getPublicJobAvailability(
      LIMIT 4`,
     [row.id],
   );
-  return {
+  const out = {
     state: 'gone' as const,
     reason: expired ? 'expired' : String(row.status).toLowerCase(),
     slug,
@@ -1245,6 +1388,8 @@ export async function getPublicJobAvailability(
       employer: item.emp_name ? { name: String(item.emp_name) } : null,
     })),
   };
+  if (useCache) setCachedPublic(cacheKey, out);
+  return out;
 }
 
 export async function getPublicCompanyPage(
@@ -1798,6 +1943,7 @@ export async function createAdminJob(
     ],
   );
 
+  if (runner === defaultRunner) invalidateEmploiPublicCache();
   const created = await getAdminJobById(id, runner);
   if (!created) throw new Error('Création de l’offre échouée.');
   return created;
@@ -1953,6 +2099,7 @@ export async function updateAdminJob(
     ],
   );
 
+  if (runner === defaultRunner) invalidateEmploiPublicCache();
   return getAdminJobById(id, runner);
 }
 
@@ -1965,6 +2112,7 @@ export async function deleteAdminJob(
     `DELETE FROM redaction_rh.emploi_jobs WHERE id = $1 RETURNING id`,
     [id],
   );
+  if (runner === defaultRunner) invalidateEmploiPublicCache();
   return (res.rowCount ?? res.rows.length) > 0;
 }
 
@@ -2043,6 +2191,7 @@ export async function createAdminEmployer(
       Boolean(input.isVerified),
     ],
   );
+  if (runner === defaultRunner) invalidateEmploiPublicCache();
   return rowToEmployer(res.rows[0]);
 }
 
@@ -2084,6 +2233,7 @@ export async function updateAdminEmployer(
       id,
     ],
   );
+  if (runner === defaultRunner) invalidateEmploiPublicCache();
   return rowToEmployer(res.rows[0]);
 }
 
@@ -2096,6 +2246,7 @@ export async function deleteAdminEmployer(
     `DELETE FROM redaction_rh.emploi_employers WHERE id = $1 RETURNING id`,
     [id],
   );
+  if (runner === defaultRunner) invalidateEmploiPublicCache();
   return (res.rowCount ?? res.rows.length) > 0;
 }
 
@@ -2383,6 +2534,17 @@ export async function getEmploiMediaById(
   bytes: Buffer;
 } | null> {
   if (!UUID_RX.test(id)) return null;
+  const useCache = runner === defaultRunner;
+  if (useCache) {
+    const cached = emploiMediaCache.get(id);
+    if (cached && cached.expiresAt > Date.now()) {
+      emploiMediaCache.delete(id);
+      emploiMediaCache.set(id, cached);
+      return cached.value;
+    }
+    if (cached) emploiMediaCache.delete(id);
+  }
+
   await ensureEmploiSchema(runner);
   const res = await runner.query(
     `SELECT id, file_name, mime_type, size_bytes, bytes
@@ -2393,13 +2555,21 @@ export async function getEmploiMediaById(
   if (!row || !row.bytes) return null;
   const raw = row.bytes;
   const bytes = Buffer.isBuffer(raw) ? raw : Buffer.from(raw as Uint8Array);
-  return {
+  const item = {
     id: String(row.id),
     fileName: String(row.file_name || 'fichier'),
     mimeType: String(row.mime_type || 'application/octet-stream'),
     sizeBytes: Number(row.size_bytes ?? bytes.byteLength),
     bytes,
   };
+  if (useCache && item.sizeBytes <= MEDIA_CACHE_MAX_BYTES) {
+    if (emploiMediaCache.size >= MEDIA_CACHE_MAX_ENTRIES) {
+      const oldest = emploiMediaCache.keys().next().value;
+      if (oldest !== undefined) emploiMediaCache.delete(oldest);
+    }
+    emploiMediaCache.set(id, { value: item, expiresAt: Date.now() + MEDIA_CACHE_TTL_MS });
+  }
+  return item;
 }
 
 export async function setEmployerLogoIfEmpty(
@@ -2415,4 +2585,5 @@ export async function setEmployerLogoIfEmpty(
      WHERE id = $2 AND (logo IS NULL OR logo = '')`,
     [logoUrl.trim(), employerId],
   );
+  if (runner === defaultRunner) invalidateEmploiPublicCache();
 }

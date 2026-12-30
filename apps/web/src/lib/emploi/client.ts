@@ -37,6 +37,11 @@ export function extractErrorMessage(payload: unknown, fallback: string): string 
   return fallback;
 }
 
+const CLIENT_CACHE_TTL_MS = 60_000;
+const CLIENT_CACHE_MAX_ENTRIES = 80;
+const clientGetCache = new Map<string, { value: unknown; expiresAt: number }>();
+const clientInFlight = new Map<string, Promise<unknown>>();
+
 async function requestJson<T>(
   path: string,
   init: RequestInit = {},
@@ -72,6 +77,38 @@ async function requestJson<T>(
   return data as T;
 }
 
+function cachedGetJson<T>(
+  path: string,
+  fallbackError: string,
+  ttlMs = CLIENT_CACHE_TTL_MS
+): Promise<T> {
+  const now = Date.now();
+  const cached = clientGetCache.get(path);
+  if (cached && cached.expiresAt > now) {
+    return Promise.resolve(cached.value as T);
+  }
+  if (cached) clientGetCache.delete(path);
+
+  const pending = clientInFlight.get(path);
+  if (pending) return pending as Promise<T>;
+
+  const req = requestJson<T>(path, { method: 'GET' }, fallbackError)
+    .then((data) => {
+      if (clientGetCache.size >= CLIENT_CACHE_MAX_ENTRIES) {
+        const oldest = clientGetCache.keys().next().value;
+        if (oldest !== undefined) clientGetCache.delete(oldest);
+      }
+      clientGetCache.set(path, { value: data, expiresAt: Date.now() + ttlMs });
+      return data;
+    })
+    .finally(() => {
+      clientInFlight.delete(path);
+    });
+
+  clientInFlight.set(path, req);
+  return req;
+}
+
 export function buildSearchQueryString(filters: JobSearchFilters = {}): string {
   const params = new URLSearchParams();
   for (const [key, raw] of Object.entries(filters)) {
@@ -88,42 +125,39 @@ export function buildSearchQueryString(filters: JobSearchFilters = {}): string {
 
 export const emploiClient = {
   searchJobs(filters: JobSearchFilters = {}): Promise<JobSearchResult> {
-    return requestJson<JobSearchResult>(
+    return cachedGetJson<JobSearchResult>(
       `/jobs${buildSearchQueryString(filters)}`,
-      { method: 'GET' },
       'Impossible de charger les offres.'
     );
   },
 
   getJobCategories(): Promise<JobCategoryInfo[]> {
-    return requestJson<JobCategoryInfo[]>(
+    return cachedGetJson<JobCategoryInfo[]>(
       '/jobs/categories',
-      { method: 'GET' },
-      'Impossible de charger les catégories.'
+      'Impossible de charger les catégories.',
+      300_000
     );
   },
 
   getSalaryIndex(params: { countryCode?: string; category?: string } = {}): Promise<ObservedSalaryIndex> {
     const qs = buildSearchQueryString(params as JobSearchFilters);
-    return requestJson<ObservedSalaryIndex>(
+    return cachedGetJson<ObservedSalaryIndex>(
       `/jobs/salary-index${qs}`,
-      { method: 'GET' },
-      "Impossible de charger l'indice des salaires."
+      "Impossible de charger l'indice des salaires.",
+      180_000
     );
   },
 
   getJob(slug: string): Promise<JobDetailPayload> {
-    return requestJson<JobDetailPayload>(
+    return cachedGetJson<JobDetailPayload>(
       `/jobs/${encodeURIComponent(slug)}`,
-      { method: 'GET' },
       "Impossible de charger l'offre."
     );
   },
 
   getSimilarJobs(slug: string): Promise<JobCard[]> {
-    return requestJson<JobCard[]>(
+    return cachedGetJson<JobCard[]>(
       `/jobs/${encodeURIComponent(slug)}/similar`,
-      { method: 'GET' },
       'Impossible de charger les offres similaires.'
     );
   },

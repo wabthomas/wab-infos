@@ -293,6 +293,7 @@ export function JobDetailView({
                       alt={`${detail.title} — page ${idx + 1}`}
                       className="max-h-96 w-full object-contain bg-white"
                       loading="lazy"
+                      decoding="async"
                     />
                     <span className="block border-t border-border/60 bg-muted/40 px-3 py-1.5 text-[11px] font-medium text-muted-foreground group-hover:text-primary">
                       Page {idx + 1} · Cliquer pour agrandir

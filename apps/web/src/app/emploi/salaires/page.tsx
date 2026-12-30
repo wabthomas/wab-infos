@@ -5,7 +5,7 @@ import { siteConfig } from '@/config/site';
 import { fetchEmploiServer } from '@/lib/emploi/seo';
 import type { JobCategoryInfo, ObservedSalaryIndex } from '@/lib/emploi/types';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: 'Salaires par métier en RDC',
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 
 export default async function EmploiSalairesPage() {
   const [observed, categories] = await Promise.all([
-    fetchEmploiServer<ObservedSalaryIndex>('/jobs/salary-index', 0),
+    fetchEmploiServer<ObservedSalaryIndex>('/jobs/salary-index', 300),
     fetchEmploiServer<JobCategoryInfo[]>('/jobs/categories', 600),
   ]);
 

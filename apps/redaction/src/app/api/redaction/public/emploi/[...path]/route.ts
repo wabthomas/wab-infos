@@ -31,6 +31,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
+const PUBLIC_CACHE = { 'Cache-Control': 'public, max-age=30, s-maxage=60, stale-while-revalidate=300' };
+const LONG_CACHE = { 'Cache-Control': 'public, max-age=120, s-maxage=300, stale-while-revalidate=900' };
 
 function jsonResponse(data: unknown, status = 200, extraHeaders?: Record<string, string>) {
   return NextResponse.json(data, { status, headers: { ...NO_STORE, ...(extraHeaders ?? {}) } });
@@ -63,11 +65,11 @@ export async function GET(
         cursor: sp.get('cursor') || undefined,
         limit: sp.get('limit') ? Number(sp.get('limit')) : undefined,
       });
-      return jsonResponse(result);
+      return jsonResponse(result, 200, PUBLIC_CACHE);
     }
 
     if (segments.length === 2 && segments[0] === 'jobs' && segments[1] === 'categories') {
-      return jsonResponse(await listPublicCategories());
+      return jsonResponse(await listPublicCategories(), 200, LONG_CACHE);
     }
 
     if (segments.length === 2 && segments[0] === 'jobs' && segments[1] === 'salary-index') {
@@ -76,6 +78,8 @@ export async function GET(
           countryCode: sp.get('countryCode') || undefined,
           category: sp.get('category') || undefined,
         }),
+        200,
+        LONG_CACHE,
       );
     }
 
@@ -90,7 +94,7 @@ export async function GET(
           'Content-Type': media.mimeType,
           'Content-Length': String(media.bytes.byteLength),
           'Content-Disposition': `${forceDownload ? 'attachment' : 'inline'}; filename="${safeName}"`,
-          'Cache-Control': 'public, max-age=86400, immutable',
+          'Cache-Control': 'public, max-age=604800, immutable',
           'X-Content-Type-Options': 'nosniff',
         },
       });
@@ -111,11 +115,11 @@ export async function GET(
     if (segments.length === 2 && segments[0] === 'jobs') {
       const job = await getPublicJobBySlug(decodeURIComponent(segments[1]));
       if (!job) return jsonResponse({ message: 'Offre introuvable.' }, 404);
-      return jsonResponse(job);
+      return jsonResponse(job, 200, PUBLIC_CACHE);
     }
 
     if (segments.length === 3 && segments[0] === 'jobs' && segments[2] === 'similar') {
-      return jsonResponse(await getSimilarPublicJobs(decodeURIComponent(segments[1])));
+      return jsonResponse(await getSimilarPublicJobs(decodeURIComponent(segments[1])), 200, PUBLIC_CACHE);
     }
 
     if (
@@ -137,7 +141,7 @@ export async function GET(
     }
 
     if (segments.length === 2 && segments[0] === 'jobs-seo' && segments[1] === 'sitemap') {
-      return jsonResponse(await getPublicSitemapIndex());
+      return jsonResponse(await getPublicSitemapIndex(), 200, LONG_CACHE);
     }
 
     if (
@@ -146,7 +150,7 @@ export async function GET(
       segments[1] === 'sitemap'
     ) {
       const page = Number.parseInt(segments[3], 10) || 1;
-      return jsonResponse(await getPublicSitemapSection(segments[2], page));
+      return jsonResponse(await getPublicSitemapSection(segments[2], page), 200, LONG_CACHE);
     }
 
     if (
@@ -154,7 +158,7 @@ export async function GET(
       segments[0] === 'jobs-seo' &&
       segments[1] === 'availability'
     ) {
-      return jsonResponse(await getPublicJobAvailability(decodeURIComponent(segments[2])));
+      return jsonResponse(await getPublicJobAvailability(decodeURIComponent(segments[2])), 200, PUBLIC_CACHE);
     }
 
     if (
@@ -164,7 +168,7 @@ export async function GET(
     ) {
       const company = await getPublicCompanyPage(decodeURIComponent(segments[2]));
       if (!company) return jsonResponse({ message: 'Entreprise introuvable.' }, 404);
-      return jsonResponse(company);
+      return jsonResponse(company, 200, PUBLIC_CACHE);
     }
 
     if (
@@ -177,7 +181,7 @@ export async function GET(
         decodeURIComponent(segments[3]),
       );
       if (!place) return jsonResponse({ message: 'Catégorie introuvable.' }, 404);
-      return jsonResponse(place);
+      return jsonResponse(place, 200, PUBLIC_CACHE);
     }
 
     return jsonResponse({ message: 'Endpoint emploi introuvable.' }, 404);
