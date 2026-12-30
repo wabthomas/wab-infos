@@ -37,6 +37,13 @@ export async function generateMetadata({
       title: `${company.name} recrute`,
       description: `${company.openJobs} offre(s) d'emploi ouverte(s) sur ${siteConfig.name} Emploi.`,
       url: `${siteUrl}/emploi/entreprises/${company.slug}`,
+      images: [{ url: `${siteUrl}/og/emploi`, width: 1200, height: 630 }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: `${company.name} recrute`,
+      description: `${company.openJobs} offre(s) d'emploi ouverte(s) sur ${siteConfig.name} Emploi.`,
+      images: [`${siteUrl}/og/emploi`],
     },
   };
 }

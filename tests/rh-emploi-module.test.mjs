@@ -55,18 +55,24 @@ import { buildAdminRhNavStructure } from '../apps/redaction/src/lib/redaction/rh
 import { buildAdminAccountGroups } from '../apps/redaction/src/lib/redaction/rh/account-menu';
 import { rhScreenInfo } from '../apps/redaction/src/lib/redaction/rh/rh-screens';
 import {
+  isAfricaFriendlyRemoteLocation,
   isSafePublicImportUrl,
   OFFICIAL_EMPLOI_SOURCES,
   parseFlexibleDate,
+  parseHimalayasJobsJson,
+  parseJobicyJson,
   parseMediaCongoDetail,
   parseMediaCongoDetailHtml,
   parseMediaCongoListingHtml,
   parseOnemDetailHtml,
   parseOnemListingHtml,
+  parseRemoteOkJson,
+  parseRemotiveJson,
   parseRssFeedXml,
   parseSuccessFactorsDetail,
   parseSuccessFactorsDetailHtml,
   parseSuccessFactorsListingHtml,
+  parseWeWorkRemotelyRss,
 } from '../apps/redaction/src/lib/redaction/rh/emploi-ingest';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -392,7 +398,17 @@ test('navigation RH, écrans et pages App Router Emploi sont en place dans apps/
 test('parseurs sources officielles RDC (ONEM, Enabel/CICR, MediaCongo, RSS) & anti-SSRF', () => {
   assert.deepEqual(
     OFFICIAL_EMPLOI_SOURCES.map((s) => s.id),
-    ['onem', 'enabel', 'icrc', 'mediacongo'],
+    [
+      'onem',
+      'enabel',
+      'icrc',
+      'mediacongo',
+      'himalayas',
+      'weworkremotely',
+      'remoteok',
+      'remotive',
+      'jobicy',
+    ],
   );
 
   // 1. ONEM listing + detail
@@ -595,15 +611,128 @@ test('nettoyage anomalies description, détection texte factice et recollement d
 });
 
 test('optimisations ISR & squelettes de chargement sur le portail public /emploi', async () => {
-  const [emploiPage, salairesPage] = await Promise.all([
+  const [emploiPage, salairesPage, emploiLayout] = await Promise.all([
     readFile(path.join(ROOT, 'apps/web/src/app/emploi/page.tsx'), 'utf8'),
     readFile(path.join(ROOT, 'apps/web/src/app/emploi/salaires/page.tsx'), 'utf8'),
+    readFile(path.join(ROOT, 'apps/web/src/app/emploi/layout.tsx'), 'utf8'),
   ]);
   assert.doesNotMatch(emploiPage, /force-dynamic/);
   assert.match(emploiPage, /export const revalidate = 60/);
   assert.doesNotMatch(salairesPage, /force-dynamic/);
   assert.match(salairesPage, /export const revalidate = 300/);
+  assert.match(emploiLayout, /\/og\/emploi/);
 
+  assert.ok(existsSync(path.join(ROOT, 'apps/web/src/app/og/emploi/route.tsx')));
   assert.ok(existsSync(path.join(ROOT, 'apps/web/src/app/emploi/loading.tsx')));
   assert.ok(existsSync(path.join(ROOT, 'apps/web/src/app/emploi/[slug]/loading.tsx')));
+});
+
+test('parseurs offres Remote Afrique (Himalayas, WeWorkRemotely, RemoteOK, Remotive, Jobicy)', () => {
+  assert.equal(isAfricaFriendlyRemoteLocation(['Poland'], [1]), false);
+  assert.equal(isAfricaFriendlyRemoteLocation('US Only'), false);
+  assert.equal(isAfricaFriendlyRemoteLocation('Worldwide'), true);
+  assert.equal(isAfricaFriendlyRemoteLocation(['South Africa', 'Kenya']), true);
+  assert.equal(isAfricaFriendlyRemoteLocation([], [1, 2]), true);
+  assert.equal(isAfricaFriendlyRemoteLocation([], [-8, -7]), false);
+
+  const him = parseHimalayasJobsJson({
+    jobs: [
+      {
+        title: 'Ignored Poland Role',
+        companyName: 'Acme PL',
+        locationRestrictions: ['Poland'],
+        timezoneRestrictions: [1],
+        guid: 'https://himalayas.app/companies/acme/jobs/pl?utm_source=api',
+        description: '<p>Restricted to Poland.</p>',
+      },
+      {
+        title: 'Senior Fullstack Engineer',
+        companyName: 'AfricaTech',
+        companyLogo: 'https://cdn.example.com/logo.png',
+        locationRestrictions: ['Africa', 'Nigeria'],
+        timezoneRestrictions: [1],
+        guid: 'https://himalayas.app/companies/africatech/jobs/fs?utm_source=api',
+        applicationLink: 'https://himalayas.app/companies/africatech/jobs/fs?utm_source=api',
+        description: '<p>Build distributed platforms across Africa.</p>',
+      },
+    ],
+  });
+  assert.equal(him.length, 1);
+  assert.equal(him[0].workMode, 'REMOTE');
+  assert.equal(him[0].city, 'Télétravail (Afrique)');
+  assert.equal(him[0].sourceUrl, 'https://himalayas.app/companies/africatech/jobs/fs');
+
+  const wwr = parseWeWorkRemotelyRss(`
+    <rss><channel>
+      <item>
+        <title>USCo: US Sales</title>
+        <region>USA Only</region>
+        <link>https://weworkremotely.com/remote-jobs/us-sales</link>
+        <guid>https://weworkremotely.com/remote-jobs/us-sales</guid>
+      </item>
+      <item>
+        <media:content url="https://wwr.example.com/logo.png" type="image/png" />
+        <title>CloudCo: Support Engineer</title>
+        <region>Anywhere in the World</region>
+        <type>Full-Time</type>
+        <skills>Linux, APIs</skills>
+        <description>&lt;p&gt;Help customers globally.&lt;/p&gt;</description>
+        <link>https://weworkremotely.com/remote-jobs/support?utm_source=rss</link>
+        <guid>https://weworkremotely.com/remote-jobs/support</guid>
+      </item>
+    </channel></rss>
+  `);
+  assert.equal(wwr.length, 1);
+  assert.equal(wwr[0].employerName, 'CloudCo');
+  assert.equal(wwr[0].title, 'Support Engineer');
+  assert.equal(wwr[0].employerLogoUrl, 'https://wwr.example.com/logo.png');
+
+  const rok = parseRemoteOkJson([
+    { last_updated: 123 },
+    { position: 'US Eng', company: 'US', location: 'US Only', url: 'https://remoteok.com/1' },
+    {
+      position: 'Backend Engineer',
+      company: 'GlobalOps',
+      location: 'Worldwide',
+      url: 'https://remoteok.com/2',
+      description: '<p>Scale APIs worldwide.</p>',
+    },
+  ]);
+  assert.equal(rok.length, 1);
+  assert.equal(rok[0].sourceKind, 'REMOTEOK');
+
+  const rem = parseRemotiveJson({
+    jobs: [
+      {
+        title: 'EU Designer',
+        company_name: 'EUX',
+        candidate_required_location: 'Europe Only',
+        url: 'https://remotive.com/1',
+      },
+      {
+        title: 'Product Manager',
+        company_name: 'WorldCo',
+        candidate_required_location: 'Worldwide',
+        url: 'https://remotive.com/2',
+        description: '<p>Lead product roadmap.</p>',
+      },
+    ],
+  });
+  assert.equal(rem.length, 1);
+  assert.equal(rem[0].sourceKind, 'REMOTIVE');
+
+  const jobicy = parseJobicyJson({
+    jobs: [
+      { jobTitle: 'UK Lead', companyName: 'UKCo', jobGeo: 'UK', url: 'https://jobicy.com/1' },
+      {
+        jobTitle: 'Data Analyst',
+        companyName: 'EmeaCo',
+        jobGeo: 'EMEA',
+        url: 'https://jobicy.com/2',
+        jobDescription: '<p>Analyze metrics across EMEA.</p>',
+      },
+    ],
+  });
+  assert.equal(jobicy.length, 1);
+  assert.equal(jobicy[0].sourceKind, 'JOBICY');
 });

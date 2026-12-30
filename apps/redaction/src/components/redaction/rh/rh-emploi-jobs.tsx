@@ -125,7 +125,14 @@ export function RhEmploiJobs({ canManage = true }: { canManage?: boolean }) {
   const [importing, setImporting] = useState(false);
   const [sourcesModalOpen, setSourcesModalOpen] = useState(false);
   const [officialSources, setOfficialSources] = useState<
-    Array<{ id: string; name: string; badge: string; url: string; description: string }>
+    Array<{
+      id: string;
+      name: string;
+      badge: string;
+      group?: 'rdc' | 'remote';
+      url: string;
+      description: string;
+    }>
   >([]);
   const [importingSourceId, setImportingSourceId] = useState<string | null>(null);
   const [importReport, setImportReport] = useState<Array<{
@@ -1031,10 +1038,10 @@ export function RhEmploiJobs({ canManage = true }: { canManage?: boolean }) {
             <div>
               <h3 className="font-display flex items-center gap-2 text-base font-bold">
                 <Globe className="h-4 w-4 text-primary" />
-                Sources officielles d&apos;offres d&apos;emploi RDC
+                Sources officielles RDC &amp; Remote Afrique
               </h3>
               <p className="text-xs text-muted-foreground">
-                Les offres importées sont dédupliquées automatiquement et renvoient vers la source officielle pour postuler.
+                Les offres importées sont dédupliquées automatiquement et renvoient vers l&apos;annonce officielle pour postuler.
               </p>
             </div>
             <button
@@ -1050,24 +1057,39 @@ export function RhEmploiJobs({ canManage = true }: { canManage?: boolean }) {
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 p-3.5">
               <div>
-                <p className="text-sm font-bold text-foreground">Synchronisation complète RDC</p>
+                <p className="text-sm font-bold text-foreground">Synchronisation complète (RDC + Remote)</p>
                 <p className="text-xs text-muted-foreground">
-                  Importe en une fois depuis ONEM RDC, Enabel RDC, CICR RDC et organismes partenaires.
+                  Importe depuis ONEM, Enabel, CICR, ONG RDC ainsi que Himalayas, We Work Remotely, Remote OK, Remotive &amp; Jobicy (ouverts Afrique).
                 </p>
               </div>
-              <button
-                type="button"
-                disabled={importing}
-                onClick={() => void runOfficialImport('all')}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-60"
-              >
-                {importing && importingSourceId === 'all' ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <DownloadCloud className="h-3.5 w-3.5" />
-                )}
-                Tout importer
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={importing}
+                  onClick={() => void runOfficialImport('remote')}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-primary/40 bg-background px-3.5 text-xs font-semibold text-primary shadow-sm hover:bg-primary/10 disabled:opacity-60"
+                >
+                  {importing && importingSourceId === 'remote' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Globe className="h-3.5 w-3.5" />
+                  )}
+                  Remote Afrique
+                </button>
+                <button
+                  type="button"
+                  disabled={importing}
+                  onClick={() => void runOfficialImport('all')}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-60"
+                >
+                  {importing && importingSourceId === 'all' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <DownloadCloud className="h-3.5 w-3.5" />
+                  )}
+                  Tout importer
+                </button>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5">

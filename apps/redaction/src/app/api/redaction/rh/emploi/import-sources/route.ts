@@ -8,7 +8,20 @@ import {
   type OfficialEmploiSourceId,
 } from '@/lib/redaction/rh/emploi-ingest';
 
-const VALID_SOURCES = new Set<string>(['all', 'onem', 'enabel', 'icrc', 'mediacongo', 'rss']);
+const VALID_SOURCES = new Set<string>([
+  'all',
+  'remote',
+  'onem',
+  'enabel',
+  'icrc',
+  'mediacongo',
+  'himalayas',
+  'weworkremotely',
+  'remoteok',
+  'remotive',
+  'jobicy',
+  'rss',
+]);
 
 function authorizedByInternalSecret(request: Request): boolean {
   const secret = request.headers.get('x-revalidation-secret')?.trim();
@@ -79,7 +92,7 @@ export async function POST(request: Request) {
     }
 
     const summary = await importFromOfficialSource(
-      source as OfficialEmploiSourceId | 'all',
+      source as OfficialEmploiSourceId | 'all' | 'remote',
       actorEmail,
       { limit: body.limit ?? 10 },
     );

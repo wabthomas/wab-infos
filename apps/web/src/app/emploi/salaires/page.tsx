@@ -7,11 +7,29 @@ import type { JobCategoryInfo, ObservedSalaryIndex } from '@/lib/emploi/types';
 
 export const revalidate = 300;
 
+const siteUrl = siteConfig.url.replace(/\/+$/, '');
+const salairesOgImage = `${siteUrl}/og/emploi?variant=salaires`;
+
 export const metadata: Metadata = {
   title: 'Salaires par métier en RDC',
   description:
     'Fourchettes de salaires réellement observées sur les offres publiées : médianes, percentiles et estimation par métier et ville.',
-  alternates: { canonical: `${siteConfig.url}/emploi/salaires` },
+  alternates: { canonical: `${siteUrl}/emploi/salaires` },
+  openGraph: {
+    type: 'website',
+    url: `${siteUrl}/emploi/salaires`,
+    title: 'Salaires par métier en RDC — Wab-infos Emploi',
+    description:
+      'Fourchettes de salaires réellement observées sur les offres publiées en RDC.',
+    images: [{ url: salairesOgImage, width: 1200, height: 630 }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Salaires par métier en RDC — Wab-infos Emploi',
+    description:
+      'Fourchettes de salaires réellement observées sur les offres publiées en RDC.',
+    images: [salairesOgImage],
+  },
 };
 
 export default async function EmploiSalairesPage() {

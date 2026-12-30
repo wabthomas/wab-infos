@@ -21,12 +21,22 @@ import {
   type EmploiWorkMode,
 } from './emploi-types';
 
-export type OfficialEmploiSourceId = 'onem' | 'enabel' | 'icrc' | 'mediacongo';
+export type OfficialEmploiSourceId =
+  | 'onem'
+  | 'enabel'
+  | 'icrc'
+  | 'mediacongo'
+  | 'himalayas'
+  | 'weworkremotely'
+  | 'remoteok'
+  | 'remotive'
+  | 'jobicy';
 
 export interface OfficialEmploiSourceMeta {
   id: OfficialEmploiSourceId;
   name: string;
   badge: string;
+  group: 'rdc' | 'remote';
   url: string;
   description: string;
 }
@@ -36,6 +46,7 @@ export const OFFICIAL_EMPLOI_SOURCES: readonly OfficialEmploiSourceMeta[] = [
     id: 'onem',
     name: 'ONEM RDC (Office National de l’Emploi)',
     badge: 'Officiel RDC',
+    group: 'rdc',
     url: 'https://www.onem.cd/demandeurs-demploi/offres-demploi',
     description:
       'Offres officielles publiées sur le portail national de l’ONEM (GIZ, Kamoa, entreprises & institutions en RDC).',
@@ -44,6 +55,7 @@ export const OFFICIAL_EMPLOI_SOURCES: readonly OfficialEmploiSourceMeta[] = [
     id: 'enabel',
     name: 'Enabel RDC (Coopération belge)',
     badge: 'Coopération',
+    group: 'rdc',
     url: 'https://jobs.enabel.be/search/?q=&locationsearch=Congo',
     description:
       'Postes et stages de l’Agence belge de développement en RD Congo (Kinshasa, Lubumbashi, Kisangani, Mbuji-Mayi…).',
@@ -52,6 +64,7 @@ export const OFFICIAL_EMPLOI_SOURCES: readonly OfficialEmploiSourceMeta[] = [
     id: 'icrc',
     name: 'CICR / ICRC RDC (Croix-Rouge)',
     badge: 'International',
+    group: 'rdc',
     url: 'https://careers.icrc.org/search/?q=&locationsearch=Congo',
     description:
       'Offres officielles du Comité International de la Croix-Rouge liées à la RD Congo.',
@@ -60,11 +73,65 @@ export const OFFICIAL_EMPLOI_SOURCES: readonly OfficialEmploiSourceMeta[] = [
     id: 'mediacongo',
     name: 'Partenaires & ONG en RDC',
     badge: 'Entreprises RDC',
+    group: 'rdc',
     url: 'https://www.mediacongo.net/emplois.html',
     description:
       'Avis de recrutement d’entreprises, ONG et programmes en RDC (avec extraction IA, images, documents et logos officiels).',
   },
+  {
+    id: 'himalayas',
+    name: 'Himalayas (Remote Afrique / Monde)',
+    badge: 'Remote Afrique',
+    group: 'remote',
+    url: 'https://himalayas.app/jobs/api',
+    description:
+      'Postes en télétravail internationaux filtrés pour l’Afrique, la RDC, les fuseaux UTC+0..+2 ou ouverts Monde entier.',
+  },
+  {
+    id: 'weworkremotely',
+    name: 'We Work Remotely (Anywhere / EMEA)',
+    badge: 'Remote Afrique',
+    group: 'remote',
+    url: 'https://weworkremotely.com/remote-jobs.rss',
+    description:
+      'Offres 100 % télétravail (Tech, Marketing, Support, Produit) ouvertes partout dans le monde ou zone EMEA/Afrique.',
+  },
+  {
+    id: 'remoteok',
+    name: 'Remote OK (Worldwide / Afrique)',
+    badge: 'Remote Afrique',
+    group: 'remote',
+    url: 'https://remoteok.com/api',
+    description:
+      'Postes internationaux ouverts sans restriction géographique (Worldwide) ou accessibles depuis l’Afrique.',
+  },
+  {
+    id: 'remotive',
+    name: 'Remotive (Remote Global / EMEA)',
+    badge: 'Remote Afrique',
+    group: 'remote',
+    url: 'https://remotive.com/api/remote-jobs',
+    description:
+      'Sélection d’offres en télétravail (Worldwide, EMEA, Afrique) traduite et structurée en français par IA.',
+  },
+  {
+    id: 'jobicy',
+    name: 'Jobicy (Télétravail Monde & EMEA)',
+    badge: 'Remote Afrique',
+    group: 'remote',
+    url: 'https://jobicy.com/api/v2/remote-jobs?count=50&geo=anywhere',
+    description:
+      'Postes à distance ouverts Anywhere / EMEA compatibles avec les fuseaux horaires d’Afrique centrale et de l’Ouest.',
+  },
 ] as const;
+
+export const REMOTE_AFRICA_SOURCE_IDS: readonly OfficialEmploiSourceId[] = [
+  'himalayas',
+  'weworkremotely',
+  'remoteok',
+  'remotive',
+  'jobicy',
+];
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; WabInfosEmploi/1.0; +https://wab-infos.com)';
 
@@ -950,24 +1017,31 @@ function inferEmployerDomain(
 export async function resolveAndStoreEmployerLogo(
   employerName: string,
   options: {
+    directLogoUrl?: string | null;
     website?: string | null;
     applyEmail?: string | null;
     applyUrl?: string | null;
   } = {},
   runner?: QueryRunner,
 ): Promise<string | null> {
+  const candidates: string[] = [];
+  if (options.directLogoUrl && isSafePublicImportUrl(options.directLogoUrl)) {
+    candidates.push(options.directLogoUrl);
+  }
+
   const domain = inferEmployerDomain(
     employerName,
     options.website,
     options.applyEmail,
     options.applyUrl,
   );
-  if (!domain) return null;
-
-  const candidates = [
-    `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`,
-    `https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico`,
-  ];
+  if (domain) {
+    candidates.push(
+      `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`,
+      `https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico`,
+    );
+  }
+  if (!candidates.length) return null;
 
   for (const candidate of candidates) {
     const bin = await downloadBinary(candidate, 512 * 1024, 'LOGO');
@@ -1001,6 +1075,7 @@ export interface SourceImportResult {
 interface NormalizedCandidate {
   title: string;
   employerName: string;
+  employerLogoUrl?: string | null;
   employerWebsite?: string | null;
   employerVerified?: boolean;
   city: string | null;
@@ -1114,6 +1189,7 @@ async function prepareEnrichedPayload(
   const employerLogoUrl = await resolveAndStoreEmployerLogo(
     cleanEmployerName,
     {
+      directLogoUrl: item.employerLogoUrl,
       website: employerWebsite,
       applyEmail: cleanApplyEmail,
       applyUrl: cleanApplyUrl,
@@ -1169,7 +1245,10 @@ async function prepareEnrichedPayload(
     experienceYearsMax: structured?.experienceYearsMax ?? null,
     contractType:
       structured?.contractType ?? item.contractType ?? guessContractType(cleanTitle, rawFallbackDesc),
-    workMode: structured?.workMode ?? item.workMode ?? 'ON_SITE',
+    workMode:
+      item.workMode === 'REMOTE'
+        ? 'REMOTE'
+        : structured?.workMode ?? item.workMode ?? 'ON_SITE',
     seniority: structured?.seniority ?? item.seniority ?? 'MID',
     city: cleanCity,
     country: item.country || 'RD Congo',
@@ -1765,8 +1844,485 @@ export async function enrichExistingJobsWithAi(
   };
 }
 
+/* ──────────────────────── PARSEURS REMOTE AFRIQUE ──────────────────────── */
+
+const AFRICA_WORLDWIDE_LOCATION_RX =
+  /\b(?:worldwide|anywhere(?:\s+in\s+the\s+world)?|global|everywhere|all\s+countries|all\s+locations|emea|europe\s*(?:&|and)\s*africa|africa|afrique|sub[- ]?saharan|francophone|congo|drc|rdc|kinshasa|lubumbashi|kenya|nigeria|south\s+africa|ghana|rwanda|senegal|s[ée]n[ée]gal|c[oô]te\s+d['’]ivoire|ivory\s+coast|cameroon|cameroun|egypt|morocco|maroc|tunisia|ethiopia|tanzania|uganda)\b/i;
+
+const RESTRICTED_NON_AFRICA_RX =
+  /\b(?:u\.?s\.?\s*only|usa\s*only|united\s+states|north\s+america|canada\s*only|u\.?k\.?\s*only|united\s+kingdom|europe\s*only|eu\s*only|eea\s*only|latam|latin\s+america|apac|asia\s*only|australia|new\s+zealand|india\s*only|brazil|germany|poland|spain|france\s*only|mexico|argentina|colombia)\b/i;
+
+export function isAfricaFriendlyRemoteLocation(
+  location?: string | string[] | null,
+  timezoneRestrictions?: number[] | null,
+  options: { emptyMeansWorldwide?: boolean } = {},
+): boolean {
+  const emptyMeansWorldwide = options.emptyMeansWorldwide ?? true;
+  const parts = Array.isArray(location)
+    ? location.map((s) => String(s || '').trim()).filter(Boolean)
+    : location
+      ? [String(location).trim()].filter(Boolean)
+      : [];
+
+  if (parts.length === 0) {
+    if (!emptyMeansWorldwide) return false;
+    if (Array.isArray(timezoneRestrictions) && timezoneRestrictions.length > 0) {
+      return timezoneRestrictions.some((tz) => tz >= -1 && tz <= 3);
+    }
+    return true;
+  }
+
+  const joined = parts.join(' | ');
+  if (AFRICA_WORLDWIDE_LOCATION_RX.test(joined)) {
+    return !/\b(?:except\s+africa|excluding\s+africa|no\s+africa)\b/i.test(joined);
+  }
+  if (RESTRICTED_NON_AFRICA_RX.test(joined)) {
+    return false;
+  }
+  return false;
+}
+
+function stripTrackingParams(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    for (const key of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'ref']) {
+      parsed.searchParams.delete(key);
+    }
+    return parsed.toString();
+  } catch {
+    return rawUrl.trim();
+  }
+}
+
+function remoteCityLabel(locationText: string): string {
+  if (/\b(?:africa|afrique|congo|drc|rdc|kinshasa|kenya|nigeria|south\s+africa|ghana|rwanda|senegal)\b/i.test(locationText)) {
+    return 'Télétravail (Afrique)';
+  }
+  return 'Télétravail (Monde / Afrique)';
+}
+
+export function parseHimalayasJobsJson(data: unknown): NormalizedCandidate[] {
+  const obj = data && typeof data === 'object' ? (data as { jobs?: unknown[] }) : null;
+  const jobs = Array.isArray(obj?.jobs) ? obj.jobs : [];
+  const out: NormalizedCandidate[] = [];
+
+  for (const raw of jobs) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const title = String(item.title || '').trim();
+    const company = String(item.companyName || '').trim();
+    const guid = stripTrackingParams(String(item.guid || item.applicationLink || '').trim());
+    if (!title || !company || !guid || !isSafePublicImportUrl(guid)) continue;
+
+    const locs = Array.isArray(item.locationRestrictions)
+      ? item.locationRestrictions.map((x) => String(x || '').trim()).filter(Boolean)
+      : [];
+    const tzs = Array.isArray(item.timezoneRestrictions)
+      ? item.timezoneRestrictions.filter((n): n is number => typeof n === 'number')
+      : [];
+    if (!isAfricaFriendlyRemoteLocation(locs, tzs, { emptyMeansWorldwide: true })) {
+      continue;
+    }
+
+    const description = stripTags(String(item.description || item.excerpt || title));
+    const applyUrl = stripTrackingParams(String(item.applicationLink || guid));
+    const expiryNum = typeof item.expiryDate === 'number' ? item.expiryDate : null;
+    const expiresAt =
+      expiryNum && Number.isFinite(expiryNum)
+        ? new Date(expiryNum * 1000).toISOString()
+        : null;
+    const locLabel = locs.join(', ') || 'Worldwide';
+
+    out.push({
+      title,
+      employerName: company,
+      employerLogoUrl: typeof item.companyLogo === 'string' ? item.companyLogo : null,
+      employerVerified: false,
+      city: remoteCityLabel(locLabel),
+      country: 'Afrique / Télétravail',
+      summary: stripTags(String(item.excerpt || '')).slice(0, 220) || `${company} — ${title}`,
+      description: [description, `Zone géographique : ${locLabel} (Télétravail)`].filter(Boolean).join('\n\n'),
+      contractType: guessContractType(title, String(item.employmentType || '')),
+      workMode: 'REMOTE',
+      expiresAt,
+      sourceKind: 'HIMALAYAS',
+      sourceName: 'Himalayas',
+      sourceUrl: guid,
+      applyUrl: isSafePublicImportUrl(applyUrl) ? applyUrl : guid,
+      applyInstructions: `Poste en télétravail (${locLabel}). Candidature directe via le lien officiel de l'annonce.`,
+    });
+  }
+  return out;
+}
+
+export function parseWeWorkRemotelyRss(xml: string): NormalizedCandidate[] {
+  const out: NormalizedCandidate[] = [];
+  const readTag = (block: string, tag: string): string => {
+    const m = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i').exec(block);
+    if (!m) return '';
+    return m[1].replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/i, '$1').trim();
+  };
+
+  for (const m of xml.matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
+    const block = m[0];
+    const region = stripTags(readTag(block, 'region'));
+    if (!isAfricaFriendlyRemoteLocation(region, null, { emptyMeansWorldwide: false })) {
+      continue;
+    }
+
+    const rawTitle = stripTags(readTag(block, 'title'));
+    const link = stripTrackingParams(decodeHtml(readTag(block, 'link') || readTag(block, 'guid')));
+    const guid = stripTrackingParams(decodeHtml(readTag(block, 'guid') || link));
+    if (!rawTitle || !guid || !isSafePublicImportUrl(guid)) continue;
+
+    let employerName = 'Entreprise Remote';
+    let title = rawTitle;
+    const split = /^([^:]{2,60}):\s+(.+)$/.exec(rawTitle);
+    if (split) {
+      employerName = split[1].trim();
+      title = split[2].trim();
+    }
+
+    const rawDescHtml = readTag(block, 'description');
+    const description = stripTags(decodeHtml(rawDescHtml));
+    const mediaLogo = /<media:content[^>]+url=["']([^"']+)["']/i.exec(block)?.[1] || null;
+    const jobType = stripTags(readTag(block, 'type'));
+    const skills = stripTags(readTag(block, 'skills'));
+    const expiresRaw = readTag(block, 'expires_at');
+
+    out.push({
+      title,
+      employerName,
+      employerLogoUrl: mediaLogo,
+      employerVerified: false,
+      city: remoteCityLabel(region),
+      country: 'Afrique / Télétravail',
+      summary: description.slice(0, 220) || `${employerName} — ${title}`,
+      description: [
+        description,
+        skills ? `Compétences : ${skills}` : '',
+        `Zone : ${region} (Télétravail)`,
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+      contractType: guessContractType(title, jobType),
+      workMode: 'REMOTE',
+      expiresAt: parseFlexibleDate(expiresRaw),
+      sourceKind: 'WEWORKREMOTELY',
+      sourceName: 'We Work Remotely',
+      sourceUrl: guid,
+      applyUrl: isSafePublicImportUrl(link) ? link : guid,
+      applyInstructions: `Poste en télétravail (${region}). Postulez via le lien de l'annonce officielle.`,
+    });
+  }
+  return out;
+}
+
+export function parseRemoteOkJson(data: unknown): NormalizedCandidate[] {
+  const rows = Array.isArray(data) ? data : [];
+  const out: NormalizedCandidate[] = [];
+
+  for (const raw of rows) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    if (!item.position || !item.company || !item.url) continue;
+
+    const location = String(item.location || '').trim();
+    if (!isAfricaFriendlyRemoteLocation(location, null, { emptyMeansWorldwide: true })) {
+      continue;
+    }
+
+    const title = decodeHtml(String(item.position)).trim();
+    const company = decodeHtml(String(item.company)).trim();
+    const sourceUrl = stripTrackingParams(String(item.url));
+    const applyUrl = stripTrackingParams(String(item.apply_url || sourceUrl));
+    if (!isSafePublicImportUrl(sourceUrl)) continue;
+
+    const tags = Array.isArray(item.tags)
+      ? item.tags.map((t) => String(t || '').trim()).filter(Boolean).join(', ')
+      : '';
+    const description = stripTags(decodeHtml(String(item.description || '')));
+    const logo = String(item.company_logo || item.logo || '').trim() || null;
+
+    out.push({
+      title,
+      employerName: company,
+      employerLogoUrl: logo,
+      employerVerified: false,
+      city: remoteCityLabel(location || 'Worldwide'),
+      country: 'Afrique / Télétravail',
+      summary: description.slice(0, 220) || `${company} — ${title}`,
+      description: [
+        description || `${company} recrute : ${title}.`,
+        tags ? `Domaines : ${tags}` : '',
+        `Zone : ${location || 'Worldwide'} (Télétravail)`,
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+      contractType: guessContractType(title, tags),
+      workMode: 'REMOTE',
+      sourceKind: 'REMOTEOK',
+      sourceName: 'Remote OK',
+      sourceUrl,
+      applyUrl: isSafePublicImportUrl(applyUrl) ? applyUrl : sourceUrl,
+      applyInstructions: `Poste en télétravail (${location || 'Worldwide'}). Candidature directe via Remote OK.`,
+    });
+  }
+  return out;
+}
+
+export function parseRemotiveJson(data: unknown): NormalizedCandidate[] {
+  const obj = data && typeof data === 'object' ? (data as { jobs?: unknown[] }) : null;
+  const jobs = Array.isArray(obj?.jobs) ? obj.jobs : [];
+  const out: NormalizedCandidate[] = [];
+
+  for (const raw of jobs) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const title = decodeHtml(String(item.title || '')).trim();
+    const company = decodeHtml(String(item.company_name || '')).trim();
+    const url = stripTrackingParams(String(item.url || '').trim());
+    if (!title || !company || !url || !isSafePublicImportUrl(url)) continue;
+
+    const location = String(item.candidate_required_location || '').trim();
+    if (!isAfricaFriendlyRemoteLocation(location, null, { emptyMeansWorldwide: false })) {
+      continue;
+    }
+
+    const description = stripTags(decodeHtml(String(item.description || '')));
+    const salary = String(item.salary || '').trim();
+    const jobType = String(item.job_type || '').trim();
+
+    out.push({
+      title,
+      employerName: company,
+      employerLogoUrl: typeof item.company_logo === 'string' ? item.company_logo : null,
+      employerVerified: false,
+      city: remoteCityLabel(location),
+      country: 'Afrique / Télétravail',
+      summary: description.slice(0, 220) || `${company} — ${title}`,
+      description: [
+        description,
+        salary ? `Rémunération indiquée : ${salary}` : '',
+        `Zone : ${location} (Télétravail)`,
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+      contractType: guessContractType(title, jobType),
+      workMode: 'REMOTE',
+      sourceKind: 'REMOTIVE',
+      sourceName: 'Remotive',
+      sourceUrl: url,
+      applyUrl: url,
+      applyInstructions: `Poste en télétravail (${location}). Candidature via l'offre officielle.`,
+    });
+  }
+  return out;
+}
+
+export function parseJobicyJson(data: unknown): NormalizedCandidate[] {
+  const obj = data && typeof data === 'object' ? (data as { jobs?: unknown[] }) : null;
+  const jobs = Array.isArray(obj?.jobs) ? obj.jobs : [];
+  const out: NormalizedCandidate[] = [];
+
+  for (const raw of jobs) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const title = decodeHtml(String(item.jobTitle || '')).trim();
+    const company = decodeHtml(String(item.companyName || '')).trim();
+    const url = stripTrackingParams(String(item.url || '').trim());
+    if (!title || !company || !url || !isSafePublicImportUrl(url)) continue;
+
+    const geo = String(item.jobGeo || '').trim();
+    if (!isAfricaFriendlyRemoteLocation(geo, null, { emptyMeansWorldwide: false })) {
+      continue;
+    }
+
+    const description = stripTags(decodeHtml(String(item.jobDescription || item.jobExcerpt || '')));
+    const jobType = Array.isArray(item.jobType) ? item.jobType.join(' ') : String(item.jobType || '');
+
+    out.push({
+      title,
+      employerName: company,
+      employerLogoUrl: typeof item.companyLogo === 'string' ? item.companyLogo : null,
+      employerVerified: false,
+      city: remoteCityLabel(geo),
+      country: 'Afrique / Télétravail',
+      summary: stripTags(decodeHtml(String(item.jobExcerpt || ''))).slice(0, 220) || `${company} — ${title}`,
+      description: [description, `Zone : ${geo} (Télétravail)`].filter(Boolean).join('\n\n'),
+      contractType: guessContractType(title, jobType),
+      workMode: 'REMOTE',
+      sourceKind: 'JOBICY',
+      sourceName: 'Jobicy',
+      sourceUrl: url,
+      applyUrl: url,
+      applyInstructions: `Poste en télétravail (${geo}). Candidature directe via le lien de l'annonce.`,
+    });
+  }
+  return out;
+}
+
+async function importHimalayasRemote(
+  actorEmail: string,
+  limit = 6,
+  runner?: QueryRunner,
+): Promise<SourceImportResult> {
+  const sourceId = 'himalayas';
+  const sourceName = 'Himalayas (Remote)';
+  try {
+    const collected: NormalizedCandidate[] = [];
+    let cursor: string | null = null;
+    let totalFetched = 0;
+
+    for (let page = 0; page < 4 && collected.length < limit; page += 1) {
+      const apiUrl = cursor
+        ? `https://himalayas.app/jobs/api?limit=20&cursor=${encodeURIComponent(cursor)}`
+        : 'https://himalayas.app/jobs/api?limit=20';
+      const rawJson = await fetchText(apiUrl, { headers: { Accept: 'application/json' } });
+      const parsed = JSON.parse(rawJson) as { jobs?: unknown[]; nextCursor?: string | null };
+      totalFetched += parsed.jobs?.length ?? 0;
+      for (const entry of parseHimalayasJobsJson(parsed)) {
+        collected.push(entry);
+        if (collected.length >= limit) break;
+      }
+      cursor = parsed.nextCursor || null;
+      if (!cursor) break;
+    }
+
+    const { imported, skipped } = await ingestNormalizedJobs(collected.slice(0, limit), actorEmail, runner);
+    return { sourceId, sourceName, imported, skipped, fetched: totalFetched };
+  } catch (err) {
+    return {
+      sourceId,
+      sourceName,
+      imported: 0,
+      skipped: 0,
+      fetched: 0,
+      error: err instanceof Error ? err.message : 'Erreur Himalayas.',
+    };
+  }
+}
+
+async function importWeWorkRemotely(
+  actorEmail: string,
+  limit = 6,
+  runner?: QueryRunner,
+): Promise<SourceImportResult> {
+  const sourceId = 'weworkremotely';
+  const sourceName = 'We Work Remotely';
+  try {
+    const xml = await fetchText('https://weworkremotely.com/remote-jobs.rss', {
+      headers: { Accept: 'application/rss+xml, application/xml, text/xml' },
+    });
+    const allItems = parseWeWorkRemotelyRss(xml);
+    const entries = allItems.slice(0, limit);
+    const { imported, skipped } = await ingestNormalizedJobs(entries, actorEmail, runner);
+    return { sourceId, sourceName, imported, skipped, fetched: allItems.length };
+  } catch (err) {
+    return {
+      sourceId,
+      sourceName,
+      imported: 0,
+      skipped: 0,
+      fetched: 0,
+      error: err instanceof Error ? err.message : 'Erreur We Work Remotely.',
+    };
+  }
+}
+
+async function importRemoteOk(
+  actorEmail: string,
+  limit = 6,
+  runner?: QueryRunner,
+): Promise<SourceImportResult> {
+  const sourceId = 'remoteok';
+  const sourceName = 'Remote OK';
+  try {
+    const raw = await fetchText('https://remoteok.com/api', {
+      headers: { Accept: 'application/json' },
+    });
+    const allItems = parseRemoteOkJson(JSON.parse(raw));
+    const entries = allItems.slice(0, limit);
+    const { imported, skipped } = await ingestNormalizedJobs(entries, actorEmail, runner);
+    return { sourceId, sourceName, imported, skipped, fetched: allItems.length };
+  } catch (err) {
+    return {
+      sourceId,
+      sourceName,
+      imported: 0,
+      skipped: 0,
+      fetched: 0,
+      error: err instanceof Error ? err.message : 'Erreur Remote OK.',
+    };
+  }
+}
+
+async function importRemotive(
+  actorEmail: string,
+  limit = 6,
+  runner?: QueryRunner,
+): Promise<SourceImportResult> {
+  const sourceId = 'remotive';
+  const sourceName = 'Remotive';
+  try {
+    const raw = await fetchText('https://remotive.com/api/remote-jobs?limit=60', {
+      headers: { Accept: 'application/json' },
+    });
+    const allItems = parseRemotiveJson(JSON.parse(raw));
+    const entries = allItems.slice(0, limit);
+    const { imported, skipped } = await ingestNormalizedJobs(entries, actorEmail, runner);
+    return { sourceId, sourceName, imported, skipped, fetched: allItems.length };
+  } catch (err) {
+    return {
+      sourceId,
+      sourceName,
+      imported: 0,
+      skipped: 0,
+      fetched: 0,
+      error: err instanceof Error ? err.message : 'Erreur Remotive.',
+    };
+  }
+}
+
+async function importJobicy(
+  actorEmail: string,
+  limit = 6,
+  runner?: QueryRunner,
+): Promise<SourceImportResult> {
+  const sourceId = 'jobicy';
+  const sourceName = 'Jobicy';
+  try {
+    const [anyRaw, emeaRaw] = await Promise.all([
+      fetchText('https://jobicy.com/api/v2/remote-jobs?count=40&geo=anywhere', {
+        headers: { Accept: 'application/json' },
+      }),
+      fetchText('https://jobicy.com/api/v2/remote-jobs?count=40&geo=emea', {
+        headers: { Accept: 'application/json' },
+      }).catch(() => '{"jobs":[]}'),
+    ]);
+    const combined = [...parseJobicyJson(JSON.parse(anyRaw)), ...parseJobicyJson(JSON.parse(emeaRaw))];
+    const dedup = new Map<string, NormalizedCandidate>();
+    for (const item of combined) {
+      if (!dedup.has(item.sourceUrl)) dedup.set(item.sourceUrl, item);
+    }
+    const allItems = Array.from(dedup.values());
+    const entries = allItems.slice(0, limit);
+    const { imported, skipped } = await ingestNormalizedJobs(entries, actorEmail, runner);
+    return { sourceId, sourceName, imported, skipped, fetched: allItems.length };
+  } catch (err) {
+    return {
+      sourceId,
+      sourceName,
+      imported: 0,
+      skipped: 0,
+      fetched: 0,
+      error: err instanceof Error ? err.message : 'Erreur Jobicy.',
+    };
+  }
+}
+
 export async function importFromOfficialSource(
-  sourceId: OfficialEmploiSourceId | 'all',
+  sourceId: OfficialEmploiSourceId | 'all' | 'remote',
   actorEmail: string,
   options: { limit?: number; runner?: QueryRunner } = {},
 ): Promise<{
@@ -1774,9 +2330,14 @@ export async function importFromOfficialSource(
   totalImported: number;
   totalSkipped: number;
 }> {
-  const limit = Math.min(25, Math.max(1, options.limit ?? 10));
+  const requestedLimit = Math.min(25, Math.max(1, options.limit ?? 10));
   const targets: OfficialEmploiSourceId[] =
-    sourceId === 'all' ? ['onem', 'enabel', 'icrc', 'mediacongo'] : [sourceId];
+    sourceId === 'all'
+      ? ['onem', 'enabel', 'icrc', 'mediacongo', ...REMOTE_AFRICA_SOURCE_IDS]
+      : sourceId === 'remote'
+        ? [...REMOTE_AFRICA_SOURCE_IDS]
+        : [sourceId];
+  const limit = targets.length > 1 ? Math.min(requestedLimit, 4) : requestedLimit;
 
   const results: SourceImportResult[] = [];
   for (const id of targets) {
@@ -1816,6 +2377,16 @@ export async function importFromOfficialSource(
       );
     } else if (id === 'mediacongo') {
       results.push(await importMediaCongo(actorEmail, limit, options.runner));
+    } else if (id === 'himalayas') {
+      results.push(await importHimalayasRemote(actorEmail, limit, options.runner));
+    } else if (id === 'weworkremotely') {
+      results.push(await importWeWorkRemotely(actorEmail, limit, options.runner));
+    } else if (id === 'remoteok') {
+      results.push(await importRemoteOk(actorEmail, limit, options.runner));
+    } else if (id === 'remotive') {
+      results.push(await importRemotive(actorEmail, limit, options.runner));
+    } else if (id === 'jobicy') {
+      results.push(await importJobicy(actorEmail, limit, options.runner));
     }
   }
 
