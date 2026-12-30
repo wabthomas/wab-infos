@@ -40,7 +40,7 @@ const statusTones: Record<string, string> = {
   cancelled: 'bg-muted text-muted-foreground',
 };
 const statusOrder: Record<string, number> = { pending: 0, approved: 1, processing: 2, paid: 3, rejected: 4, cancelled: 5 };
-type SasPayAdminInfo = { provider?: 'saspay' | 'maishapay' | 'pawapay' | 'cryptomus'; enabled: boolean; mode: 'sandbox' | 'live'; allowUsdToCdf: boolean; usdToCdfRate: number; supportsUsdNative?: boolean };
+type SasPayAdminInfo = { provider?: 'saspay' | 'maishapay' | 'pawapay' | 'cryptomus' | 'kotanipay'; enabled: boolean; mode: 'sandbox' | 'live'; allowUsdToCdf: boolean; usdToCdfRate: number; supportsUsdNative?: boolean };
 
 function withdrawalRef(withdrawal: Withdrawal): string {
   return withdrawal.paymentReference?.trim() || `#${withdrawal.id.slice(0, 8).toUpperCase()}`;
@@ -273,7 +273,7 @@ export function WithdrawalReview({
     }
   }
 
-  const gatewayLabel = saspay?.provider === 'cryptomus' ? 'Cryptomus' : saspay?.provider === 'pawapay' ? 'pawaPay' : saspay?.provider === 'maishapay' ? 'MaishaPay' : 'SasPay';
+  const gatewayLabel = saspay?.provider === 'cryptomus' ? 'Cryptomus' : saspay?.provider === 'kotanipay' ? 'Kotani Pay' : saspay?.provider === 'pawapay' ? 'pawaPay' : saspay?.provider === 'maishapay' ? 'MaishaPay' : 'SasPay';
   async function payViaSasPay(item: AdminWithdrawal, overrideMethodId?: string | null) {
     const partialAmount = (partialAmounts[item.id] ?? '').trim();
     const label = partialAmount
@@ -646,13 +646,13 @@ export function WithdrawalReview({
                     {item.decisionNote && <p className="text-[11px] text-muted-foreground">Motif : {item.decisionNote}</p>}
                     {item.providerError && item.status !== 'paid' && (
                       <p role="alert" className="rounded-lg border border-amber-400/50 bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
-                        {item.payoutProvider === 'cryptomus' ? 'Cryptomus' : item.payoutProvider === 'pawapay' ? 'pawaPay' : item.payoutProvider === 'maishapay' ? 'MaishaPay' : 'SasPay'} : {item.providerError}
+                        {item.payoutProvider === 'cryptomus' ? 'Cryptomus' : item.payoutProvider === 'kotanipay' ? 'Kotani Pay' : item.payoutProvider === 'pawapay' ? 'pawaPay' : item.payoutProvider === 'maishapay' ? 'MaishaPay' : 'SasPay'} : {item.providerError}
                       </p>
                     )}
                     {!readOnly && item.status === 'processing' && (
                       <div className="flex flex-wrap items-center gap-3 text-xs">
                         <span className="text-muted-foreground">
-                          Paiement {item.payoutProvider === 'cryptomus' ? 'Cryptomus' : item.payoutProvider === 'pawapay' ? 'pawaPay' : item.payoutProvider === 'maishapay' ? 'MaishaPay' : 'SasPay'} en attente de confirmation {item.providerPayoutId ? `(${item.providerPayoutId})` : ''}
+                          Paiement {item.payoutProvider === 'cryptomus' ? 'Cryptomus' : item.payoutProvider === 'kotanipay' ? 'Kotani Pay' : item.payoutProvider === 'pawapay' ? 'pawaPay' : item.payoutProvider === 'maishapay' ? 'MaishaPay' : 'SasPay'} en attente de confirmation {item.providerPayoutId ? `(${item.providerPayoutId})` : ''}
                         </span>
                         <button
                           type="button"
@@ -660,7 +660,7 @@ export function WithdrawalReview({
                           onClick={() => void syncSasPay(item)}
                           className="rounded-lg border border-primary/30 bg-primary/10 px-3 py-1.5 font-semibold text-primary hover:bg-primary/15 disabled:opacity-50"
                         >
-                          Vérifier statut {item.payoutProvider === 'cryptomus' ? 'Cryptomus' : item.payoutProvider === 'pawapay' ? 'pawaPay' : item.payoutProvider === 'maishapay' ? 'MaishaPay' : 'SasPay'}
+                          Vérifier statut {item.payoutProvider === 'cryptomus' ? 'Cryptomus' : item.payoutProvider === 'kotanipay' ? 'Kotani Pay' : item.payoutProvider === 'pawapay' ? 'pawaPay' : item.payoutProvider === 'maishapay' ? 'MaishaPay' : 'SasPay'}
                         </button>
                       </div>
                     )}

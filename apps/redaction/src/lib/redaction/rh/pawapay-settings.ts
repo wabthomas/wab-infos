@@ -1,8 +1,8 @@
 import { db } from './database';
 import { maskPawaPayToken, type PawaPayCredentials, type PawaPayMode } from './pawapay';
 
-export type PayoutProviderChoice = 'saspay' | 'maishapay' | 'pawapay' | 'cryptomus';
-export type PayinProviderChoice = 'maishapay' | 'pawapay' | 'cryptomus';
+export type PayoutProviderChoice = 'saspay' | 'maishapay' | 'pawapay' | 'cryptomus' | 'kotanipay';
+export type PayinProviderChoice = 'maishapay' | 'pawapay' | 'cryptomus' | 'kotanipay';
 
 export interface PawaPaySettingsView {
   activePayoutProvider: PayoutProviderChoice;
@@ -90,12 +90,12 @@ function cleanTokenInput(raw: unknown): string | undefined {
 }
 
 function normalizePayoutProvider(raw: unknown): PayoutProviderChoice {
-  if (raw === 'maishapay' || raw === 'pawapay' || raw === 'cryptomus') return raw;
+  if (raw === 'maishapay' || raw === 'pawapay' || raw === 'cryptomus' || raw === 'kotanipay') return raw;
   return 'saspay';
 }
 
 function normalizePayinProvider(raw: unknown): PayinProviderChoice {
-  if (raw === 'pawapay' || raw === 'cryptomus') return raw;
+  if (raw === 'pawapay' || raw === 'cryptomus' || raw === 'kotanipay') return raw;
   return 'maishapay';
 }
 

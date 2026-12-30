@@ -31,6 +31,12 @@ import {
   syncCryptomusWithdrawal,
 } from './cryptomus-payout-service';
 import {
+  adminPayViaKotaniPay,
+  attemptAutoKotaniPayPayout,
+  syncKotaniPayProcessingWithdrawals,
+  syncKotaniPayWithdrawal,
+} from './kotanipay-payout-service';
+import {
   resolveUnifiedPayoutGateway,
   type PaymentGatewayProvider,
 } from './maishapay-settings';
@@ -43,6 +49,9 @@ export interface UnifiedCollaboratorPayoutPolicy extends CollaboratorPayoutPolic
 
 export async function attemptAutoPayout(withdrawalId: string): Promise<SasPayActionResult> {
   const gateway = await resolveUnifiedPayoutGateway();
+  if (gateway.provider === 'kotanipay') {
+    return attemptAutoKotaniPayPayout(withdrawalId);
+  }
   if (gateway.provider === 'cryptomus') {
     return attemptAutoCryptomusPayout(withdrawalId);
   }
@@ -66,6 +75,9 @@ export async function adminPayViaActiveGateway(
 ): Promise<SasPayActionResult> {
   const gateway = await resolveUnifiedPayoutGateway();
   const provider = overrideProvider ?? gateway.provider;
+  if (provider === 'kotanipay') {
+    return adminPayViaKotaniPay(withdrawalId, expectedVersion, actorEmail, partialMinor, note, payoutMethodId);
+  }
   if (provider === 'cryptomus') {
     return adminPayViaCryptomus(withdrawalId, expectedVersion, actorEmail, partialMinor, note, payoutMethodId);
   }
@@ -94,6 +106,9 @@ export async function syncWithdrawalPayoutStatus(
     client.release();
   }
 
+  if (provider === 'kotanipay') {
+    return syncKotaniPayWithdrawal(withdrawalId, actorEmail);
+  }
   if (provider === 'cryptomus') {
     return syncCryptomusWithdrawal(withdrawalId, actorEmail);
   }
@@ -109,6 +124,7 @@ export async function syncWithdrawalPayoutStatus(
 export async function syncAllProcessingWithdrawals(withdrawalIds: string[]): Promise<boolean> {
   if (!withdrawalIds.length) return false;
   const client = await db().connect();
+  const kpIds: string[] = [];
   const cmIds: string[] = [];
   const ppIds: string[] = [];
   const mpIds: string[] = [];
@@ -119,7 +135,8 @@ export async function syncAllProcessingWithdrawals(withdrawalIds: string[]): Pro
       [withdrawalIds],
     );
     for (const row of res.rows) {
-      if (row.payout_provider === 'cryptomus') cmIds.push(row.id);
+      if (row.payout_provider === 'kotanipay') kpIds.push(row.id);
+      else if (row.payout_provider === 'cryptomus') cmIds.push(row.id);
       else if (row.payout_provider === 'pawapay') ppIds.push(row.id);
       else if (row.payout_provider === 'maishapay') mpIds.push(row.id);
       else sasIds.push(row.id);
@@ -128,13 +145,14 @@ export async function syncAllProcessingWithdrawals(withdrawalIds: string[]): Pro
     client.release();
   }
 
-  const [cmChanged, ppChanged, mpChanged, sasChanged] = await Promise.all([
+  const [kpChanged, cmChanged, ppChanged, mpChanged, sasChanged] = await Promise.all([
+    syncKotaniPayProcessingWithdrawals(kpIds),
     syncCryptomusProcessingWithdrawals(cmIds),
     syncPawaPayProcessingWithdrawals(ppIds),
     syncMaishaPayProcessingWithdrawals(mpIds),
     syncSasPayBatch(sasIds),
   ]);
-  return cmChanged || ppChanged || mpChanged || sasChanged;
+  return kpChanged || cmChanged || ppChanged || mpChanged || sasChanged;
 }
 
 export async function buildUnifiedCollaboratorPayoutPolicy(
@@ -148,7 +166,12 @@ export async function buildUnifiedCollaboratorPayoutPolicy(
     collaboratorCapCdf,
   );
 
-  if (gateway.provider === 'pawapay' || gateway.provider === 'maishapay' || gateway.provider === 'cryptomus') {
+  if (
+    gateway.provider === 'pawapay' ||
+    gateway.provider === 'maishapay' ||
+    gateway.provider === 'cryptomus' ||
+    gateway.provider === 'kotanipay'
+  ) {
     return {
       ...basePolicy,
       provider: gateway.provider,

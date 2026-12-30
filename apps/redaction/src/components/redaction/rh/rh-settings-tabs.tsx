@@ -15,6 +15,7 @@ import { createPortal } from 'react-dom';
 import { FlaticonWhatsAppIcon } from '@/components/ui/flaticon-social';
 import {
   ArrowLeft,
+  ArrowLeftRight,
   Building2,
   ChevronDown,
   ChevronRight,
@@ -51,6 +52,7 @@ export type RhSettingsTabIcon =
   | 'pawapay'
   | 'maishapay'
   | 'cryptomus'
+  | 'kotanipay'
   | 'ledger'
   | 'mobile_money'
   | 'palette';
@@ -87,6 +89,7 @@ const icons = {
   pawapay: Smartphone,
   maishapay: CreditCard,
   cryptomus: Coins,
+  kotanipay: ArrowLeftRight,
   ledger: FileSpreadsheet,
   mobile_money: Coins,
   palette: Palette,

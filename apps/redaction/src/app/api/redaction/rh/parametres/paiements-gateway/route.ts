@@ -10,19 +10,22 @@ import {
 } from '@/lib/redaction/rh/pawapay-settings';
 import { getSasPaySettingsView, resolveSasPaySettings } from '@/lib/redaction/rh/saspay-settings';
 import { getCryptomusSettingsView, resolveCryptomusSettings } from '@/lib/redaction/rh/cryptomus-settings';
+import { getKotaniPaySettingsView, resolveKotaniPaySettings } from '@/lib/redaction/rh/kotanipay-settings';
 
 export const dynamic = 'force-dynamic';
 
 async function buildSummary() {
-  const [ppView, mpView, spView, cmView, ppResolved, mpResolved, spResolved, cmResolved] = await Promise.all([
+  const [ppView, mpView, spView, cmView, kpView, ppResolved, mpResolved, spResolved, cmResolved, kpResolved] = await Promise.all([
     getPawaPaySettingsView(),
     getMaishaPaySettingsView(),
     getSasPaySettingsView(),
     getCryptomusSettingsView(),
+    getKotaniPaySettingsView(),
     resolvePawaPaySettings().catch(() => null),
     resolveMaishaPaySettings().catch(() => null),
     resolveSasPaySettings().catch(() => null),
     resolveCryptomusSettings().catch(() => null),
+    resolveKotaniPaySettings().catch(() => null),
   ]);
 
   return {
@@ -61,6 +64,14 @@ async function buildSummary() {
         publicSupportPayinEnabled: cmView.publicSupportPayinEnabled,
         configured: Boolean(cmResolved?.merchantUuid && (cmResolved?.paymentApiKey || cmResolved?.payoutApiKey)),
       },
+      kotanipay: {
+        enabled: kpView.enabled,
+        mode: kpView.mode,
+        autoPayoutEnabled: kpView.autoPayoutEnabled,
+        payinEnabled: kpView.payinEnabled,
+        publicSupportPayinEnabled: kpView.publicSupportPayinEnabled,
+        configured: Boolean(kpResolved?.apiKey && kpResolved?.walletId),
+      },
     },
   };
 }
@@ -96,7 +107,7 @@ export async function PATCH(request: Request) {
 
       if (raw.activePayoutProvider !== undefined) {
         const val = raw.activePayoutProvider;
-        if (val !== 'saspay' && val !== 'maishapay' && val !== 'pawapay' && val !== 'cryptomus') {
+        if (val !== 'saspay' && val !== 'maishapay' && val !== 'pawapay' && val !== 'cryptomus' && val !== 'kotanipay') {
           await client.query('ROLLBACK');
           return json({ error: 'Prestataire Payout invalide.' }, 400);
         }
@@ -113,7 +124,7 @@ export async function PATCH(request: Request) {
 
       if (raw.activePayinProvider !== undefined) {
         const val = raw.activePayinProvider;
-        if (val !== 'maishapay' && val !== 'pawapay' && val !== 'cryptomus') {
+        if (val !== 'maishapay' && val !== 'pawapay' && val !== 'cryptomus' && val !== 'kotanipay') {
           await client.query('ROLLBACK');
           return json({ error: 'Prestataire Payin invalide.' }, 400);
         }
@@ -152,6 +163,13 @@ export async function PATCH(request: Request) {
       } else if (raw.toggleProvider === 'cryptomus' && typeof raw.enabled === 'boolean') {
         await client.query(
           `INSERT INTO redaction_rh.cryptomus_settings (id, enabled, updated_at, updated_by)
+           VALUES (true, $1, now(), $2)
+           ON CONFLICT (id) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now(), updated_by = EXCLUDED.updated_by`,
+          [raw.enabled, user.email],
+        );
+      } else if (raw.toggleProvider === 'kotanipay' && typeof raw.enabled === 'boolean') {
+        await client.query(
+          `INSERT INTO redaction_rh.kotanipay_settings (id, enabled, updated_at, updated_by)
            VALUES (true, $1, now(), $2)
            ON CONFLICT (id) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now(), updated_by = EXCLUDED.updated_by`,
           [raw.enabled, user.email],

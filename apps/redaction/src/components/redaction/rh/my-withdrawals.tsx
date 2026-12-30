@@ -41,7 +41,7 @@ const statusTones: Record<string, string> = {
   cancelled: 'bg-muted text-muted-foreground',
 };
 type PayoutPolicy = {
-  provider?: 'saspay' | 'maishapay' | 'pawapay' | 'cryptomus';
+  provider?: 'saspay' | 'maishapay' | 'pawapay' | 'cryptomus' | 'kotanipay';
   supportsUsdNative?: boolean;
   saspayEnabled: boolean;
   mode: 'sandbox' | 'live';

@@ -4,7 +4,7 @@ import { formatMinorUnits, type RhCurrency } from './money';
 
 export type LedgerMovementKind = 'deposit' | 'withdrawal' | 'remuneration' | 'adjustment';
 export type LedgerKindFilter = 'all' | 'treasury' | LedgerMovementKind;
-export type LedgerProviderFilter = 'all' | 'pawapay' | 'maishapay' | 'saspay' | 'cryptomus' | 'manual';
+export type LedgerProviderFilter = 'all' | 'pawapay' | 'maishapay' | 'saspay' | 'cryptomus' | 'kotanipay' | 'manual';
 export type LedgerStatusBucket = 'all' | 'settled' | 'pending' | 'failed';
 export type LedgerModeFilter = 'all' | 'sandbox' | 'live';
 
@@ -28,7 +28,7 @@ export interface FinancialMovementEntry {
   dateYmd: string;
   reference: string;
   providerTxId: string | null;
-  provider: 'pawapay' | 'maishapay' | 'saspay' | 'cryptomus' | 'manual';
+  provider: 'pawapay' | 'maishapay' | 'saspay' | 'cryptomus' | 'kotanipay' | 'manual';
   gatewayMode: 'sandbox' | 'live' | null;
   sourceLabel: string;
   counterparty: string;
@@ -65,7 +65,7 @@ export interface CurrencyFlowSummary {
 }
 
 export interface GatewaySummaryRow {
-  provider: 'pawapay' | 'maishapay' | 'saspay' | 'cryptomus' | 'manual';
+  provider: 'pawapay' | 'maishapay' | 'saspay' | 'cryptomus' | 'kotanipay' | 'manual';
   label: string;
   depositsUsdMinor: string;
   depositsCdfMinor: string;
@@ -110,6 +110,7 @@ function gatewayLabel(provider: FinancialMovementEntry['provider']): string {
   if (provider === 'maishapay') return 'MaishaPay';
   if (provider === 'saspay') return 'SasPay';
   if (provider === 'cryptomus') return 'Cryptomus';
+  if (provider === 'kotanipay') return 'Kotani Pay';
   return 'Manuel / RH';
 }
 
@@ -139,6 +140,7 @@ function normalizeProvider(raw: string | null | undefined): FinancialMovementEnt
   if (clean === 'maishapay') return 'maishapay';
   if (clean === 'saspay') return 'saspay';
   if (clean === 'cryptomus') return 'cryptomus';
+  if (clean === 'kotanipay') return 'kotanipay';
   return 'manual';
 }
 
@@ -198,7 +200,7 @@ export async function queryFinancialLedger(query: FinancialLedgerQuery = {}): Pr
              AND ($5::text = '' OR (COALESCE(paid_at, created_at) AT TIME ZONE 'Africa/Kinshasa')::date <= NULLIF($5::text, '')::date)
            ORDER BY COALESCE(paid_at, created_at) DESC
            LIMIT 1500`,
-          [currency, provider === 'pawapay' || provider === 'maishapay' || provider === 'cryptomus' ? provider : 'all', mode, from, to],
+          [currency, provider === 'pawapay' || provider === 'maishapay' || provider === 'cryptomus' || provider === 'kotanipay' ? provider : 'all', mode, from, to],
         );
 
         for (const r of res.rows) {
@@ -231,7 +233,7 @@ export async function queryFinancialLedger(query: FinancialLedgerQuery = {}): Pr
             autoDisbursed: true,
             note: r.status === 'failed' && r.provider_error ? `${r.motif} — ${r.provider_error}` : r.motif,
             collaboratorId: null,
-            canSyncGateway: bucket === 'pending' && (prov === 'pawapay' || prov === 'maishapay' || prov === 'cryptomus'),
+            canSyncGateway: bucket === 'pending' && (prov === 'pawapay' || prov === 'maishapay' || prov === 'cryptomus' || prov === 'kotanipay'),
           });
         }
       } catch (err) {
@@ -328,7 +330,7 @@ export async function queryFinancialLedger(query: FinancialLedgerQuery = {}): Pr
             autoDisbursed: Boolean(r.auto_disbursed),
             note: r.provider_error || r.decision_note || (converted ? `Converti depuis ${formatMinorUnits(BigInt(r.amount_minor), r.currency)}` : ''),
             collaboratorId: r.collaborator_id,
-            canSyncGateway: r.status === 'processing' && (prov === 'pawapay' || prov === 'maishapay' || prov === 'saspay' || prov === 'cryptomus'),
+            canSyncGateway: r.status === 'processing' && (prov === 'pawapay' || prov === 'maishapay' || prov === 'saspay' || prov === 'cryptomus' || prov === 'kotanipay'),
           });
         }
       } catch (err) {
@@ -534,7 +536,7 @@ export async function queryFinancialLedger(query: FinancialLedgerQuery = {}): Pr
     }
   >();
 
-  for (const key of ['pawapay', 'maishapay', 'saspay', 'cryptomus', 'manual'] as const) {
+  for (const key of ['pawapay', 'maishapay', 'saspay', 'cryptomus', 'kotanipay', 'manual'] as const) {
     gatewayAccum.set(key, {
       provider: key,
       depositsUsd: BigInt(0),

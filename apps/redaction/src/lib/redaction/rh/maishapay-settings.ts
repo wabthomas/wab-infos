@@ -8,6 +8,7 @@ import {
   type ResolvedPawaPaySettings,
 } from './pawapay-settings';
 import { resolveCryptomusSettings, type ResolvedCryptomusSettings } from './cryptomus-settings';
+import { resolveKotaniPaySettings, type ResolvedKotaniPaySettings } from './kotanipay-settings';
 import { resolveSasPaySettings, type ResolvedSasPaySettings } from './saspay-settings';
 
 async function withRhClient<T>(fn: (client: import('pg').PoolClient) => Promise<T>): Promise<T> {
@@ -87,6 +88,7 @@ export interface UnifiedPayoutGatewayConfig {
   maishapay: ResolvedMaishaPaySettings | null;
   pawapay: ResolvedPawaPaySettings | null;
   cryptomus: ResolvedCryptomusSettings | null;
+  kotanipay: ResolvedKotaniPaySettings | null;
 }
 
 const DEFAULT_RATE = 2800;
@@ -125,7 +127,9 @@ export function validateMaishaPaySettings(body: unknown): MaishaPaySettingsInput
         ? 'maishapay'
         : raw.activeProvider === 'cryptomus'
           ? 'cryptomus'
-          : 'saspay';
+          : raw.activeProvider === 'kotanipay'
+            ? 'kotanipay'
+            : 'saspay';
   const mode: MaishaPayMode = raw.mode === 'live' ? 'live' : 'sandbox';
   if (raw.mode !== 'sandbox' && raw.mode !== 'live') return null;
 
@@ -217,7 +221,9 @@ export async function getActivePayoutProvider(): Promise<PaymentGatewayProvider>
           ? 'maishapay'
           : val === 'cryptomus'
             ? 'cryptomus'
-            : 'saspay';
+            : val === 'kotanipay'
+              ? 'kotanipay'
+              : 'saspay';
     } catch (err) {
       if (isMissingRelationOrColumn(err)) return 'saspay';
       throw err;
@@ -235,6 +241,7 @@ export async function resolveMaishaPaySettings(): Promise<ResolvedMaishaPaySetti
       if (pRes.rows[0]?.active_payout_provider === 'pawapay') activeProvider = 'pawapay';
       else if (pRes.rows[0]?.active_payout_provider === 'maishapay') activeProvider = 'maishapay';
       else if (pRes.rows[0]?.active_payout_provider === 'cryptomus') activeProvider = 'cryptomus';
+      else if (pRes.rows[0]?.active_payout_provider === 'kotanipay') activeProvider = 'kotanipay';
     } catch (err) {
       if (!isMissingRelationOrColumn(err)) throw err;
     }
@@ -422,25 +429,56 @@ export async function saveMaishaPaySettings(
 }
 
 export async function resolveUnifiedPayoutGateway(): Promise<UnifiedPayoutGatewayConfig> {
-  const [saspay, maishapay, pawapay, cryptomus] = await Promise.all([
+  const [saspay, maishapay, pawapay, cryptomus, kotanipay] = await Promise.all([
     resolveSasPaySettings().catch(() => null),
     resolveMaishaPaySettings().catch(() => null),
     resolvePawaPaySettings().catch(() => null),
     resolveCryptomusSettings().catch(() => null),
+    resolveKotaniPaySettings().catch(() => null),
   ]);
 
   const rawProvider =
     pawapay?.activePayoutProvider ??
+    kotanipay?.activePayoutProvider ??
     cryptomus?.activePayoutProvider ??
     maishapay?.activeProvider ??
     'saspay';
   const provider: PaymentGatewayProvider =
-    rawProvider === 'pawapay' || rawProvider === 'maishapay' || rawProvider === 'cryptomus'
+    rawProvider === 'pawapay' ||
+    rawProvider === 'maishapay' ||
+    rawProvider === 'cryptomus' ||
+    rawProvider === 'kotanipay'
       ? rawProvider
       : 'saspay';
-  const rawPayin = pawapay?.activePayinProvider ?? cryptomus?.activePayinProvider ?? 'maishapay';
+  const rawPayin =
+    pawapay?.activePayinProvider ??
+    kotanipay?.activePayinProvider ??
+    cryptomus?.activePayinProvider ??
+    'maishapay';
   const payinProvider: PayinGatewayProvider =
-    rawPayin === 'pawapay' || rawPayin === 'cryptomus' ? rawPayin : 'maishapay';
+    rawPayin === 'pawapay' || rawPayin === 'cryptomus' || rawPayin === 'kotanipay'
+      ? rawPayin
+      : 'maishapay';
+
+  if (provider === 'kotanipay') {
+    const enabled = Boolean(kotanipay?.enabled && kotanipay.apiKey && kotanipay.walletId);
+    return {
+      provider: 'kotanipay',
+      payinProvider,
+      enabled,
+      mode: kotanipay?.mode ?? 'sandbox',
+      autoPayoutEnabled: enabled && Boolean(kotanipay?.autoPayoutEnabled),
+      allowUsdToCdf: Boolean(kotanipay?.allowUsdToCdf),
+      usdToCdfRate: kotanipay?.usdToCdfRate ?? DEFAULT_RATE,
+      supportsUsdNative: true,
+      supportedCurrencies: ['CDF', 'USD'],
+      saspay,
+      maishapay,
+      pawapay,
+      cryptomus,
+      kotanipay,
+    };
+  }
 
   if (provider === 'cryptomus') {
     const enabled = Boolean(
@@ -460,6 +498,7 @@ export async function resolveUnifiedPayoutGateway(): Promise<UnifiedPayoutGatewa
       maishapay,
       pawapay,
       cryptomus,
+      kotanipay,
     };
   }
 
@@ -479,6 +518,7 @@ export async function resolveUnifiedPayoutGateway(): Promise<UnifiedPayoutGatewa
       maishapay,
       pawapay,
       cryptomus,
+      kotanipay,
     };
   }
 
@@ -500,6 +540,7 @@ export async function resolveUnifiedPayoutGateway(): Promise<UnifiedPayoutGatewa
       maishapay,
       pawapay,
       cryptomus,
+      kotanipay,
     };
   }
 
@@ -518,5 +559,6 @@ export async function resolveUnifiedPayoutGateway(): Promise<UnifiedPayoutGatewa
     maishapay,
     pawapay,
     cryptomus,
+    kotanipay,
   };
 }

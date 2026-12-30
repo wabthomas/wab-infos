@@ -97,6 +97,7 @@ function providerBadge(provider: FinancialMovementEntry['provider']) {
   if (provider === 'maishapay') return 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30';
   if (provider === 'saspay') return 'bg-primary/10 text-primary border-primary/30';
   if (provider === 'cryptomus') return 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30';
+  if (provider === 'kotanipay') return 'bg-teal-500/10 text-teal-700 dark:text-teal-300 border-teal-500/30';
   return 'bg-muted text-muted-foreground border-border';
 }
 

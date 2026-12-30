@@ -62,11 +62,13 @@ export async function POST(request: Request) {
 
     const provider = raw.provider === 'cryptomus'
       ? 'cryptomus'
-      : raw.provider === 'pawapay'
-        ? 'pawapay'
-        : raw.provider === 'maishapay'
-          ? 'maishapay'
-          : undefined;
+      : raw.provider === 'kotanipay'
+        ? 'kotanipay'
+        : raw.provider === 'pawapay'
+          ? 'pawapay'
+          : raw.provider === 'maishapay'
+            ? 'maishapay'
+            : undefined;
 
     const result = await createAndStartPayin({
       provider,

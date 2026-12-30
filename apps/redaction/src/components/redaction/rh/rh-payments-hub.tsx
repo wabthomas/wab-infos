@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowDownToLine,
+  ArrowLeftRight,
   ArrowUpFromLine,
   CheckCircle2,
   ChevronRight,
@@ -36,6 +37,7 @@ interface GatewaySummaryDto {
     maishapay: ProviderStatusEntry;
     saspay: ProviderStatusEntry;
     cryptomus: ProviderStatusEntry;
+    kotanipay: ProviderStatusEntry;
   };
 }
 
@@ -88,6 +90,16 @@ const PROVIDER_META: Array<{
     supportsPayin: true,
     icon: Coins,
     accentBadge: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+  },
+  {
+    id: 'kotanipay',
+    subTabId: 'mobile-money-kotanipay',
+    name: 'Kotani Pay',
+    tagline: 'Pont Stablecoins ↔ Mobile Money Afrique (API v3)',
+    currencies: 'CDF & USD · Payin + Payout',
+    supportsPayin: true,
+    icon: ArrowLeftRight,
+    accentBadge: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
   },
 ];
 

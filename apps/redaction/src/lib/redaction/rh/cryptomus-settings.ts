@@ -103,12 +103,12 @@ function cleanCodeInput(raw: unknown, fallback: string): string {
 }
 
 function normalizePayoutProvider(raw: unknown): PayoutProviderChoice {
-  if (raw === 'maishapay' || raw === 'pawapay' || raw === 'cryptomus') return raw;
+  if (raw === 'maishapay' || raw === 'pawapay' || raw === 'cryptomus' || raw === 'kotanipay') return raw;
   return 'saspay';
 }
 
 function normalizePayinProvider(raw: unknown): PayinProviderChoice {
-  if (raw === 'pawapay' || raw === 'cryptomus') return raw;
+  if (raw === 'pawapay' || raw === 'cryptomus' || raw === 'kotanipay') return raw;
   return 'maishapay';
 }
 

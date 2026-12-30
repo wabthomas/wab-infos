@@ -21,7 +21,7 @@ export async function settleGatewayWithdrawal(
   withdrawalId: string,
   outcome: 'paid' | 'failed',
   opts: {
-    provider: 'maishapay' | 'pawapay' | 'cryptomus';
+    provider: 'maishapay' | 'pawapay' | 'cryptomus' | 'kotanipay';
     actorEmail: string;
     providerPayoutId?: string | null;
     providerStatus: string;
@@ -56,11 +56,19 @@ export async function settleGatewayWithdrawal(
   const prefix =
     opts.provider === 'cryptomus'
       ? 'CRYPTOMUS'
-      : opts.provider === 'pawapay'
-        ? 'PAWAPAY'
-        : 'MAISHAPAY';
+      : opts.provider === 'kotanipay'
+        ? 'KOTANIPAY'
+        : opts.provider === 'pawapay'
+          ? 'PAWAPAY'
+          : 'MAISHAPAY';
   const shortPrefix =
-    opts.provider === 'cryptomus' ? 'cm' : opts.provider === 'pawapay' ? 'pp' : 'mp';
+    opts.provider === 'cryptomus'
+      ? 'cm'
+      : opts.provider === 'kotanipay'
+        ? 'kp'
+        : opts.provider === 'pawapay'
+          ? 'pp'
+          : 'mp';
 
   if (outcome === 'paid') {
     const ref = buildNeutralPaymentReference(row.id);

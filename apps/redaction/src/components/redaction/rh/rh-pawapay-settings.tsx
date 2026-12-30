@@ -21,8 +21,8 @@ import { useRhSettingsNav } from './rh-settings-tabs';
 import type { FinancialLedgerSnapshot, FinancialMovementEntry } from '@/lib/redaction/rh/financial-ledger';
 import type { PawaPayStatementResult, PawaPayWalletBreakdownItem } from '@/lib/redaction/rh/pawapay';
 
-export type PayoutProviderChoice = 'saspay' | 'maishapay' | 'pawapay' | 'cryptomus';
-export type PayinProviderChoice = 'maishapay' | 'pawapay' | 'cryptomus';
+export type PayoutProviderChoice = 'saspay' | 'maishapay' | 'pawapay' | 'cryptomus' | 'kotanipay';
+export type PayinProviderChoice = 'maishapay' | 'pawapay' | 'cryptomus' | 'kotanipay';
 
 interface PawaPaySettingsDto {
   activePayoutProvider: PayoutProviderChoice;
